@@ -19,6 +19,12 @@ struct ForumListView: View {
     @State private var showLoginSheet = false
     @State private var showLogoutAlert = false
     @State private var signedIn = false
+    @AppStorage(ForumListDisplaySettings.showIconKey)
+    private var showIcon = true
+    @AppStorage(ForumListDisplaySettings.showStarKey)
+    private var showStar = true
+    @AppStorage(ForumListDisplaySettings.showChevronKey)
+    private var showChevron = true
     @State private var editingForum: Forum?
     @State private var editName = ""
     @State private var editFavorite = false
@@ -187,6 +193,9 @@ struct ForumListView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 authMenu
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                displayMenu
+            }
             #else
             ToolbarItem(placement: .navigation) {
                 Button(macEditing ? LocalizedStringKey("완료") : LocalizedStringKey("편집")) { macEditing.toggle() }
@@ -198,6 +207,9 @@ struct ForumListView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 authMenu
+            }
+            ToolbarItem(placement: .primaryAction) {
+                displayMenu
             }
             #endif
         }
@@ -234,6 +246,19 @@ struct ForumListView: View {
         .task { await load() }
     }
 
+    /// Forum list display toggles: row icon, favorite star,
+    /// and disclosure chevron. Persisted via AppStorage.
+    private var displayMenu: some View {
+        Menu {
+            Toggle("아이콘 표시", isOn: $showIcon)
+            Toggle("즐겨찾기 별 표시", isOn: $showStar)
+            Toggle("셰브론 표시", isOn: $showChevron)
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+        }
+        .accessibilityLabel("표시 설정")
+    }
+
     /// Sign in / sign out menu (person.circle). Login opens the site's
     /// login page in a sheet WebView (shared data store, so the login
     /// persists); logout clears this site's cookies and web data only.
@@ -256,6 +281,15 @@ struct ForumListView: View {
         .task { signedIn = await SiteAuth.isSignedIn(community: community) }
     }
 
+    @ViewBuilder
+    private func rowLabel(_ forum: Forum) -> some View {
+        if showIcon {
+            Label(forum.name, systemImage: "list.bullet")
+        } else {
+            Text(forum.name)
+        }
+    }
+
     private func startEditing(_ forum: Forum) {
         editName = forum.name
         editFavorite = forumStore.isFavorite(forum)
@@ -265,19 +299,34 @@ struct ForumListView: View {
     private func rowContent(_ forum: Forum, navigate: Bool) -> some View {
         Group {
             if navigate {
-                NavigationLink(destination: PostListView(forum: forum)) {
-                    HStack {
-                        Label(forum.name, systemImage: "list.bullet")
-                        Spacer()
+                // Hidden link in the background so the row's
+                // chevron is ours to show or hide; a plain
+                // NavigationLink label always draws one.
+                HStack {
+                    rowLabel(forum)
+                    Spacer()
+                    if showStar {
                         Button(action: { forumStore.toggleFavorite(forum) }) {
                             Image(systemName: forumStore.isFavorite(forum) ? "star.fill" : "star")
                                 .foregroundStyle(forumStore.isFavorite(forum) ? .yellow : .secondary)
                         }
                         .buttonStyle(.plain)
                     }
+                    if showChevron {
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .contentShape(Rectangle())
+                .background {
+                    NavigationLink(destination: PostListView(forum: forum)) {
+                        EmptyView()
+                    }
+                    .opacity(0)
                 }
             } else {
-                Label(forum.name, systemImage: "list.bullet")
+                rowLabel(forum)
             }
         }
         .swipeActions(edge: .leading) {
@@ -357,6 +406,14 @@ struct ForumListView: View {
             }
         }
     }
+}
+
+/// Forum list row display toggles (toolbar menu),
+/// persisted in UserDefaults; all default to shown.
+enum ForumListDisplaySettings {
+    static let showIconKey = "forumList.showIcon"
+    static let showStarKey = "forumList.showStar"
+    static let showChevronKey = "forumList.showChevron"
 }
 
 /// Login page in a sheet, using the shared web data store (via
