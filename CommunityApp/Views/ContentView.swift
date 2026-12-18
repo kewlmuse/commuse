@@ -1148,6 +1148,7 @@ func siteConfigFeedbackText(config: SiteConfig,
 /// Copy-to-clipboard that works on both platforms (the
 /// analysis sheet has its own copyPrompt; this is shared by
 /// the preview feedback buttons).
+@MainActor
 func copyToPasteboard(_ text: String) {
     #if os(iOS)
     UIPasteboard.general.string = text
