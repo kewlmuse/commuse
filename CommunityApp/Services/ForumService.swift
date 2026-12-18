@@ -3295,8 +3295,8 @@ final class ForumService {
         var prompt = """
         아래는 커뮤니티 사이트 "\(community.name)" (\(community.url))의 HTML 구조 요약입니다.
         이 사이트의 게시판 목록과 글 목록을 추출할 수 있는 설정 JSON을 만들어 주세요.
-        전체 계약(개정판 1): https://muse.ai/s/commuse-site-config-contract-xri6xq8xdxv3qxgxl/0TpcGoN7q26i3eypI6zcrvm7BYbzT7y3GJ-XxbpIPh8 — 브라우징 가능하면 이 버전을 따르세요. 앱 지원 상한은 개정판 1입니다. 브라우징이 안 되면 아래 인라인 계약만으로 작성하세요.
-스킬: https://github.com/kewlmuse/commuse-config-skill — 브라우징 가능하면 SKILL.md 워크플로와 검증 스크립트(scripts/validate.mjs)로 자가검증한 뒤 반환하세요.
+        전체 계약(개정판 2): https://muse.ai/s/commuse-site-config-contract-xri6xq8xdxv3qxgxl/0TpcGoN7q26i3eypI6zcrvm7BYbzT7y3GJ-XxbpIPh8 — 브라우징 가능하면 이 버전을 따르세요. 앱 지원 상한은 개정판 2입니다. 브라우징이 안 되면 아래 인라인 계약만으로 작성하세요.
+        스킬: https://github.com/kewlmuse/commuse-config-skill — 브라우징 가능하면 SKILL.md 워크플로와 검증 스크립트(scripts/validate.mjs)로 자가검증한 뒤 반환하세요.
         먼저 구조 요약을 보고 아래 두 모드 중 하나를 고르세요.
         어느 모드든 generatedBy에는 이 설정을 만든 AI인 당신의 이름과
         모델을 적으세요 (예: "ChatGPT (GPT-5)", "Claude Sonnet",
