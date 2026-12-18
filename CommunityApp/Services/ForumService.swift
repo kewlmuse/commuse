@@ -3569,7 +3569,7 @@ extension ForumService {
             text = try await appleIntelligenceCompletion(prompt: prompt, onProgress: onProgress)
         case .appleIntelligenceCloud:
             text = try await privateCloudComputeCompletion(prompt: prompt, onProgress: onProgress)
-        case .Muse, .subscriptionApps, .chatGPTWeb:
+        case .Muse, .subscriptionApps, .chatGPTWeb, .geminiWeb:
             throw NSError(domain: "SiteConfigAI", code: 2,
                           userInfo: [NSLocalizedDescriptionKey: "공유 시트로 요청하세요"])
         }
