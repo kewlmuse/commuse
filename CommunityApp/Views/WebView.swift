@@ -1,0 +1,815 @@
+import Combine
+import SwiftUI
+import WebKit
+#if os(macOS)
+import AppKit
+#endif
+
+/// WKUserContentController retains its handlers; this proxy keeps
+/// the model from retaining itself through its own web view.
+private final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
+    weak var owner: WebViewModel?
+    init(owner: WebViewModel) { self.owner = owner }
+    func userContentController(_ controller: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        owner?.handleLinkMessage(message)
+    }
+}
+
+/// Where a link tapped inside a post view should go.
+enum PostLinkDestination {
+    /// Another post on the same site: push a new reader post view.
+    case post(URL)
+    /// Same site but not a post (board list, author page…): push a
+    /// plain web view so back returns to the post.
+    case webPage(URL)
+    /// Another site (or a non-web scheme): Safari view controller
+    /// on iOS, the default browser / handler app on macOS.
+    case external(URL)
+    /// Our own commuse://import deep link tapped inside the web
+    /// view: open the import preview in-app. Handing it to the
+    /// system (UIApplication.open of our own scheme) does not
+    /// deliver onOpenURL, so the tap looked dead.
+    case importConfig(URL)
+}
+
+final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
+    let webView: WKWebView
+    /// This view is a post page, so reader mode is available.
+    let readerMode: Bool
+    /// Reader hiding currently applied. A persisted preference
+    /// per site (default on): turning it off for one community
+    /// leaves every other site's posts in reader mode. Link
+    /// routing stays active either way — only the visual hiding
+    /// toggles.
+    @Published private(set) var readerEnabled: Bool
+    /// UserDefaults key for this post's site, e.g.
+    /// "postView.readerMode.damoang.net". Host-based, so paths
+    /// without a community context (import preview, history,
+    /// pushed links) share the same per-site setting.
+    private let readerEnabledKey: String
+
+    /// Per-site preference key. www./m. prefixes are stripped so
+    /// a site's desktop and mobile hosts (www.ppomppu.co.kr /
+    /// m.ppomppu.co.kr) share one setting.
+    static func readerEnabledKey(for url: URL) -> String {
+        var host = url.host?.lowercased() ?? ""
+        for prefix in ["www.", "m."] where host.hasPrefix(prefix) {
+            host.removeFirst(prefix.count)
+            break
+        }
+        return host.isEmpty ? "postView.readerMode"
+            : "postView.readerMode.\(host)"
+    }
+    /// Sanitized AI-config hide CSS, re-applied on toggle.
+    private let readerHideCSS: String?
+    /// Set by the hosting view; called for link taps in reader mode
+    /// that should not navigate this web view in place.
+    var onOpenLink: ((PostLinkDestination) -> Void)?
+    @Published var canGoBack = false
+    @Published var canGoForward = false
+    @Published var isLoading = false
+    @Published var pageTitle = ""
+    @Published var hasLoaded = false
+    /// Current page URL, following in-web-view navigation (share sheet).
+    @Published var currentURL: URL
+    private var cancellables = Set<AnyCancellable>()
+
+    /// readerMode: post pages only — inject CSS/JS that hides site
+    /// chrome (header/footer/nav/sidebar, board lists below the post)
+    /// keeping post metadata, content, comments, and ads.
+    init(url: URL, readerMode: Bool = false, readerHideSelectors: [String] = []) {
+        self.currentURL = url
+        self.readerMode = readerMode
+        self.readerEnabledKey = Self.readerEnabledKey(for: url)
+        // The old global "postView.readerMode" value is not
+        // migrated: it never shipped to the phone, and per-site
+        // keys default to on.
+        let initialReaderEnabled = readerMode
+            && (UserDefaults.standard.object(forKey: readerEnabledKey) as? Bool ?? true)
+        self.readerEnabled = initialReaderEnabled
+        let safeSelectors = readerMode ? readerHideSelectors.filter {
+            !$0.isEmpty && $0.count <= 120
+                && $0.range(of: "^[A-Za-z0-9_#\\.\\- >+~:()\\[\\]=\"']+$", options: .regularExpression) != nil
+        } : []
+        let initialReaderHideCSS = safeSelectors.isEmpty
+            ? nil
+            : safeSelectors.joined(separator: ",") + "{display:none!important}"
+        self.readerHideCSS = initialReaderHideCSS
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
+        // Paint the page background before first render: some sites
+        // apply their dark theme late (JS/localStorage), flashing
+        // white even though the web view itself is dark.
+        let paint = WKUserScript(source: readerMode ? Self.readerBackgroundScript : Self.backgroundScript,
+                                 injectionTime: .atDocumentStart,
+                                 forMainFrameOnly: true)
+        if readerMode {
+            // Seed the toggle state before the paint script reads
+            // it; in-place navigations after a toggle are re-synced
+            // in didCommit (this script re-seeds the initial value).
+            let flagScript = WKUserScript(
+                source: "window.__commuseReaderEnabled=\(initialReaderEnabled ? "true" : "false");",
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: true)
+            config.userContentController.addUserScript(flagScript)
+        }
+        config.userContentController.addUserScript(paint)
+        if readerMode {
+            // AI site config: extra reader-mode hide selectors,
+            // sanitized above. Tagged so the toggle can remove it.
+            if let css = initialReaderHideCSS {
+                let hideScript = WKUserScript(
+                    source: "(function(){if(window.__commuseReaderEnabled===false)return;"
+                        + "var st=document.createElement('style');st.id='commuse-ai-hide';st.textContent="
+                        + Self.jsStringLiteral(css)
+                        + ";(document.head||document.documentElement).appendChild(st);})();",
+                    injectionTime: .atDocumentStart,
+                    forMainFrameOnly: true)
+                config.userContentController.addUserScript(hideScript)
+            }
+            let script = WKUserScript(source: Self.readerScript,
+                                      injectionTime: .atDocumentEnd,
+                                      forMainFrameOnly: true)
+            config.userContentController.addUserScript(script)
+            // Damoang is an SPA: its router intercepts same-site link
+            // clicks and navigates via pushState, so no
+            // WKNavigationAction ever fires for them (verified on
+            // macOS: bug/referral links swapped content in place,
+            // while external links routed fine). Catch the click in
+            // JS before the router and hand the URL to native.
+            let linkScript = WKUserScript(source: Self.linkInterceptScript,
+                                          injectionTime: .atDocumentEnd,
+                                          forMainFrameOnly: true)
+            config.userContentController.addUserScript(linkScript)
+        }
+        self.webView = WKWebView(frame: .zero, configuration: config)
+        // Match the system background so dark mode doesn't flash white
+        // while the page loads.
+        #if os(iOS)
+        webView.backgroundColor = .systemBackground
+        webView.scrollView.backgroundColor = .systemBackground
+        webView.underPageBackgroundColor = .systemBackground
+        #elseif os(macOS)
+        webView.underPageBackgroundColor = .windowBackgroundColor
+        #endif
+        super.init()
+        webView.navigationDelegate = self
+        observeWebViewState()
+        if readerMode {
+            webView.configuration.userContentController
+                .add(WeakScriptHandler(owner: self), name: "commuseLink")
+        }
+        webView.allowsBackForwardNavigationGestures = true
+        webView.load(URLRequest(url: url))
+    }
+
+    /// Mirror the web view's navigation state via KVO instead of
+    /// only in didFinish: SPA routers (다모앙) navigate with
+    /// pushState and same-document moves never fire didFinish, so
+    /// the back/forward buttons stayed disabled after in-page
+    /// navigation even though the back-forward list had entries.
+    /// url/title/isLoading ride along so the share sheet, the
+    /// navigation title, and the progress bar follow SPA moves too.
+    private func observeWebViewState() {
+        webView.publisher(for: \.canGoBack)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.canGoBack = $0 }
+            .store(in: &cancellables)
+        webView.publisher(for: \.canGoForward)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.canGoForward = $0 }
+            .store(in: &cancellables)
+        webView.publisher(for: \.url)
+            .compactMap { $0 }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.currentURL = $0 }
+            .store(in: &cancellables)
+        webView.publisher(for: \.title)
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.pageTitle = $0 }
+            .store(in: &cancellables)
+        webView.publisher(for: \.isLoading)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.isLoading = $0 }
+            .store(in: &cancellables)
+    }
+
+    private static let backgroundScript = #"""
+    (function(){var dark=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var st=document.createElement('style');
+    st.textContent='html{background:'+(dark?'#000':'#fff')+'!important;color-scheme:'+(dark?'dark':'light')+'}';
+    (document.head||document.documentElement).appendChild(st);})();
+    """#
+
+    /// Reader mode: also hide site chrome from the first paint, so
+    /// hiding it at documentEnd doesn't shift content down/up.
+    private static let readerBackgroundScript = #"""
+    (function(){var dark=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var st=document.createElement('style');
+    st.textContent='html{background:'+(dark?'#000':'#fff')+'!important;color-scheme:'+(dark?'dark':'light')+'}';
+    (document.head||document.documentElement).appendChild(st);
+    if(window.__commuseReaderEnabled===false) return;
+    var hide=document.createElement('style');hide.id='commuse-reader-paint';
+    hide.textContent='header,footer,aside,.snb-backdrop-left{display:none!important}'
+      +'html,body{padding-top:0!important;margin-top:0!important}';
+    (document.head||document.documentElement).appendChild(hide);})();
+    """#
+
+    static func jsStringLiteral(_ text: String) -> String {
+        let escaped = text
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "'", with: "\\'")
+            .replacingOccurrences(of: "\n", with: " ")
+        return "'\(escaped)'"
+    }
+
+    func goBack() { webView.goBack() }
+    func goForward() { webView.goForward() }
+    func reload() { webView.reload() }
+
+    /// Toolbar toggle: apply/remove reader hiding in place, no
+    /// reload. The reader script tags everything it hides, so
+    /// turning it off restores the original page.
+    func setReaderEnabled(_ enabled: Bool) {
+        guard readerMode, enabled != readerEnabled else { return }
+        readerEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: readerEnabledKey)
+        var js = "window.__commuseReaderEnabled=\(enabled ? "true" : "false");"
+            + "if(window.__commuseSetReader)window.__commuseSetReader(\(enabled ? "true" : "false"));"
+        if let css = readerHideCSS {
+            js += enabled
+                ? "(function(){if(document.getElementById('commuse-ai-hide'))return;"
+                    + "var st=document.createElement('style');st.id='commuse-ai-hide';st.textContent="
+                    + Self.jsStringLiteral(css)
+                    + ";(document.head||document.documentElement).appendChild(st);})();"
+                : "(function(){var st=document.getElementById('commuse-ai-hide');"
+                    + "if(st)st.remove();})();"
+        }
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    /// Link routing in the post view: another post pushes a new
+    /// reader view, another site opens in Safari, a same-site
+    /// non-post page pushes a plain web view. Everything else —
+    /// anchors, comment pagination, reaction buttons, redirects,
+    /// form posts, iframe-internal navigation — stays in place.
+    func webView(_ webView: WKWebView,
+                 decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = navigationAction.request.url else {
+            decisionHandler(.allow)
+            return
+        }
+        // commuse://import tapped in the web view — directly, or
+        // reached through a site's outlink redirect (다모앙 link
+        // field counts the click, then redirects), which arrives
+        // as a non-link navigation. Intercept before the
+        // reader-mode / link-tap guards, in plain web views too;
+        // letting WKWebView load our own scheme fails silently.
+        if url.scheme?.lowercased() == "commuse" {
+            decisionHandler(.cancel)
+            onOpenLink?(.importConfig(url))
+            return
+        }
+        guard readerMode, let onOpenLink else {
+            decisionHandler(.allow)
+            return
+        }
+        // Only user link taps (and new-window requests, e.g.
+        // target=_blank / window.open from an ad) are routed.
+        let isLinkTap = navigationAction.navigationType == .linkActivated
+        let isNewWindow = navigationAction.targetFrame == nil
+        guard isLinkTap || isNewWindow else {
+            decisionHandler(.allow)
+            return
+        }
+        // Navigation inside an iframe (ad creative loading its own
+        // frame) is not a tap on the post; leave it alone. An ad
+        // click-through has no target frame and is routed below.
+        if let target = navigationAction.targetFrame, !target.isMainFrame {
+            decisionHandler(.allow)
+            return
+        }
+        guard let destination = Self.linkDestination(for: url, currentURL: currentURL) else {
+            decisionHandler(.allow) // same page / anchor: in place
+            return
+        }
+        decisionHandler(.cancel)
+        onOpenLink(destination)
+    }
+
+    /// Classify a tapped link; nil means "navigate in place"
+    /// (same page, anchor jump, or an internal scheme).
+    static func linkDestination(for rawURL: URL, currentURL: URL) -> PostLinkDestination? {
+        // 뽐뿌/오늘의유머 links inside a post can carry the same
+        // 404-ing shapes as extracted post URLs; canonicalize
+        // before classifying so they stay in-app as reader posts.
+        let url = ForumService.canonicalURL(rawURL)
+        guard let scheme = url.scheme?.lowercased() else { return nil }
+        if ["about", "data", "blob", "javascript"].contains(scheme) { return nil }
+        if scheme == "commuse" { return .importConfig(url) }
+        guard scheme == "http" || scheme == "https" else {
+            return .external(url) // tel:, mailto:, app schemes…
+        }
+        // Same page (anchor, comment-page query on the same post):
+        // let the web view handle it.
+        if url.path == currentURL.path,
+           url.host == currentURL.host
+            || (isDamoangHost(url.host) && isDamoangHost(currentURL.host)) {
+            return nil
+        }
+        if isDamoangHost(url.host) {
+            // Comment permalinks open in the post view too:
+            // /{board}/{id}#c_{commentId} is already a post path;
+            // /{board}/{id}/{commentId} (and …/comment/{commentId})
+            // normalizes to that anchor form.
+            if let commentPost = damoangCommentPostURL(url) {
+                return .post(commentPost)
+            }
+            return isDamoangPostPath(url.path) ? .post(url) : .webPage(url)
+        }
+        if let host = url.host, host == currentURL.host {
+            // Same community, other sites: a numeric post id in the
+            // path or query reads as another post.
+            return looksLikePost(url) ? .post(url) : .webPage(url)
+        }
+        return .external(url)
+    }
+
+    static func isDamoangHost(_ host: String?) -> Bool {
+        guard let host else { return false }
+        return host == "damoang.net" || host.hasSuffix(".damoang.net")
+    }
+
+    /// Damoang post URLs are /{board}/{numeric id} (query/fragment
+    /// allowed, e.g. ?cpage=2#comment). Board lists (/free),
+    /// aggregates (/empathy), and author pages are not posts.
+    static func isDamoangPostPath(_ path: String) -> Bool {
+        let parts = path.split(separator: "/")
+        guard parts.count == 2 else { return false }
+        // /wrapped/2026 is a year-in-review page, not a post.
+        if parts[0] == "wrapped" { return false }
+        return parts[1].allSatisfy(\.isNumber)
+    }
+
+    /// Comment permalink variants that carry the comment id in the
+    /// path — /{board}/{id}/{commentId} or
+    /// /{board}/{id}/comment/{commentId} — rewritten to the
+    /// canonical /{board}/{id}#c_{commentId} post URL (the form
+    /// Damoang itself shares, e.g. /free/4331092#c_4331175), so
+    /// the reader opens the post and scrolls to the comment.
+    static func damoangCommentPostURL(_ url: URL) -> URL? {
+        let parts = url.path.split(separator: "/")
+        let commentID: Substring?
+        if parts.count == 3, parts[1].allSatisfy(\.isNumber),
+           parts[2].allSatisfy(\.isNumber) {
+            commentID = parts[2]
+        } else if parts.count == 4, parts[1].allSatisfy(\.isNumber),
+                  parts[2] == "comment" || parts[2] == "comments",
+                  parts[3].allSatisfy(\.isNumber) {
+            commentID = parts[3]
+        } else {
+            commentID = nil
+        }
+        guard let commentID, parts[0] != "wrapped",
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return nil }
+        components.path = "/\(parts[0])/\(parts[1])"
+        components.fragment = "c_\(commentID)"
+        return components.url
+    }
+
+    /// Link click caught by the injected JS before the site's SPA
+    /// router could swallow it. Native re-classifies; a nil
+    /// destination (same page) loads in place as the click would.
+    func handleLinkMessage(_ message: WKScriptMessage) {
+        guard readerMode, let href = message.body as? String,
+              let url = URL(string: href) else { return }
+        guard let destination = Self.linkDestination(for: url, currentURL: currentURL) else {
+            webView.load(URLRequest(url: url))
+            return
+        }
+        onOpenLink?(destination)
+    }
+
+    /// Capture-phase click interceptor: hands every real link to
+    /// native routing, except same-page anchors/query changes
+    /// (comment pagination) which the page handles itself.
+    private static let linkInterceptScript = #"""
+    (function(){
+      if (window.__commuseLinkHook) return; window.__commuseLinkHook = true;
+      document.addEventListener('click', function(e){
+        var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+        if (!a || a.hasAttribute('download')) return;
+        var url;
+        try { url = new URL(a.href, location.href); } catch (_) { return; }
+        if (url.protocol === 'javascript:' || url.protocol === 'data:'
+            || url.protocol === 'blob:' || url.protocol === 'about:') return;
+        var sameHost = url.hostname === location.hostname
+          || (url.hostname.endsWith('damoang.net')
+              && location.hostname.endsWith('damoang.net'));
+        if (sameHost && url.pathname === location.pathname) return;
+        e.preventDefault();
+        e.stopPropagation();
+        window.webkit.messageHandlers.commuseLink.postMessage(url.href);
+      }, true);
+    })();
+    """#
+
+    private static func looksLikePost(_ url: URL) -> Bool {
+        if let last = url.path.split(separator: "/").last,
+           last.count >= 4, last.allSatisfy(\.isNumber) {
+            return true
+        }
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        return query.contains {
+            ["no", "document_srl", "wr_id"].contains($0.name)
+                && ($0.value?.allSatisfy(\.isNumber) ?? false)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        isLoading = true
+    }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if let url = webView.url { currentURL = url }
+        if readerMode {
+            // The documentStart seed carries the initial toggle
+            // value; sync the current one before the documentEnd
+            // reader script decides whether to hide.
+            webView.evaluateJavaScript(
+                "window.__commuseReaderEnabled=\(readerEnabled ? "true" : "false");"
+                    + "if(window.__commuseSetReader)window.__commuseSetReader(\(readerEnabled ? "true" : "false"));",
+                completionHandler: nil)
+        }
+        // Reveal once the DOM is parsed (reader script applied,
+        // dark background painted) — didFinish waits for ads and
+        // feels slow; didCommit alone flashes white.
+        Task { @MainActor in
+            // Wait for DOM parsed plus a beat for reader-mode hiding
+            // and first layout, so content doesn't shift on reveal.
+            for _ in 0..<40 {
+                if hasLoaded { return }
+                let state = try? await webView.evaluateJavaScript("document.readyState") as? String
+                if state == "interactive" || state == "complete" { break }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            hasLoaded = true
+        }
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        isLoading = false
+        hasLoaded = true
+        canGoBack = webView.canGoBack
+        canGoForward = webView.canGoForward
+        pageTitle = webView.title ?? ""
+        if let url = webView.url { currentURL = url }
+    }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        isLoading = false
+        hasLoaded = true
+    }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: Error) {
+        isLoading = false
+        hasLoaded = true
+    }
+
+    /// Spawn the web content process early so the first post opened
+    /// after a cold start doesn't flash white while WebKit warms up.
+    private static var warmedUp: WKWebView?
+    static func warmUp() {
+        guard warmedUp == nil else { return }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.loadHTMLString("<html></html>", baseURL: nil)
+        warmedUp = view
+    }
+}
+
+#if os(iOS)
+struct WebView: UIViewRepresentable {
+    @ObservedObject var model: WebViewModel
+    func makeUIView(context: Context) -> WKWebView { model.webView }
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+#elseif os(macOS)
+struct WebView: NSViewRepresentable {
+    @ObservedObject var model: WebViewModel
+    func makeNSView(context: Context) -> WKWebView { model.webView }
+    func updateNSView(_ nsView: WKWebView, context: Context) {}
+}
+#endif
+
+extension View {
+    /// `.navigationBarTitleDisplayMode(.inline)` is iOS-only; on macOS this
+    /// is a no-op and the default title style is used.
+    @ViewBuilder
+    func inlineTitleDisplayMode() -> some View {
+        #if os(iOS)
+        self.navigationBarTitleDisplayMode(.inline)
+        #else
+        self
+        #endif
+    }
+}
+
+extension WebViewModel {
+    static let readerScript = #"""
+(function(){
+  if (window.__commuseReader) return; window.__commuseReader = true;
+  function enabled(){ return window.__commuseReaderEnabled!==false; }
+  function ensureStyle(){
+    if(document.getElementById('commuse-reader-style')) return;
+    var style=document.createElement('style'); style.id='commuse-reader-style';
+    style.textContent='html,body{padding-top:0!important;margin-top:0!important}body{overflow-x:hidden!important}main,main>div{padding-top:0!important;margin-top:0!important}.dm-ad-row,.dm-mount{min-height:0!important}.dm-ad-row{margin-top:8px!important;margin-bottom:8px!important;padding-top:0!important;padding-bottom:0!important}.dm-display-frame,.dm-mplex-reserve{margin-top:0!important;margin-bottom:0!important}';
+    (document.head||document.documentElement).appendChild(style);
+  }
+  // Tag everything hidden so the toolbar toggle can restore the
+  // original page without a reload.
+  function hide(el){
+    if(!el) return;
+    el.dataset.commuseHidden='1';
+    el.style.setProperty('display','none','important');
+  }
+  function restore(){
+    ['commuse-reader-style','commuse-reader-paint'].forEach(function(id){
+      var st=document.getElementById(id); if(st) st.remove();
+    });
+    document.querySelectorAll('[data-commuse-hidden]').forEach(function(el){
+      delete el.dataset.commuseHidden;
+      el.style.removeProperty('display');
+    });
+    document.querySelectorAll('[data-commuse-collapsed]').forEach(uncollapse);
+    document.querySelectorAll('[data-commuse-fit]').forEach(function(el){
+      delete el.dataset.commuseFit;
+      el.style.removeProperty('min-height');
+      el.style.removeProperty('transition');
+    });
+  }
+  function isAd(el){
+    return el.matches && (el.matches('.dm-display-frame,.dm-mplex-reserve,ins.adsbygoogle,[id*="google_ads"]')
+      || !!el.querySelector('.dm-display-frame,ins.adsbygoogle,iframe[src*="adfit"],iframe[src*="doubleclick"],[id*="google_ads"]'));
+  }
+
+  // Ad frames keep the site's reserved min-height so a late creative
+  // fills the gap instead of pushing the post down. A slot that stays
+  // empty collapses with a short height transition, not a jump.
+  function smoothCollapse(el){
+    if(el.dataset.commuseCollapsed) return;
+    el.dataset.commuseCollapsed='1';
+    var h=el.offsetHeight;
+    el.style.setProperty('overflow','hidden','important');
+    if(h>0){
+      el.style.setProperty('height',h+'px','important');
+      el.style.setProperty('min-height','0','important');
+      void el.offsetHeight;
+      el.style.setProperty('transition','height .35s ease','important');
+      el.style.setProperty('height','0','important');
+    } else {
+      el.style.setProperty('height','0','important');
+      el.style.setProperty('min-height','0','important');
+    }
+  }
+  function uncollapse(el){
+    delete el.dataset.commuseCollapsed;
+    el.style.removeProperty('height'); el.style.removeProperty('min-height');
+    el.style.removeProperty('overflow'); el.style.removeProperty('transition');
+    el.style.removeProperty('display');
+  }
+  function damoang(){
+    // Site chrome: fixed header, footer, sidebars, drawer, spacer.
+    document.querySelectorAll('header,footer,aside,.snb-backdrop-left').forEach(hide);
+    document.querySelectorAll('div.fixed').forEach(function(el){
+      if(!el.querySelector('h1,#comments') && !isAd(el)) hide(el);
+    });
+    var main=document.querySelector('main');
+    if(!main) return;
+    // Header spacer + drawer siblings of the content column leave a
+    // blank gap at top once the fixed header is hidden.
+    var wrap=main.parentElement;
+    while(wrap && wrap.id!=='app-root'){
+      Array.prototype.forEach.call(wrap.children,function(el){
+        if(el!==main && !el.contains(main) && !isAd(el)) hide(el);
+      });
+      if(wrap.classList && wrap.classList.contains('container')) break;
+      wrap=wrap.parentElement;
+    }
+    // Board list below the post is a sibling of the post column.
+    Array.prototype.forEach.call(main.children,function(el){
+      if(!el.querySelector('h1') && !el.querySelector('#comments')) hide(el);
+    });
+    // Empty ad frames keep reserved height live (mobile ad slot etc.);
+    // collapse until a creative actually loads, observer un-hides.
+    document.querySelectorAll('.dm-display-frame,.dm-mplex-reserve').forEach(function(el){
+      // Collapse by height, not display:none — ad loaders may skip
+      // hidden slots entirely and never insert a creative.
+      var creative=el.querySelector('iframe,img');
+      if(creative){
+        uncollapse(el);
+        // Reserved height can exceed the creative; ease the frame
+        // down to fit instead of leaving a blank gap.
+        if(creative.offsetHeight>0 && el.offsetHeight>creative.offsetHeight+24
+           && !el.dataset.commuseFit){
+          el.dataset.commuseFit='1';
+          el.style.setProperty('transition','min-height .35s ease','important');
+          el.style.setProperty('min-height',creative.offsetHeight+'px','important');
+        }
+      } else if(Date.now()-(window.__commuseStart||0) > 4000) {
+        smoothCollapse(el);
+      }
+    });
+    var column=main.querySelector(':scope > div');
+    if(!column) return;
+    Array.prototype.forEach.call(column.children,function(el){
+      var keep = !!el.querySelector('h1') || el.id==='comments'
+        || !!el.querySelector('#comments')
+        || (isAd(el) && !!el.querySelector('.dm-display-frame,iframe[src*="adfit"]'));
+      if(!keep){ hide(el); return; }
+      // Mixed rows (author-activity + ad): keep only the ad parts.
+      if(el.classList.contains('dm-ad-row')){
+        Array.prototype.forEach.call(el.children,function(child){
+          if(!isAd(child)) hide(child);
+        });
+        // Collapse the reserved gap when no ad actually loaded;
+        // the observer re-runs, so a late ad un-collapses it.
+        var loaded=el.querySelector('iframe,img');
+        if(loaded || Date.now()-(window.__commuseStart||0) <= 4000) uncollapse(el); else smoothCollapse(el);
+      }
+    });
+  }
+
+  var genericSelectors=['header','footer','nav','aside','[role=banner]','[role=navigation]',
+    '[role=contentinfo]','[role=complementary]','.header','.footer','.gnb','.lnb','.sidebar',
+    '#header','#footer','#gnb','#sidebar','.navbar','.site-header','.site-footer',
+    '.board_list','.board-list','.related','.recommend','.pagination','.quick_menu'];
+  function generic(){
+    genericSelectors.forEach(function(sel){
+      var nodes; try{ nodes=document.querySelectorAll(sel); }catch(e){ return; }
+      nodes.forEach(function(el){
+        if(isAd(el)) return;
+        if(el.closest && el.closest('article,[class*="comment"]')) return;
+        var tag=el.tagName.toLowerCase();
+        var semantic=(tag==='header'||tag==='footer'||tag==='nav'||tag==='aside');
+        if(!semantic && el.querySelector('article,[class*="comment"],[class*="article"]')) return;
+        hide(el);
+      });
+    });
+  }
+
+  // Comment permalinks land on the comment, not the top: resolve
+  // #c_{id} / #comment-{id} (and the element ids sites actually
+  // use) after reader hiding, and keep aligning while late ads /
+  // comments settle instead of pinning to the top.
+  function anchorTarget(){
+    var h=location.hash;
+    if(!h || h.length<2) return null;
+    var id;
+    try{ id=decodeURIComponent(h.slice(1)); }catch(e){ id=h.slice(1); }
+    var el=document.getElementById(id);
+    if(el) return el;
+    var m=id.match(/^(?:c_|comment[-_]?)([0-9]+)$/);
+    if(m){
+      return document.getElementById('c_'+m[1])
+        || document.getElementById('comment-'+m[1])
+        || document.getElementById('comment_'+m[1])
+        || document.querySelector('[data-comment-id="'+m[1]+'"]');
+    }
+    return null;
+  }
+  function scrollToAnchor(){
+    var el=anchorTarget();
+    if(!el) return false;
+    el.scrollIntoView({block:'start'});
+    return true;
+  }
+  window.__commuseStart = Date.now();
+  setTimeout(function(){ if(enabled()){ apply(); scrollToAnchor(); } }, 4200);
+  function apply(){
+    if(!enabled()) return;
+    ensureStyle();
+    if(location.hostname.endsWith('damoang.net')) damoang(); else generic();
+  }
+  // Toolbar toggle entry point: re-apply hiding or restore the
+  // original page, in place. Re-enabling restarts the observer
+  // (it disconnects after the settle window) but does not pin
+  // scroll — the reader is mid-page by then.
+  window.__commuseSetReader=function(on){
+    window.__commuseReaderEnabled=!!on;
+    if(on){
+      window.__commuseStart=Date.now();
+      apply();
+      startObserver();
+    } else {
+      restore();
+    }
+  };
+  if(enabled()){
+    apply();
+    if(!scrollToAnchor()) window.scrollTo(0,0);
+  } else {
+    restore();
+  }
+  var pin=setInterval(function(){
+    if(!enabled()){ clearInterval(pin); return; }
+    if(Date.now()-window.__commuseStart>3000){ clearInterval(pin); return; }
+    if(location.hash && location.hash.length>1){
+      // Anchor (comment) link: hold the comment position while
+      // layout settles; if the target hasn't rendered yet, wait
+      // for it instead of pinning to the top.
+      scrollToAnchor();
+      return;
+    }
+    if(window.scrollY!==0) window.scrollTo(0,0);
+  },200);
+  var t=null;
+  var observer=null;
+  function startObserver(){
+    if(observer) observer.disconnect();
+    observer=new MutationObserver(function(){
+      if(!enabled()) return;
+      if(Date.now()-window.__commuseStart>6000){ observer.disconnect(); return; }
+      if(t) return;
+      t=setTimeout(function(){ t=null; apply(); scrollToAnchor(); },500);
+    });
+    observer.observe(document.documentElement,{childList:true,subtree:true});
+  }
+  startObserver();
+})();
+"""#
+}
+
+#if DEBUG
+extension WebViewModel {
+    /// Offline fixture for layout previews: a miniature of Damoang's
+    /// post-page DOM (captured 2026-12-12) — fixed header, spacer,
+    /// banners, tabs, post card, mixed author-activity/ad row, related
+    /// posts, comments, trend widget, board list. Reader script runs
+    /// against it exactly as on the live page, so gaps/bands can be
+    /// checked in the preview canvas without network or login.
+    convenience init(fixtureHTML: String, readerMode: Bool = true) {
+        self.init(url: URL(string: "about:blank")!, readerMode: readerMode)
+        webView.loadHTMLString(fixtureHTML, baseURL: URL(string: "https://www.damoang.net/free/0"))
+    }
+
+    static func damoangPostFixture(adLoaded: Bool) -> String {
+        let ad = adLoaded
+            ? "<div class='dm-display-frame' style='min-height:250px;background:#dde7f5'><img alt='ad' src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22300%22 height=%22250%22><rect width=%22300%22 height=%22250%22 fill=%22%23b9cdf0%22/></svg>' style='width:100%;height:250px'></div>"
+            : "<div class='dm-display-frame' style='min-height:250px'></div>"
+        return """
+        <html><head><meta name='viewport' content='width=device-width,initial-scale=1'>
+        <style>body{font-family:-apple-system;margin:0}header{position:fixed;top:0;left:0;right:0;height:48px;background:#333;color:#fff}
+        .card{border:1px solid #ddd;border-radius:12px;padding:16px;margin:12px}h1{font-size:20px}@media (prefers-color-scheme:dark){body{background:#000;color:#eee}.card{border-color:#333;background:#111}}</style></head>
+        <body><div class='container'>
+        <header>다모앙 헤더</header>
+        <div style='height:48px'></div>
+        <main><div class='mx-auto' style='padding-top:4px'>
+        <div class='dm-mount' style='height:60px;background:#ffe9a8'>배너</div>
+        <div>← 자유게시판 탭</div>
+        <div class='dm-mount' style='height:40px;background:#ffd6d6'>마음메시지 배너</div>
+        <div class='card'><h1>미리보기 게시물 제목입니다</h1>
+        <p>작성자 · 12.13 10:00 · 조회 123 · 공감 4</p>
+        <div id='economy-post-content'><p>본문 첫 문단입니다. 레이아웃 확인용 샘플 텍스트입니다.</p>
+        <p>본문 둘째 문단입니다.</p>
+        <p><a href='https://www.damoang.net/free/7902558'>다른 글 링크</a> ·
+        <a href='https://www.damoang.net/free/7902558#c_2'>댓글 링크</a> ·
+        <a href='https://www.damoang.net/free/7902559/2'>댓글 경로 링크</a> ·
+        <a href='https://www.damoang.net/free'>게시판 링크</a> ·
+        <a href='https://example.com/' target='_blank'>외부 링크</a></p></div>
+        <div id='likes'>공감 버튼</div><div>공유 · 신고 · 화나요</div></div>
+        <div class='dm-ad-row' style='min-height:280px;padding:24px 0'><div>작성자 최근 활동</div>\(ad)</div>
+        <div><div class='dm-display-frame' style='height:60px;margin:16px 0'></div></div>
+        <div class='card'><h2>관련 글</h2><ul><li>관련 글 1</li><li>관련 글 2</li></ul></div>
+        <div style='height:600px'></div>
+        <div id='comments' class='card'><h2>댓글 (2)</h2><p id='c_1'>댓글러1 · 좋은 글이네요</p><p id='c_2'>댓글러2 · 공감합니다</p></div>
+        <div class='trend-reservation' style='height:120px;background:#eee'>지금 관심사 트렌드</div>
+        <div class='dm-display-frame' style='min-height:100px;background:#dde7f5'><img alt='ad2' src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22300%22 height=%22100%22><rect width=%22300%22 height=%22100%22 fill=%22%23b9cdf0%22/></svg>' style='width:100%;height:100px'></div>
+        </div><div>게시판 목록 (글 목록)</div></main>
+        <footer>푸터</footer>
+        </div></body></html>
+        """
+    }
+}
+
+#Preview("Post reader — ad loaded") {
+    WebView(model: WebViewModel(fixtureHTML: WebViewModel.damoangPostFixture(adLoaded: true)))
+}
+
+#Preview("Post reader — ad empty") {
+    WebView(model: WebViewModel(fixtureHTML: WebViewModel.damoangPostFixture(adLoaded: false)))
+}
+#endif
+
+#if DEBUG
+#Preview("Post reader — live Damoang") {
+    WebView(model: WebViewModel(
+        url: URL(string: "https://www.damoang.net/free/7902558")!,
+        readerMode: true))
+}
+#endif

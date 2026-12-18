@@ -1,0 +1,1811 @@
+import SwiftUI
+import CoreTransferable
+import UniformTypeIdentifiers
+#if os(iOS)
+import UIKit
+typealias PlatformImage = UIImage
+#else
+import AppKit
+typealias PlatformImage = NSImage
+#endif
+
+struct ContentView: View {
+    @EnvironmentObject private var store: CommunityStore
+    #if os(iOS)
+    @Environment(\.editMode) private var editMode
+    #else
+    // `editMode` is iOS-only; on macOS the Edit button toggles this directly.
+    @State private var macEditing = false
+    #endif
+    @State private var searchText = ""
+    @State private var showAdd = false
+    @State private var editingCommunity: Community?
+    @State private var analyzingCommunity: Community?
+    // Analysis requested from inside the add/edit sheet. The
+    // analysis sheet hangs off this same view, and SwiftUI drops a
+    // second sheet presentation while the first sheet is still up
+    // (the edit sheet's AI button looked dead), so the request is
+    // parked here and presented from the first sheet's onDismiss.
+    // `pendingAnalysisSource` is the stored community the edit
+    // sheet was editing, so unsaved edits are saved on the way.
+    @State private var pendingAnalysis: Community?
+    @State private var pendingAnalysisSource: Community?
+    @State private var pendingImport: SiteConfig?
+    @State private var importError: String?
+    @State private var clipboardCandidate: String?
+    @State private var dismissedClipboard: String?
+    @Environment(\.scenePhase) private var scenePhase
+
+    static let iconChoices = [
+        "person.3.fill", "cpu.fill", "sportscourt.fill", "gamecontroller.fill",
+        "photo.on.rectangle.angled", "tag.fill", "star.fill", "newspaper.fill",
+        "bubble.left.and.bubble.right.fill", "face.smiling.fill", "globe", "bookmark.fill",
+    ]
+
+    private var isEditing: Bool {
+        #if os(iOS)
+        editMode?.wrappedValue == .active
+        #else
+        macEditing
+        #endif
+    }
+
+    private var favorites: [Community] {
+        store.communities.filter { $0.isFavorite }
+    }
+    // Favorites filtered by the search text, so the favorites section can
+    // stay in the List (possibly empty) instead of appearing/disappearing
+    // while the other section's row count also changes — that combination
+    // crashed the iOS list with "invalid number of items in section 0".
+    private var visibleFavorites: [Community] {
+        guard !searchText.isEmpty else { return favorites }
+        return favorites.filter { $0.name.localizedCaseInsensitiveContains(searchText) || $0.description.localizedCaseInsensitiveContains(searchText) }
+    }
+    private var others: [Community] {
+        let list = store.communities.filter { !$0.isFavorite }
+        guard !searchText.isEmpty else { return list }
+        return list.filter { $0.name.localizedCaseInsensitiveContains(searchText) || $0.description.localizedCaseInsensitiveContains(searchText) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if isEditing {
+                    // Edit mode: one flat list in store order, so reorder
+                    // and delete apply to the stored order directly.
+                    Section("순서 변경 · 삭제") {
+                        ForEach(store.communities) { community in
+                            communityRow(community, navigate: false)
+                        }
+                        .onDelete { store.remove(at: $0) }
+                        .onMove { store.move(from: $0, to: $1) }
+                    }
+                } else {
+                    // Both sections are always present (the favorites one may
+                    // be empty) so toggling a favorite never adds/removes a
+                    // section in the same update that changes row counts.
+                    Section {
+                        ForEach(visibleFavorites) { community in
+                            communityRow(community, navigate: true)
+                        }
+                    } header: {
+                        if !visibleFavorites.isEmpty { Text("즐겨찾기") }
+                    }
+                    Section("커뮤니티") {
+                        ForEach(others) { community in
+                            communityRow(community, navigate: true)
+                        }
+                        .onDelete { offsets in
+                            let targets = offsets.map { others[$0] }
+                            for target in targets { store.remove(target) }
+                        }
+                    }
+                    Section {
+                        Text("커뮤니티를 탭하면 게시판 목록이 먼저 나옵니다. 게시판을 탭하면 글을 네이티브 목록으로 보여주고, 글을 탭하면 웹으로 봅니다. 로그인은 각 사이트에서 직접 하면 되고, 로그인 상태는 유지됩니다.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .searchable(text: $searchText, prompt: "커뮤니티 검색")
+            .navigationTitle("커뮤니티")
+            .toolbar {
+                // `.topBarLeading` / `.topBarTrailing` are iOS-only; on macOS
+                // the same items use `.navigation` / `.primaryAction`.
+                #if os(iOS)
+                ToolbarItem(placement: .topBarLeading) {
+                    EditButton()
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: { showAdd = true }) { Image(systemName: "plus") }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("기본 목록으로 초기화", role: .destructive) { store.reset() }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                }
+                #else
+                ToolbarItem(placement: .navigation) {
+                    Button(macEditing ? LocalizedStringKey("완료") : LocalizedStringKey("편집")) { macEditing.toggle() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button(action: { showAdd = true }) { Image(systemName: "plus") }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button("기본 목록으로 초기화", role: .destructive) { store.reset() }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                }
+                #endif
+            }
+            .sheet(isPresented: $showAdd, onDismiss: presentPendingAnalysis) {
+                AddSiteView(
+                    onAdd: { name, url in store.addCustom(name: name, urlString: url) },
+                    onAnalyze: { name, url in startAnalysisForNewSite(name: name, urlString: url) }
+                )
+            }
+            .sheet(item: $editingCommunity, onDismiss: presentPendingAnalysis) { community in
+                EditCommunityView(
+                    community: community,
+                    onSave: { updated in
+                        // Dismiss first, then replace the community on
+                        // the next run loop: the edit changes the row's
+                        // id (its URL), and updating it while the sheet
+                        // is still dismissing can crash the List.
+                        editingCommunity = nil
+                        DispatchQueue.main.async {
+                            store.updateCommunity(community, with: updated)
+                        }
+                    },
+                    onAnalyze: { updated in
+                        pendingAnalysis = updated
+                        pendingAnalysisSource = community
+                        editingCommunity = nil
+                    }
+                )
+            }
+            .sheet(item: $analyzingCommunity) { community in
+                SiteAnalysisView(community: community)
+                    .environmentObject(store)
+            }
+            .sheet(item: $pendingImport) { config in
+                SiteConfigImportView(config: config)
+                    .environmentObject(store)
+            }
+            .alert("설정을 가져오지 못했습니다", isPresented: Binding(
+                get: { importError != nil },
+                set: { if !$0 { importError = nil } }
+            )) {
+                Button("확인", role: .cancel) { importError = nil }
+            } message: {
+                Text(importError ?? "")
+            }
+            .safeAreaInset(edge: .top) {
+                if let candidate = clipboardCandidate {
+                    HStack {
+                        Image(systemName: "sparkles")
+                        Text("클립보드에 사이트 설정이 있습니다")
+                            .font(.footnote)
+                        Spacer()
+                        Button("가져오기") {
+                            clipboardCandidate = nil
+                            handleImportText(candidate)
+                        }
+                        Button("무시") {
+                            dismissedClipboard = candidate
+                            clipboardCandidate = nil
+                        }
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+                    .background(.thinMaterial)
+                }
+            }
+            .onOpenURL { url in handleOpenURL(url) }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { checkClipboard() }
+            }
+            // Cold launch: scenePhase may already be .active when
+            // this view appears, so onChange alone can miss the
+            // first check. Run it once on appear as well.
+            .task { checkClipboard() }
+        }
+    }
+
+    /// commuse://import deep link, or a .json config file opened
+    /// with Commuse. Preview opens; nothing applies automatically.
+    private func handleOpenURL(_ url: URL) {
+        if url.scheme == "commuse" {
+            handleImportText(url.absoluteString)
+            return
+        }
+        if url.isFileURL {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            if let text = try? String(contentsOf: url, encoding: .utf8) {
+                handleImportText(text)
+            } else {
+                importError = "파일을 읽을 수 없습니다."
+            }
+        }
+    }
+
+    private func handleImportText(_ text: String) {
+        do {
+            let config = try SiteConfigDeepLink.parse(text)
+            let problems = config.validationProblems
+            guard problems.isEmpty else {
+                importError = problems.joined(separator: "\n")
+                return
+            }
+            pendingImport = config
+        } catch {
+            importError = error.localizedDescription
+        }
+    }
+
+    /// Clipboard fallback: if returning to the app with an import
+    /// link/config on the clipboard, offer — never auto-apply.
+    private func checkClipboard() {
+        #if os(iOS)
+        // hasStrings does not reveal content (and does not prompt);
+        // reading .string from another app's copy shows the system
+        // paste-permission prompt, so only read when a string exists.
+        guard UIPasteboard.general.hasStrings else { return }
+        let text = UIPasteboard.general.string
+        #else
+        let text = NSPasteboard.general.string(forType: .string)
+        #endif
+        guard let text, text != dismissedClipboard,
+              SiteConfigDeepLink.looksImportable(text) else { return }
+        clipboardCandidate = text
+    }
+
+    /// Add-sheet AI path: hand the typed name/address to the
+    /// analysis sheet as a draft community. Nothing is added to
+    /// the store until a config is applied there, so closing the
+    /// analysis leaves no orphan entry.
+    private func startAnalysisForNewSite(name: String, urlString: String) {
+        var url = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !url.lowercased().hasPrefix("http") { url = "https://" + url }
+        guard let parsed = URL(string: url), parsed.host != nil else { return }
+        let draft = Community(
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            url: parsed.absoluteString,
+            description: parsed.host ?? url,
+            icon: "globe", isCustom: true)
+        // Park the draft and dismiss; presentPendingAnalysis runs
+        // from the add sheet's onDismiss, once it is fully gone.
+        pendingAnalysis = draft
+        pendingAnalysisSource = nil
+        showAdd = false
+    }
+
+    /// Runs from the add/edit sheets' onDismiss. No-op unless the
+    /// AI button parked a request (cancel/save/add leave it nil).
+    private func presentPendingAnalysis() {
+        guard let pending = pendingAnalysis else { return }
+        pendingAnalysis = nil
+        if let source = pendingAnalysisSource {
+            pendingAnalysisSource = nil
+            store.updateCommunity(source, with: pending)
+        }
+        analyzingCommunity = pending
+    }
+
+    @ViewBuilder
+    private func communityRow(_ community: Community, navigate: Bool) -> some View {
+        // Long-press sharing for communities with an AI site config,
+        // so sharing a config doesn't require opening the edit sheet.
+        // No config → no context menu at all (not a disabled item).
+        if let config = community.siteConfig {
+            communityRowContent(community, navigate: navigate)
+                .contextMenu {
+                    if let link = SiteConfigDeepLink.makeURL(for: config) {
+                        ShareLink(item: link.absoluteString) {
+                            Label("설정 링크 공유", systemImage: "link")
+                        }
+                    }
+                    ShareLink(item: SiteConfigFile(config: config),
+                              preview: SharePreview(SiteConfigFile(config: config).fileName)) {
+                        Label("설정 파일 내보내기 (.commuse.json)", systemImage: "square.and.arrow.up")
+                    }
+                }
+        } else {
+            communityRowContent(community, navigate: navigate)
+        }
+    }
+
+    private func communityRowContent(_ community: Community, navigate: Bool) -> some View {
+        Group {
+            if navigate {
+                NavigationLink(destination: ForumListView(community: community)) {
+                    communityLabel(community)
+                }
+            } else {
+                communityLabel(community)
+            }
+        }
+        .swipeActions(edge: .leading) {
+            Button(action: { store.toggleFavorite(community) }) {
+                Label(community.isFavorite ? LocalizedStringKey("즐겨찾기 해제") : LocalizedStringKey("즐겨찾기"), systemImage: "star")
+            }.tint(.yellow)
+        }
+        .swipeActions(edge: .trailing) {
+            Button(action: { editingCommunity = community }) {
+                Label("편집", systemImage: "pencil")
+            }.tint(.blue)
+            Button(role: .destructive, action: { store.remove(community) }) {
+                Label("삭제", systemImage: "trash")
+            }
+        }
+    }
+
+    private func communityLabel(_ community: Community) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(community.name)
+                Text(LocalizedStringKey(community.description))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } icon: {
+            CommunityIconView(urlString: community.url, fallbackIcon: community.icon)
+        }
+    }
+}
+
+// MARK: - Site favicon
+
+/// A community's real site favicon in a small rounded tile, falling back
+/// to the community's SF Symbol while loading or when no favicon loads.
+/// The tile is always white so dark/transparent favicons stay visible in
+/// dark mode; the fallback tile keeps the same size, so rows never shift.
+struct CommunityIconView: View {
+    let urlString: String
+    let fallbackIcon: String
+    var size: CGFloat = 28
+    @State private var favicon: PlatformImage?
+
+    var body: some View {
+        Group {
+            if let favicon {
+                #if os(iOS)
+                Image(uiImage: favicon).resizable().scaledToFit()
+                #else
+                Image(nsImage: favicon).resizable().scaledToFit()
+                #endif
+            } else {
+                Image(systemName: fallbackIcon)
+                    .font(.system(size: size * 0.55))
+                    .foregroundStyle(.blue)
+            }
+        }
+        .frame(width: size, height: size)
+        .background(favicon != nil ? Color.white : Color.blue.opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08))
+        )
+        .task(id: urlString) {
+            favicon = await FaviconLoader.shared.image(for: urlString)
+        }
+    }
+}
+
+/// Loads and caches site favicons by host: in memory for the session and
+/// on disk (Caches/Favicons) across launches, so list rows don't flicker.
+/// Discovery order: `<link rel="icon">` / `apple-touch-icon` declared by
+/// the site's front page (largest first), then the conventional
+/// /apple-touch-icon.png, /favicon.ico, /favicon.png paths, trying the
+/// www / bare host variants. Any failure just leaves the SF Symbol.
+@MainActor
+final class FaviconLoader {
+    static let shared = FaviconLoader()
+    private var memory: [String: PlatformImage] = [:]
+    private var failed: Set<String> = []
+    private var inFlight: [String: Task<PlatformImage?, Never>] = [:]
+
+    private init() {}
+
+    func image(for urlString: String) async -> PlatformImage? {
+        guard let url = URL(string: urlString), let host = url.host else { return nil }
+        if let cached = memory[host] { return cached }
+        if failed.contains(host) { return nil }
+        if let task = inFlight[host] { return await task.value }
+        // Discover from the site root even when handed a post URL (기록 rows).
+        let root = URL(string: "https://\(host)/") ?? url
+        let task = Task { await load(host: host, pageURL: root) }
+        inFlight[host] = task
+        let image = await task.value
+        inFlight[host] = nil
+        if let image {
+            memory[host] = image
+        } else {
+            failed.insert(host)
+        }
+        return image
+    }
+
+    private func load(host: String, pageURL: URL) async -> PlatformImage? {
+        if let data = diskData(host: host), let image = PlatformImage(data: data) {
+            return image
+        }
+        for candidate in await candidates(host: host, pageURL: pageURL) {
+            guard let data = await fetch(candidate),
+                  data.count > 100,
+                  let image = PlatformImage(data: data),
+                  image.size.width >= 8, image.size.height >= 8
+            else { continue }
+            saveToDisk(data, host: host)
+            return image
+        }
+        return nil
+    }
+
+    /// Candidate icon URLs, best first.
+    private func candidates(host: String, pageURL: URL) async -> [URL] {
+        var urls: [URL] = []
+        // Icons the front page declares about itself.
+        if let html = await fetch(pageURL).flatMap({ String(data: $0, encoding: .utf8) }) {
+            urls += declaredIcons(in: html, base: pageURL)
+        }
+        // Conventional locations, on the host as given and its www/bare twin.
+        var hosts = [host]
+        if host.hasPrefix("www.") {
+            hosts.append(String(host.dropFirst(4)))
+        } else {
+            hosts.append("www." + host)
+        }
+        for path in ["/apple-touch-icon.png", "/apple-touch-icon-precomposed.png",
+                     "/favicon.ico", "/favicon.png"] {
+            for h in hosts {
+                if let u = URL(string: "https://\(h)\(path)") { urls.append(u) }
+            }
+        }
+        var seen = Set<String>()
+        return urls.filter { seen.insert($0.absoluteString).inserted }
+    }
+
+    /// `<link rel="...icon..." href="...">` tags, largest declared size
+    /// first; SVG icons are skipped (the platform image decoders can't
+    /// render them).
+    private func declaredIcons(in html: String, base: URL) -> [URL] {
+        var found: [(size: Int, url: URL)] = []
+        let pattern = #"<link[^>]+>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
+        let range = NSRange(html.startIndex..., in: html)
+        for match in regex.matches(in: html, range: range) {
+            guard let r = Range(match.range, in: html) else { continue }
+            let tag = String(html[r])
+            let lower = tag.lowercased()
+            guard lower.contains("icon"), !lower.contains("mask-icon") else { continue }
+            guard let href = attribute("href", in: tag),
+                  !href.lowercased().hasSuffix(".svg"),
+                  let url = URL(string: href, relativeTo: base)?.absoluteURL
+            else { continue }
+            var size = lower.contains("apple-touch-icon") ? 180 : 32
+            if let sizes = attribute("sizes", in: tag),
+               let first = sizes.split(separator: "x").first,
+               let value = Int(first.filter(\.isNumber)) {
+                size = value
+            }
+            found.append((size, url))
+        }
+        return found.sorted { $0.size > $1.size }.map(\.url)
+    }
+
+    private func attribute(_ name: String, in tag: String) -> String? {
+        let pattern = "\(name)\\s*=\\s*[\"']([^\"']+)[\"']"
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)),
+              let r = Range(match.range(at: 1), in: tag)
+        else { return nil }
+        return String(tag[r])
+    }
+
+    private func fetch(_ url: URL) async -> Data? {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                         forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode)
+        else { return nil }
+        return data
+    }
+
+    // MARK: Disk cache
+
+    private func cacheFile(host: String) -> URL? {
+        guard let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        else { return nil }
+        let folder = dir.appendingPathComponent("Favicons", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let safe = host.replacingOccurrences(of: "/", with: "_")
+        return folder.appendingPathComponent(safe + ".img")
+    }
+
+    private func diskData(host: String) -> Data? {
+        guard let file = cacheFile(host: host) else { return nil }
+        return try? Data(contentsOf: file)
+    }
+
+    private func saveToDisk(_ data: Data, host: String) {
+        guard let file = cacheFile(host: host) else { return }
+        try? data.write(to: file)
+    }
+}
+
+// MARK: - Platform helpers (iOS-only APIs guarded for macOS)
+
+extension View {
+    /// `.presentationDetents` is iOS-only at the macOS 14 deployment target;
+    /// on macOS sheets open at the default size.
+    #if os(iOS)
+    func mediumSheet() -> some View { self.presentationDetents([.medium]) }
+    func mediumLargeSheet() -> some View { self.presentationDetents([.medium, .large]) }
+    #else
+    func mediumSheet() -> some View { self }
+    func mediumLargeSheet() -> some View { self }
+    #endif
+
+    /// URL fields: URL keyboard, no autocapitalization / autocorrection on
+    /// iOS. macOS text fields do not autocapitalize, so nothing is needed
+    /// there.
+    #if os(iOS)
+    func urlFieldStyle() -> some View {
+        self.keyboardType(.URL)
+            .textContentType(.URL)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+    }
+    #else
+    func urlFieldStyle() -> some View { self }
+    #endif
+
+    /// Config JSON editor: autocorrection / autocapitalization /
+    /// smart punctuation must never rewrite pasted or typed JSON
+    /// (a smart quote makes it unparseable).
+    #if os(iOS)
+    func jsonFieldStyle() -> some View {
+        self.autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+    }
+    #else
+    func jsonFieldStyle() -> some View { self.autocorrectionDisabled() }
+    #endif
+}
+
+
+// MARK: - Visited history
+
+struct HistoryEntry: Codable, Identifiable {
+    var title: String
+    var url: String
+    var community: String? = nil
+    var forum: String
+    var visitedAt: Date
+    var id: String { url }
+
+    static func load() -> [HistoryEntry] {
+        guard let data = UserDefaults.standard.data(forKey: "postList.history"),
+              let entries = try? JSONDecoder().decode([HistoryEntry].self, from: data)
+        else { return [] }
+        return entries
+    }
+
+    static func save(_ entries: [HistoryEntry]) {
+        if let data = try? JSONEncoder().encode(entries) {
+            UserDefaults.standard.set(data, forKey: "postList.history")
+        }
+    }
+}
+
+struct HistoryView: View {
+    @State private var entries: [HistoryEntry]
+    @State private var searchText = ""
+    @State private var communityFilter: String? = nil
+    private let previewEntries: [HistoryEntry]?
+
+    private var communities: [String] {
+        Array(Set(entries.compactMap { $0.community })).sorted()
+    }
+
+    private var visibleEntries: [HistoryEntry] {
+        entries.filter { entry in
+            (communityFilter == nil || entry.community == communityFilter)
+            && (searchText.isEmpty
+                || entry.title.localizedCaseInsensitiveContains(searchText)
+                || entry.forum.localizedCaseInsensitiveContains(searchText)
+                || (entry.community ?? "").localizedCaseInsensitiveContains(searchText))
+        }
+    }
+
+    init(previewEntries: [HistoryEntry]? = nil) {
+        self.previewEntries = previewEntries
+        _entries = State(initialValue: previewEntries ?? [])
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if entries.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                        Text("방문한 글이 없습니다")
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    List {
+                        ForEach(visibleEntries) { entry in
+                            NavigationLink(destination: CommunityWebView(
+                                title: entry.title, urlString: entry.url, readerMode: true)) {
+                                HStack(spacing: 10) {
+                                CommunityIconView(urlString: entry.url, fallbackIcon: "globe", size: 24)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.title)
+                                        .font(.subheadline)
+                                        .lineLimit(2)
+                                    Text("\(entry.community.map { $0 + " · " } ?? "")\(entry.forum) · \(entry.visitedAt.formatted(date: .abbreviated, time: .shortened))")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                }
+                            }
+                        }
+                        .onDelete { offsets in
+                            let removed = offsets.map { visibleEntries[$0].url }
+                            entries.removeAll { removed.contains($0.url) }
+                            HistoryEntry.save(entries)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("기록")
+            #if os(iOS)
+            .searchable(text: $searchText,
+                        placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: "기록 검색")
+            #else
+            .searchable(text: $searchText, prompt: "기록 검색")
+            #endif
+            .toolbar {
+                if !entries.isEmpty {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu {
+                            Picker("커뮤니티", selection: $communityFilter) {
+                                Text("전체").tag(String?.none)
+                                ForEach(communities, id: \.self) { name in
+                                    Text(name).tag(String?.some(name))
+                                }
+                            }
+                        } label: {
+                            Label("필터", systemImage: communityFilter == nil
+                                  ? "line.3.horizontal.decrease.circle"
+                                  : "line.3.horizontal.decrease.circle.fill")
+                        }
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu {
+                            Button("기록 모두 지우기", role: .destructive) {
+                                entries = []
+                                HistoryEntry.save(entries)
+                            }
+                        } label: {
+                            Label("설정", systemImage: "ellipsis.circle")
+                        }
+                    }
+                }
+            }
+            .onAppear { if previewEntries == nil { entries = HistoryEntry.load() } }
+        }
+    }
+}
+
+
+// MARK: - Favorite forums
+
+struct FavoriteForumsView: View {
+    @EnvironmentObject private var store: CommunityStore
+    @EnvironmentObject private var forumStore: ForumStore
+
+    private var sections: [(community: Community, forums: [Forum])] {
+        store.communities.compactMap { community in
+            let forums = forumStore.favoriteForums(for: community)
+            return forums.isEmpty ? nil : (community, forums)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if sections.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: "star")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                        Text("즐겨찾기한 게시판이 없습니다")
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    List {
+                        ForEach(sections, id: \.community.id) { section in
+                            Section {
+                                ForEach(section.forums) { forum in
+                                    NavigationLink(destination: PostListView(forum: forum)) {
+                                        Label(forum.name, systemImage: "star.fill")
+                                            .foregroundStyle(.primary)
+                                    }
+                                    .swipeActions(edge: .trailing) {
+                                        Button(role: .destructive) {
+                                            forumStore.setFavorite(forum, isFavorite: false)
+                                        } label: {
+                                            Label("즐겨찾기 해제", systemImage: "star.slash")
+                                        }
+                                    }
+                                }
+                            } header: {
+                                HStack(spacing: 6) {
+                                    CommunityIconView(urlString: section.community.url,
+                                                      fallbackIcon: section.community.icon,
+                                                      size: 18)
+                                    Text(section.community.name)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("즐겨찾기")
+        }
+    }
+}
+
+#if DEBUG
+/// Full app shell for live-preview verification: the same tab
+/// structure and stores as CommunityApp, so add/edit sheets,
+/// context menus, and navigation can be exercised in preview
+/// without installing on a phone.
+#Preview("Communities (full app)") {
+    TabView {
+        ContentView()
+            .tabItem { Label("커뮤니티", systemImage: "person.3.fill") }
+        FavoriteForumsView()
+            .tabItem { Label("즐겨찾기", systemImage: "star.fill") }
+        HistoryView()
+            .tabItem { Label("기록", systemImage: "clock.arrow.circlepath") }
+    }
+    .environmentObject(CommunityStore())
+    .environmentObject(ForumStore())
+}
+#endif
+
+#if DEBUG
+#Preview("Favorite forums") {
+    let store = CommunityStore()
+    let forumStore = ForumStore()
+    let damoang = Community.defaults[0]
+    let clien = Community.defaults[1]
+    forumStore.setCache([ForumGroup(name: "커뮤", forums: [
+        Forum(name: "자유게시판", url: "https://www.damoang.net/free", communityName: "다모앙"),
+        Forum(name: "질문과 답변", url: "https://www.damoang.net/qa", communityName: "다모앙"),
+        Forum(name: "새로운 소식", url: "https://www.damoang.net/new", communityName: "다모앙"),
+    ])], usedFallback: false, for: damoang)
+    forumStore.setCache([ForumGroup(name: "모두의광장", forums: [
+        Forum(name: "모두의공원", url: "https://www.clien.net/service/board/park", communityName: "클리앙"),
+    ])], usedFallback: false, for: clien)
+    forumStore.favorites = ["https://www.damoang.net/free",
+                            "https://www.damoang.net/new",
+                            "https://www.clien.net/service/board/park"]
+    return FavoriteForumsView()
+        .environmentObject(store)
+        .environmentObject(forumStore)
+}
+#endif
+
+
+#if DEBUG
+#Preview("History") {
+    HistoryView(previewEntries: [
+        HistoryEntry(title: "이재명씨, 너무 속 보이는 거 아닙니까?", url: "https://www.damoang.net/free/1",
+                     community: "다모앙", forum: "자유게시판", visitedAt: Date()),
+        HistoryEntry(title: "오늘의 스테이크.jpg", url: "https://www.damoang.net/free/2",
+                     community: "다모앙", forum: "자유게시판", visitedAt: Date().addingTimeInterval(-3600)),
+        HistoryEntry(title: "새로운 소식 샘플 제목입니다", url: "https://www.damoang.net/new/3",
+                     community: "다모앙", forum: "새로운 소식", visitedAt: Date().addingTimeInterval(-86400)),
+        HistoryEntry(title: "더쿠 스퀘어 샘플 글 제목입니다", url: "https://theqoo.net/square/4434855253",
+                     community: "더쿠", forum: "스퀘어", visitedAt: Date().addingTimeInterval(-172800)),
+    ])
+}
+#endif
+
+// MARK: - AI site analysis / config import
+
+/// Result of dry-running a SiteConfig against live pages.
+struct SiteConfigPreview {
+    var groups: [ForumGroup] = []
+    var samplePosts: [Post] = []
+    /// Board the sample posts came from (first board found).
+    var sampleBoard: Forum? = nil
+    var error: String? = nil
+    /// Menu page the preview actually fetched, and its size —
+    /// part of the AI feedback text when the preview fails.
+    var menuURL: String? = nil
+    var menuHTMLBytes: Int? = nil
+    /// Embedded-data hints excerpt of the menu page structure
+    /// summary (sanitized samples included), for AI feedback.
+    var structureExcerpt: String? = nil
+    var boardCount: Int { groups.flatMap { $0.forums }.count }
+    /// Failure or warning worth sending back to the AI that
+    /// wrote the config: an error, no boards, or boards but
+    /// no sample posts from the first board.
+    var needsFeedback: Bool {
+        error != nil || boardCount == 0 || samplePosts.isEmpty
+    }
+}
+
+/// Fetch the menu page (and one sample board) and run the config
+/// parser over them. Nothing is saved here — preview only.
+@MainActor
+func previewSiteConfig(_ config: SiteConfig, community: Community) async -> SiteConfigPreview {
+    var preview = SiteConfigPreview()
+    let problems = config.validationProblems
+    guard problems.isEmpty else {
+        preview.error = problems.joined(separator: "\n")
+        return preview
+    }
+    do {
+        let menuURL = config.menuURL ?? config.baseURL
+        preview.menuURL = menuURL
+        let html = try await ForumService.shared.fetchHTML(urlString: menuURL)
+        preview.menuHTMLBytes = html.utf8.count
+        // Keep the embedded-data hints (with sanitized samples)
+        // for AI feedback; the link-pattern list after them is
+        // long and the AI already had it in the prompt.
+        let summary = ForumService.shared.structureSummary(
+            urlString: menuURL, html: html)
+        preview.structureExcerpt = String(
+            summary.components(separatedBy: "\n링크 경로 패턴").first?
+                .prefix(3000) ?? summary.prefix(3000))
+        preview.groups = ForumService.shared.configForumGroups(
+            community: community, config: config, html: html) ?? []
+        if let firstBoard = preview.groups.flatMap({ $0.forums }).first {
+            let fetchURL: String
+            switch ForumService.shared.scriptFetchTarget(
+                config: config, boardURL: firstBoard.url, page: 1,
+                boardName: firstBoard.name) {
+            case .url(let url): fetchURL = url
+            case .useDefault, .noMorePages: fetchURL = firstBoard.url
+            }
+            if let baseURL = URL(string: fetchURL),
+               let boardHTML = try? await ForumService.shared.fetchHTML(urlString: fetchURL) {
+                preview.sampleBoard = firstBoard
+                preview.samplePosts = ForumService.shared.configPosts(
+                    config: config, html: boardHTML, baseURL: baseURL,
+                    page: 1, boardName: firstBoard.name,
+                    boardURL: firstBoard.url) ?? []
+            }
+        }
+        if preview.boardCount == 0 {
+            preview.error = config.hasScript
+                ? "게시판을 찾지 못했습니다. 스크립트를 확인해 주세요."
+                : "게시판을 찾지 못했습니다. 패턴을 확인해 주세요."
+        }
+    } catch {
+        preview.error = "페이지를 불러오지 못했습니다: \(error.localizedDescription)"
+    }
+    return preview
+}
+
+/// Preview shared by the analysis sheet and deep-link import:
+/// the boards the config finds and a real post list from the
+/// first board, both tappable before anything is applied — a
+/// board opens its post list (the Forum carries the unapplied
+/// config, so parsing already uses it) and a post opens in
+/// reader mode by URL. Nothing is saved by browsing here.
+/// Feedback text for the AI that wrote a config whose preview
+/// failed or warned: what the app actually found (real counts),
+/// the contract revision/URL, the full config (script
+/// included), and the embedded-data hints of the fetched menu
+/// page — everything needed to fix it in one round trip,
+/// without the user having to describe the failure.
+func siteConfigFeedbackText(config: SiteConfig,
+                            preview: SiteConfigPreview) -> String {
+    var lines: [String] = []
+    lines.append("Commuse 사이트 설정 미리보기 피드백입니다. 아래 설정을 앱에서 미리보기했더니 실패/경고가 나왔습니다. 원인을 고쳐 수정된 설정 파일을 다시 주세요.")
+    lines.append("")
+    lines.append("[미리보기 결과]")
+    lines.append("- 사이트: \(config.name.isEmpty ? config.baseURL : config.name) (\(config.baseURL))")
+    lines.append("- 설정 버전: v\(config.version)\(config.hasScript ? " (스크립트 포함)" : "")")
+    lines.append("- 생성 AI: \(config.generatedBy ?? "미상 (generatedBy 없음)")")
+    if let menuURL = preview.menuURL {
+        lines.append("- 가져온 메뉴 페이지: \(menuURL)"
+                     + (preview.menuHTMLBytes.map { " (HTML \($0)바이트)" } ?? ""))
+    }
+    lines.append("- 찾은 게시판: \(preview.boardCount)개 · 그룹 \(preview.groups.count)개")
+    lines.append("- 샘플 글: \(preview.samplePosts.count)개"
+                 + (preview.sampleBoard.map { " (게시판: \($0.name))" } ?? ""))
+    if let error = preview.error {
+        lines.append("- 오류: \(error)")
+    } else if preview.boardCount > 0, preview.samplePosts.isEmpty {
+        lines.append("- 경고: 게시판은 찾았지만 첫 게시판에서 샘플 글을 하나도 추출하지 못했습니다.")
+    }
+    lines.append("")
+    lines.append("[계약]")
+    lines.append("전체 계약(개정판 1): https://muse.ai/s/commuse-site-config-contract-xri6xq8xdxv3qxgxl/0TpcGoN7q26i3eypI6zcrvm7BYbzT7y3GJ-XxbpIPh8 — 브라우징 가능하면 이 버전을 따르세요. 앱 지원 상한은 개정판 1입니다.")
+    if config.hasScript {
+        lines.append("참고: boards(html, url)의 html은 메뉴 페이지 HTML 전체입니다. 게시판 데이터가 application/json 블록이 아니라 일반 <script> 안의 JS 변수 리터럴(menus:[...] 등)에 있을 수 있으니, 아래 구조 요약의 임베디드 데이터 힌트와 샘플 객체를 근거로 실제 데이터 위치를 파싱하세요. 샘플의 \"<string>\"/123은 자리표시자이니 하드코딩하지 마세요.")
+    }
+    if let excerpt = preview.structureExcerpt, !excerpt.isEmpty {
+        lines.append("")
+        lines.append("[메뉴 페이지 구조 요약 핵심 — 임베디드 데이터 힌트]")
+        lines.append(excerpt)
+    }
+    lines.append("")
+    lines.append("[실패한 설정 전문]")
+    lines.append("```json")
+    lines.append(config.jsonString)
+    lines.append("```")
+    lines.append("")
+    lines.append("[요청]")
+    lines.append("수정된 설정을 \(config.name.isEmpty ? "사이트" : config.name).commuse.json 파일 첨부로 다시 주세요."
+                 + (config.hasScript
+                    ? " 스크립트(v2) 설정은 commuse://import 링크로 받을 수 없습니다(앱이 거부). 파일로만 주세요."
+                    : " 파일이 어려우면 commuse://import 링크도 됩니다."))
+    lines.append("지어내지 말고 위 구조 요약/샘플에 근거해서 고치세요. 확실하지 않은 필드는 비워 두세요.")
+    return lines.joined(separator: "\n")
+}
+
+/// Copy-to-clipboard that works on both platforms (the
+/// analysis sheet has its own copyPrompt; this is shared by
+/// the preview feedback buttons).
+func copyToPasteboard(_ text: String) {
+    #if os(iOS)
+    UIPasteboard.general.string = text
+    #else
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+    #endif
+}
+
+struct SiteConfigPreviewView: View {
+    let preview: SiteConfigPreview
+    let config: SiteConfig
+    @State private var feedbackCopied = false
+
+    /// Host shown for rows pointing off the config's own host,
+    /// so deceptive cross-host links are visible before
+    /// applying (off-host rows are allowed for CDN boards).
+    private func offHost(_ urlString: String) -> String? {
+        guard let host = URL(string: urlString)?.host?.lowercased(),
+              let baseHost = URL(string: config.baseURL)?.host?.lowercased()
+        else { return nil }
+        func bare(_ host: String) -> String {
+            var result = host
+            if result.hasPrefix("www.") { result = String(result.dropFirst(4)) }
+            if result.hasPrefix("m.") { result = String(result.dropFirst(2)) }
+            return result
+        }
+        return bare(host) == bare(baseHost) ? nil : host
+    }
+
+    var body: some View {
+        if let generatedBy = config.generatedBy,
+           !generatedBy.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Label("생성 AI: \(generatedBy)", systemImage: "sparkles")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        if config.hasScript {
+            Label("스크립트 포함 — 적용하면 이 스크립트가 게시판/글 목록을 만듭니다",
+                  systemImage: "scroll")
+                .font(.footnote.bold())
+                .foregroundStyle(.orange)
+            DisclosureGroup("스크립트 소스 보기") {
+                ScrollView {
+                    Text(config.script ?? "")
+                        .font(.caption2.monospaced())
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 240)
+            }
+            .font(.footnote)
+        }
+        if let error = preview.error {
+            Text(error).foregroundStyle(.red).font(.footnote)
+        }
+        if preview.needsFeedback {
+            // Send the failure back to the AI that wrote the
+            // config (e.g. ChatGPT free): one tap copies a
+            // complete feedback text to paste into that chat.
+            Button {
+                copyToPasteboard(siteConfigFeedbackText(
+                    config: config, preview: preview))
+                feedbackCopied = true
+            } label: {
+                Label(feedbackCopied
+                      ? "피드백 복사됨 — AI 대화에 붙여넣으세요"
+                      : "AI에게 피드백 복사",
+                      systemImage: feedbackCopied
+                      ? "checkmark.circle" : "doc.on.doc")
+            }
+            .font(.footnote.bold())
+            ShareLink(item: siteConfigFeedbackText(
+                config: config, preview: preview)) {
+                Label("AI에게 피드백 공유", systemImage: "square.and.arrow.up")
+            }
+            .font(.footnote)
+            Text("실패 사유·계약·설정 전문·구조 요약을 담은 텍스트를 복사/공유합니다. 설정을 만든 AI 대화에 붙여넣으면 수정된 파일을 받을 수 있습니다.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        if preview.boardCount > 0 {
+            Text("게시판 \(preview.boardCount)개 · 그룹 \(preview.groups.count)개")
+                .font(.subheadline.bold())
+            ForEach(preview.groups) { group in
+                if preview.groups.count > 1 {
+                    Text(group.name).font(.footnote.bold())
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(group.forums) { forum in
+                    NavigationLink(destination: PostListView(forum: forum)) {
+                        HStack {
+                            Text(forum.name)
+                            if let host = offHost(forum.url) {
+                                Text(host).font(.caption)
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !preview.samplePosts.isEmpty {
+            Text("샘플 글 \(preview.samplePosts.count)개"
+                 + (preview.sampleBoard.map { " · \($0.name)" } ?? ""))
+                .font(.subheadline.bold())
+            ForEach(preview.samplePosts) { post in
+                NavigationLink(destination: CommunityWebView(
+                    title: post.title, urlString: post.url, readerMode: true,
+                    readerHideSelectors: config.readerHideSelectors)) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        PostRowView(post: post)
+                        if let host = offHost(post.url) {
+                            Text(host).font(.caption)
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A subscription AI app the analysis request can be handed
+/// to. Only the URL scheme is used (install detection +
+/// open); no app here has a documented prompt-prefill route
+/// we rely on, so the request is copied for pasting instead.
+/// Schemes: chatgpt:// and claude:// are documented by their
+/// vendors (Claude help center); googlegemini:// is the
+/// Gemini app's scheme. LSApplicationQueriesSchemes in
+/// Info.plist lets iOS answer canOpenURL for them.
+struct SubscriptionAIApp: Identifiable {
+    let name: String
+    let subscriptionName: String
+    let scheme: String
+    let webURL: URL
+    var id: String { scheme }
+    var schemeURL: URL? { URL(string: "\(scheme)://") }
+    var isInstalled: Bool {
+        guard let url = schemeURL else { return false }
+        #if os(iOS)
+        return UIApplication.shared.canOpenURL(url)
+        #else
+        return NSWorkspace.shared.urlForApplication(toOpen: url) != nil
+        #endif
+    }
+    static let all: [SubscriptionAIApp] = [
+        SubscriptionAIApp(name: "ChatGPT", subscriptionName: "ChatGPT Plus",
+                          scheme: "chatgpt",
+                          webURL: URL(string: "https://chatgpt.com/")!),
+        SubscriptionAIApp(name: "Claude", subscriptionName: "Claude Pro",
+                          scheme: "claude",
+                          webURL: URL(string: "https://claude.ai/")!),
+        SubscriptionAIApp(name: "Gemini", subscriptionName: "Gemini Advanced",
+                          scheme: "googlegemini",
+                          webURL: URL(string: "https://gemini.google.com/")!),
+    ]
+}
+
+
+/// Add-site sheet with its own field state. Keeping the text
+/// fields in the sheet view (instead of parent @State captured
+/// by the sheet closure) guarantees the disabled state of the
+/// AI/add buttons tracks what is typed.
+private struct AddSiteView: View {
+    let onAdd: (String, String) -> Bool
+    let onAnalyze: (String, String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var url = ""
+
+    private var isBlank: Bool {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("이름 (예: 내 카페)", text: $name)
+                TextField("주소 (예: example.com)", text: $url)
+                    .urlFieldStyle()
+                Text("주소를 입력하면 https:// 가 자동으로 붙습니다.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Section("AI 사이트 설정") {
+                    Button {
+                        onAnalyze(name, url)
+                    } label: {
+                        Label("AI로 분석 / 설정 가져오기", systemImage: "sparkles")
+                    }
+                    .disabled(isBlank)
+                    Text("AI가 사이트 구조를 분석해 게시판 설정을 만들거나, 받은 .commuse.json 파일·링크·JSON을 가져올 수 있습니다. 설정을 적용할 때 사이트가 추가되며, 분석만 하고 닫으면 추가되지 않습니다.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("사이트 추가")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("취소") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("추가") {
+                        if onAdd(name, url) { dismiss() }
+                    }.disabled(name.isEmpty || url.isEmpty)
+                }
+            }
+        }
+        .mediumSheet()
+    }
+}
+
+/// Edit sheet with field state initialized from the community.
+/// Previously the fields lived in parent @State set just before
+/// `sheet(item:)` presented; the sheet content could capture the
+/// initial empty values and never refresh, leaving the AI and
+/// save buttons permanently disabled.
+private struct EditCommunityView: View {
+    let community: Community
+    let onSave: (Community) -> Void
+    let onAnalyze: (Community) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var url: String
+    @State private var description: String
+    @State private var icon: String
+
+    init(community: Community,
+         onSave: @escaping (Community) -> Void,
+         onAnalyze: @escaping (Community) -> Void) {
+        self.community = community
+        self.onSave = onSave
+        self.onAnalyze = onAnalyze
+        _name = State(initialValue: community.name)
+        _url = State(initialValue: community.url)
+        _description = State(initialValue: community.description)
+        _icon = State(initialValue: community.icon)
+    }
+
+    private var isBlank: Bool {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var edited: Community {
+        var updated = Community(
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            url: url.trimmingCharacters(in: .whitespacesAndNewlines),
+            description: description.trimmingCharacters(in: .whitespacesAndNewlines),
+            icon: icon,
+            isCustom: community.isCustom,
+            isFavorite: community.isFavorite
+        )
+        updated.siteConfig = community.siteConfig
+        return updated
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("이름", text: $name)
+                TextField("주소", text: $url)
+                    .urlFieldStyle()
+                TextField("설명", text: $description)
+                Section("아이콘") {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 12) {
+                        ForEach(ContentView.iconChoices, id: \.self) { choice in
+                            Button(action: { icon = choice }) {
+                                Image(systemName: choice)
+                                    .font(.title3)
+                                    .foregroundStyle(icon == choice ? .white : .blue)
+                                    .frame(width: 44, height: 44)
+                                    .background(icon == choice ? Color.blue : Color.blue.opacity(0.12))
+                                    .clipShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                Section("AI 사이트 설정") {
+                    if community.siteConfig != nil {
+                        Label("AI 설정 적용 중", systemImage: "checkmark.seal")
+                            .foregroundStyle(.green)
+                    }
+                    if let generatedBy = community.siteConfig?.generatedBy,
+                       !generatedBy.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Label("생성 AI: \(generatedBy)", systemImage: "sparkles")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Button {
+                        onAnalyze(edited)
+                    } label: {
+                        Label("AI로 분석 / 설정 가져오기", systemImage: "sparkles")
+                    }
+                    .disabled(isBlank)
+                    if let config = community.siteConfig,
+                       let link = SiteConfigDeepLink.makeURL(for: config) {
+                        ShareLink(item: link.absoluteString) {
+                            Label("설정 링크 공유", systemImage: "link")
+                        }
+                    }
+                    if let config = community.siteConfig {
+                        ShareLink(item: SiteConfigFile(config: config),
+                                  preview: SharePreview(SiteConfigFile(config: config).fileName)) {
+                            Label("설정 파일 내보내기 (.commuse.json)", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                }
+            }
+            .navigationTitle("커뮤니티 편집")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("취소") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("저장") { onSave(edited) }
+                        .disabled(name.isEmpty || url.isEmpty)
+                }
+            }
+        }
+        .mediumLargeSheet()
+    }
+}
+
+/// "AI로 분석" sheet: summarize the site structure, ask an AI
+/// (Apple Intelligence on-device or on Private Cloud Compute,
+/// Muse via share sheet, or the user's own Anthropic/OpenAI
+/// key), preview the generated config, and apply only after
+/// the preview looks right. JSON paste and .json file import
+/// are fallbacks; a v1 Muse reply comes back as a file or a
+/// commuse://import deep link, a v2 script config as a file
+/// (or pasted JSON) only — never a link. On-device Apple
+/// Intelligence generates v1 only; the cloud model (32K
+/// context) generates v1 and v2.
+struct SiteAnalysisView: View {
+    let community: Community
+    @EnvironmentObject private var store: CommunityStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+
+    @State private var summary: String? = nil
+    @State private var boardSummary: String? = nil
+    @State private var loadError: String? = nil
+    @State private var provider: SiteConfigAIProvider = .Muse
+    @State private var apiKey: String = ""
+    @State private var model: String = ""
+    @State private var isGenerating = false
+    @State private var configJSON: String = ""
+    @State private var preview: SiteConfigPreview? = nil
+    @State private var previewConfig: SiteConfig? = nil
+    /// The exact JSON text the current preview was built from, so
+    /// apply can use the previewed config as-is when the text is
+    /// untouched, and re-parse only after an edit.
+    @State private var previewedJSON: String? = nil
+    @State private var isPreviewing = false
+    @State private var showFileImporter = false
+    @State private var message: String? = nil
+    @State private var applyError: String? = nil
+    /// PCC readiness, checked when the cloud provider is
+    /// picked and refreshed after a generation (quota moves).
+    /// Nil until first checked; the generate button stays
+    /// disabled for the cloud provider until it reports ready.
+    @State private var pccStatus: PrivateCloudComputeStatus? = nil
+    /// ChatGPT (웹) prototype sheet; fill text is the prompt,
+    /// or preview-failure feedback for the same conversation.
+    @State private var chatGPTWebFill: String? = nil
+
+    private var prompt: String {
+        ForumService.shared.siteConfigPrompt(
+            community: community, summary: summary ?? "",
+            boardSummary: boardSummary, forChatReply: provider.isShareBased,
+            compact: provider == .appleIntelligence)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("사이트 구조") {
+                    if let loadError {
+                        Text(loadError).foregroundStyle(.red).font(.footnote)
+                    } else if summary == nil {
+                        HStack { ProgressView(); Text("구조를 분석하는 중…") }
+                    } else {
+                        Text(summary ?? "").font(.caption.monospaced())
+                            .lineLimit(12).textSelection(.enabled)
+                    }
+                }
+                Section("AI 선택") {
+                    Picker("AI", selection: $provider) {
+                        ForEach(SiteConfigAIProvider.allCases) { provider in
+                            Text(provider.rawValue).tag(provider)
+                        }
+                    }
+                    if provider == .appleIntelligence {
+                        if !ForumService.shared.appleIntelligenceAvailable() {
+                            Text("이 기기/버전에서 Apple Intelligence를 사용할 수 없습니다 (iOS/macOS 26+ 필요).")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Text("Apple Intelligence는 v1 정규식 설정만 생성합니다. SPA/스크립트(v2) 설정은 Muse, 구독 앱, API 키를 이용해 주세요.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if provider == .appleIntelligenceCloud {
+                        Text("Private Cloud Compute의 서버 모델(32K 컨텍스트)로 v1/v2 설정을 모두 생성합니다. 네트워크 연결이 필요하고 일일 사용 한도가 있습니다.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        if let pccStatus, let statusMessage = pccStatus.message {
+                            Text(statusMessage)
+                                .font(.footnote)
+                                .foregroundStyle(pccStatus.isReady ? Color.secondary : Color.orange)
+                        }
+                        if let diagnostic = pccStatus?.diagnostic {
+                            Text(diagnostic)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    if provider.needsAPIKey {
+                        SecureField("API 키 (Keychain에 저장)", text: $apiKey)
+                        TextField("모델", text: $model)
+                    }
+                    if provider == .Muse {
+                        ShareLink(item: prompt) {
+                            Label("Muse에게 분석 요청 보내기", systemImage: "sparkles")
+                        }
+                        Text("Muse가 .commuse.json 파일로 답하면 그 파일을 Commuse로 공유/열어 주세요. commuse://import 링크로 답하면 링크를 탭하면 미리보기가 열립니다. 스크립트(v2) 설정은 파일로만 받을 수 있습니다(링크 불가).")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else if provider == .subscriptionApps {
+                        subscriptionAppsSection
+                    } else if provider == .chatGPTWeb {
+                        Button {
+                            chatGPTWebFill = prompt
+                        } label: {
+                            Label("ChatGPT 웹 열기 (프롬프트 자동 채움)",
+                                  systemImage: "safari")
+                        }
+                        .disabled(summary == nil)
+                        Text("앱 안 웹뷰로 ChatGPT를 열고 분석 요청을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 답에 설정 JSON이 나타나면 자동으로 감지해 미리보기를 제안합니다. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 이메일 로그인이나 프롬프트 복사를 이용해 주세요.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        Button {
+                            Task { await generate() }
+                        } label: {
+                            if isGenerating {
+                                HStack { ProgressView(); Text("생성 중…") }
+                            } else {
+                                Label("설정 생성", systemImage: "wand.and.stars")
+                            }
+                        }
+                        .disabled(summary == nil || isGenerating
+                                  || (provider.needsAPIKey && apiKey.isEmpty)
+                                  || (provider == .appleIntelligenceCloud
+                                      && pccStatus?.isReady != true))
+                    }
+                }
+                Section("설정 JSON") {
+                    TextEditor(text: $configJSON)
+                        .font(.caption.monospaced())
+                        .jsonFieldStyle()
+                        .frame(minHeight: 140)
+                    Button("파일에서 가져오기 (.json)") { showFileImporter = true }
+                    if let config = try? SiteConfigDeepLink.parse(configJSON) {
+                        ShareLink(item: SiteConfigFile(config: config),
+                                  preview: SharePreview(SiteConfigFile(config: config).fileName)) {
+                            Label("설정 파일 내보내기 (.commuse.json)", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    Button {
+                        Task { await runPreview() }
+                    } label: {
+                        if isPreviewing {
+                            HStack { ProgressView(); Text("미리보기 중…") }
+                        } else {
+                            Text("미리보기 (게시판/샘플 글 확인)")
+                        }
+                    }
+                    .disabled(configJSON.isEmpty || isPreviewing)
+                }
+                if let preview {
+                    Section("미리보기 결과") {
+                        if let previewConfig {
+                            SiteConfigPreviewView(preview: preview, config: previewConfig)
+                            if preview.needsFeedback {
+                                Button {
+                                    chatGPTWebFill = siteConfigFeedbackText(
+                                        config: previewConfig, preview: preview)
+                                } label: {
+                                    Label("ChatGPT 웹 대화에 피드백 채우기",
+                                          systemImage: "safari")
+                                }
+                                .font(.footnote.bold())
+                            }
+                            Button("이 설정 적용") { apply() }
+                                .disabled(preview.boardCount == 0)
+                        } else if let error = preview.error {
+                            // Parse failure: no config to preview.
+                            // Show the error instead of an empty
+                            // section (previously hidden entirely),
+                            // plus feedback copy for the AI.
+                            Text(error).foregroundStyle(.red).font(.footnote)
+                            Button {
+                                copyToPasteboard("""
+                                Commuse 사이트 설정 미리보기 피드백입니다. 아래 설정 JSON을 앱에서 읽지 못했습니다. 원인을 고쳐 수정된 설정 파일을 다시 주세요.
+
+                                [오류]
+                                \(error)
+
+                                [계약]
+                                전체 계약(개정판 1): https://muse.ai/s/commuse-site-config-contract-xri6xq8xdxv3qxgxl/0TpcGoN7q26i3eypI6zcrvm7BYbzT7y3GJ-XxbpIPh8 — 앱 지원 상한은 개정판 1입니다.
+
+                                [실패한 설정 전문]
+                                \(configJSON)
+
+                                [요청]
+                                수정된 설정을 \(community.name).commuse.json 파일 첨부로 다시 주세요. 스크립트(v2) 설정은 commuse://import 링크로 받을 수 없습니다.
+                                """)
+                                message = "피드백을 복사했습니다. AI 대화에 붙여넣으세요."
+                            } label: {
+                                Label("AI에게 피드백 복사", systemImage: "doc.on.doc")
+                            }
+                            .font(.footnote.bold())
+                        }
+                    }
+                }
+                if let message {
+                    Section { Text(message).font(.footnote) }
+                }
+                if community.siteConfig != nil {
+                    Section {
+                        Button("현재 AI 설정 삭제", role: .destructive) {
+                            store.setSiteConfig(nil, for: community)
+                            message = "AI 설정을 삭제했습니다. 기본 파서로 돌아갑니다."
+                        }
+                    }
+                }
+            }
+            .navigationTitle("\(community.name) AI 분석")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("닫기") { dismiss() }
+                }
+            }
+            .alert("설정을 적용하지 못했습니다", isPresented: Binding(
+                get: { applyError != nil },
+                set: { if !$0 { applyError = nil } }
+            )) {
+                Button("확인", role: .cancel) { applyError = nil }
+            } message: {
+                Text(applyError ?? "")
+            }
+            .fileImporter(isPresented: $showFileImporter,
+                          allowedContentTypes: [.json]) { result in
+                switch result {
+                case .success(let url):
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    if let text = try? String(contentsOf: url, encoding: .utf8) {
+                        configJSON = text
+                        message = nil
+                    } else {
+                        message = "파일을 읽을 수 없습니다."
+                    }
+                case .failure(let error):
+                    message = error.localizedDescription
+                }
+            }
+            .sheet(item: Binding(
+                get: { chatGPTWebFill.map { ChatGPTWebFill(text: $0) } },
+                set: { chatGPTWebFill = $0?.text }
+            )) { fill in
+                AIChatWebView(fillText: fill.text) { json in
+                    configJSON = json
+                    chatGPTWebFill = nil
+                    message = "ChatGPT 답에서 설정 JSON을 감지했습니다."
+                    Task { await runPreview() }
+                }
+            }
+            .task { await loadSummary() }
+            .onChange(of: provider) { _, newProvider in
+                apiKey = AIKeychain.key(for: newProvider) ?? ""
+                model = newProvider.defaultModel
+                if newProvider == .appleIntelligenceCloud {
+                    pccStatus = ForumService.shared.privateCloudComputeStatus()
+                }
+            }
+        }
+    }
+
+    /// Subscription path: subscriptions (ChatGPT Plus, Claude
+    /// Pro, Gemini Advanced…) give third-party apps no API, so
+    /// the request goes to the user's own app via the share
+    /// sheet, or copy-and-open for a detected app. The answer
+    /// returns as a file to share/open into Commuse, or (v1
+    /// only) a commuse://import link to tap — or copy and come
+    /// back, and the clipboard banner offers the import. Script
+    /// (v2) configs arrive as a file, never a link.
+    /// Not automatic: one tap in the other app is required.
+    @ViewBuilder
+    private var subscriptionAppsSection: some View {
+        ShareLink(item: prompt) {
+            Label("구독 앱으로 분석 요청 보내기", systemImage: "sparkles")
+        }
+        Text("공유 시트에서 구독 중인 앱(ChatGPT, Claude, Gemini 등)을 고르세요. 답이 .commuse.json 파일이면 그 파일을 Commuse로 공유/열어 주세요. commuse://import 링크로 답하면 링크를 탭하면 미리보기가 열리고, 링크를 복사해 돌아오면 클립보드 배너가 가져오기를 제안합니다. 스크립트(v2) 설정은 파일로 받아 Commuse로 공유/열어 주세요(링크 불가).")
+            .font(.footnote).foregroundStyle(.secondary)
+        ForEach(SubscriptionAIApp.all) { app in
+            if app.isInstalled {
+                Button {
+                    copyPrompt()
+                    if let url = app.schemeURL { openURL(url) }
+                    message = "분석 요청을 복사했습니다. \(app.name)에 붙여넣어 보내세요."
+                } label: {
+                    Label("요청 복사하고 \(app.name) 열기", systemImage: "arrow.up.forward.app")
+                }
+            }
+        }
+        Button {
+            copyPrompt()
+            message = "분석 요청을 복사했습니다. 구독 앱/웹에 붙여넣어 보내세요."
+        } label: {
+            Label("분석 요청 복사", systemImage: "doc.on.doc")
+        }
+        ForEach(SubscriptionAIApp.all) { app in
+            Link(destination: app.webURL) {
+                Label("\(app.name) 웹 열기 (\(app.subscriptionName))", systemImage: "safari")
+            }
+        }
+        Text("구독은 제3자 앱 API를 제공하지 않아 자동 분석은 안 됩니다. 웹 링크는 브라우저로 열리며, 로그인된 구독 계정으로 직접 붙여넣어 보내야 합니다.")
+            .font(.footnote).foregroundStyle(.secondary)
+    }
+
+    private func copyPrompt() {
+        #if os(iOS)
+        UIPasteboard.general.string = prompt
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(prompt, forType: .string)
+        #endif
+    }
+
+    private func loadSummary() async {
+        if let existing = community.siteConfig {
+            configJSON = existing.jsonString
+        }
+        do {
+            let menuURL = ForumService.shared.forumListFetchURL(for: community)
+            let html = try await ForumService.shared.fetchHTML(urlString: menuURL)
+            summary = ForumService.shared.structureSummary(urlString: menuURL, html: html)
+            // Sample board: first board the current extraction finds.
+            // A board fetch failure (뽐뿌 403s board pages) must not
+            // hide the menu summary already loaded.
+            let groups = ForumService.shared.extractForumGroups(community: community, html: html).groups
+            if let firstBoard = groups.flatMap({ $0.forums }).first,
+               let boardHTML = try? await ForumService.shared.fetchHTML(urlString: firstBoard.url) {
+                boardSummary = ForumService.shared.structureSummary(
+                    urlString: firstBoard.url, html: boardHTML)
+            }
+        } catch {
+            loadError = "홈페이지를 불러오지 못했습니다: \(error.localizedDescription)"
+        }
+    }
+
+    private func generate() async {
+        isGenerating = true
+        message = nil
+        defer { isGenerating = false }
+        if provider.needsAPIKey {
+            AIKeychain.setKey(apiKey, for: provider)
+        }
+        do {
+            let config = try await ForumService.shared.generateSiteConfig(
+                provider: provider, apiKey: apiKey,
+                model: model.isEmpty ? provider.defaultModel : model,
+                prompt: prompt)
+            configJSON = config.jsonString
+            await runPreview()
+        } catch {
+            message = "생성 실패: \(error.localizedDescription)"
+        }
+        if provider == .appleIntelligenceCloud {
+            // Quota/availability may have moved either way.
+            pccStatus = ForumService.shared.privateCloudComputeStatus()
+        }
+    }
+
+    private func runPreview() async {
+        isPreviewing = true
+        defer { isPreviewing = false }
+        do {
+            let config = try SiteConfigDeepLink.parse(configJSON)
+            previewConfig = config
+            previewedJSON = configJSON
+            preview = await previewSiteConfig(config, community: community)
+        } catch {
+            // Clear any stale previewed config so the error shows
+            // and apply cannot act on the previous preview.
+            previewConfig = nil
+            previewedJSON = nil
+            preview = SiteConfigPreview(error: "JSON 오류: \(error.localizedDescription)")
+        }
+    }
+
+    private func apply() {
+        do {
+            // Apply exactly what was previewed when the JSON text
+            // is untouched since the preview; re-parse only if it
+            // was edited afterwards. (Re-parsing unconditionally
+            // could fail silently on text the keyboard rewrote
+            // after a successful preview.)
+            let config: SiteConfig
+            if let previewConfig, previewedJSON == configJSON {
+                config = previewConfig
+            } else {
+                config = try SiteConfigDeepLink.parse(configJSON)
+            }
+            let problems = config.validationProblems
+            guard problems.isEmpty else {
+                applyError = problems.joined(separator: "\n")
+                return
+            }
+            // Draft from the add sheet: the community only enters
+            // the store now, on apply — closing the analysis
+            // without applying adds nothing.
+            if !store.communities.contains(where: { $0.url == community.url }) {
+                guard store.addCustom(name: community.name, urlString: community.url),
+                      let saved = store.communities.first(where: { $0.url == community.url }) else {
+                    applyError = "사이트를 추가하지 못했습니다. 이름/주소를 확인해 주세요."
+                    return
+                }
+                store.setSiteConfig(config, for: saved)
+            } else {
+                store.setSiteConfig(config, for: community)
+            }
+            // Dismiss on success, like the import sheet: a message
+            // section below the preview (possibly under the
+            // keyboard) read as "the button does nothing".
+            dismiss()
+        } catch {
+            applyError = "적용 실패: \(error.localizedDescription)"
+        }
+    }
+}
+
+/// Deep-link / file / clipboard import: preview first, apply on
+/// confirmation. Matches an existing community by host, or adds
+/// a new one from the config.
+struct SiteConfigImportView: View {
+    let config: SiteConfig
+    @EnvironmentObject private var store: CommunityStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var preview: SiteConfigPreview? = nil
+    @State private var message: String? = nil
+
+    private var targetCommunity: Community {
+        let host = URL(string: config.baseURL)?.host
+        if let existing = store.communities.first(where: { URL(string: $0.url)?.host == host }) {
+            return existing
+        }
+        return Community(name: config.name.isEmpty ? (host ?? "새 사이트") : config.name,
+                         url: config.baseURL, description: host ?? config.baseURL,
+                         icon: "globe", isCustom: true)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("가져온 설정") {
+                    Text(config.name.isEmpty ? config.baseURL : config.name).bold()
+                    Text(config.baseURL).font(.footnote).foregroundStyle(.secondary)
+                    if config.hasScript {
+                        Label("스크립트 포함 (v2)", systemImage: "scroll")
+                            .font(.footnote.bold()).foregroundStyle(.orange)
+                    }
+                    if !config.boardLinkPattern.isEmpty {
+                        Text("게시판 패턴: \(config.boardLinkPattern)").font(.caption.monospaced())
+                    }
+                    if !config.postLinkPattern.isEmpty {
+                        Text("글 패턴: \(config.postLinkPattern)").font(.caption.monospaced())
+                    }
+                }
+                Section("미리보기") {
+                    if let preview {
+                        SiteConfigPreviewView(preview: preview, config: config)
+                    } else {
+                        HStack { ProgressView(); Text("확인 중…") }
+                    }
+                }
+                if let message {
+                    Section { Text(message).font(.footnote) }
+                }
+            }
+            .navigationTitle("사이트 설정 가져오기")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("취소") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("적용") { apply() }
+                        .disabled((preview?.boardCount ?? 0) == 0)
+                }
+            }
+            .task {
+                preview = await previewSiteConfig(config, community: targetCommunity)
+            }
+        }
+    }
+
+    private func apply() {
+        let target = targetCommunity
+        if !store.communities.contains(where: { $0.url == target.url }) {
+            _ = store.addCustom(name: target.name, urlString: target.url)
+        }
+        guard let saved = store.communities.first(where: { $0.url == target.url })
+                ?? store.communities.first(where: {
+                    URL(string: $0.url)?.host == URL(string: config.baseURL)?.host
+                }) else {
+            message = "커뮤니티를 추가하지 못했습니다."
+            return
+        }
+        store.setSiteConfig(config, for: saved)
+        dismiss()
+    }
+}
+
+
+/// A SiteConfig as a shareable `사이트명.commuse.json` file, so a
+/// config can move to another person/device as a file. Opening it
+/// with Commuse lands in the same import preview as the deep link.
+struct SiteConfigFile: Transferable {
+    let config: SiteConfig
+
+    var fileName: String {
+        let base = config.name.isEmpty
+            ? (URL(string: config.baseURL)?.host ?? "site")
+            : config.name
+        let cleaned = base.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>"))
+            .joined(separator: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return "\(cleaned.isEmpty ? "site" : cleaned).commuse.json"
+    }
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .json) { file in
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent(file.fileName)
+            try Data(file.config.jsonString.utf8).write(to: url, options: .atomic)
+            return SentTransferredFile(url)
+        }
+    }
+}

@@ -1,0 +1,379 @@
+import SwiftUI
+
+struct ForumListView: View {
+    let community: Community
+    @EnvironmentObject private var forumStore: ForumStore
+    #if os(iOS)
+    @Environment(\.editMode) private var editMode
+    #else
+    // `editMode` is iOS-only; on macOS the Edit button toggles this directly.
+    @State private var macEditing = false
+    #endif
+    @State private var searchText = ""
+    @State private var isLoading = true
+    @State private var errorMessage: String?
+    // Set by load()/refresh() from the cache entry or the fresh fetch —
+    // never inferred from the shown URLs, since curated boards are real
+    // URLs extraction finds too.
+    @State private var usedFallback = false
+    @State private var showLoginSheet = false
+    @State private var showLogoutAlert = false
+    @State private var signedIn = false
+    @State private var editingForum: Forum?
+    @State private var editName = ""
+    @State private var editFavorite = false
+
+    private var isEditing: Bool {
+        #if os(iOS)
+        editMode?.wrappedValue == .active
+        #else
+        macEditing
+        #endif
+    }
+
+    /// Displayed groups (cached extraction + hidden/rename/order
+    /// overrides), filtered by the search text. Groups are kept even
+    /// when empty (header hidden then), so a section never
+    /// appears/disappears in the same update that changes row counts.
+    /// Edit mode uses `unfilteredGroups` instead, so a reorder always
+    /// operates on the group's complete list.
+    private var groups: [ForumGroup] {
+        let all = forumStore.displayGroups(for: community)
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return all }
+        return all.map { group in
+            // A group-name match keeps the whole group, so searching
+            // a category shows its boards instead of nothing.
+            if group.name.localizedCaseInsensitiveContains(query) { return group }
+            return ForumGroup(name: group.name, forums: group.forums.filter { $0.name.localizedCaseInsensitiveContains(query) })
+        }
+    }
+    private var isSearching: Bool {
+        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    private var unfilteredGroups: [ForumGroup] {
+        forumStore.displayGroups(for: community)
+    }
+    private var allDisplayedForums: [Forum] {
+        groups.flatMap { $0.forums }
+    }
+    // Favorites section, like the community list: favorites filtered by
+    // the search text, so the section can stay in the List (possibly
+    // empty) instead of appearing/disappearing while the other section's
+    // row count also changes — that combination crashed the iOS list
+    // with "invalid number of items in section 0".
+    private var visibleFavorites: [Forum] {
+        allDisplayedForums.filter { forumStore.isFavorite($0) }
+    }
+
+    var body: some View {
+        Group {
+            if isLoading {
+                ForumSkeletonList()
+            } else if let errorMessage {
+                VStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.largeTitle)
+                        .foregroundStyle(.secondary)
+                    Text(errorMessage)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                    Button("다시 시도") { Task { await load() } }
+                        .buttonStyle(.borderedProminent)
+                    NavigationLink(destination: CommunityWebView(community: community)) {
+                        Label("사이트 전체 보기 (웹)", systemImage: "globe")
+                    }
+                }
+                .padding()
+            } else if unfilteredGroups.flatMap({ $0.forums }).isEmpty {
+                VStack(spacing: 12) {
+                    Text("게시판을 찾지 못했습니다.")
+                        .foregroundStyle(.secondary)
+                    NavigationLink(destination: CommunityWebView(community: community)) {
+                        Label("사이트 전체 보기 (웹)", systemImage: "globe")
+                    }
+                }
+                .padding()
+            } else {
+                List {
+                    if isEditing {
+                        // Edit mode: the same groups, one section per
+                        // group, so reorder and delete stay WITHIN a
+                        // group — moving a forum between groups is not
+                        // supported. Uses the unfiltered groups, so a
+                        // reorder always operates on the complete list.
+                        ForEach(unfilteredGroups) { group in
+                            Section(group.name) {
+                                ForEach(group.forums) { forum in
+                                    rowContent(forum, navigate: false)
+                                }
+                                .onDelete { offsets in
+                                    let targets = offsets.map { group.forums[$0] }
+                                    for target in targets { forumStore.hide(target) }
+                                }
+                                .onMove { forumStore.move(inGroup: group.forums, from: $0, to: $1, for: community) }
+                            }
+                        }
+                    } else {
+                        if isSearching && allDisplayedForums.isEmpty {
+                            Section {
+                                Text("검색 결과가 없습니다.")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        if usedFallback {
+                            Section {
+                                Text("일부 게시판은 사이트에서 직접 추출하지 못해 기본 목록으로 보여줍니다.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        // The favorites section is always present (it may
+                        // be empty) so toggling a favorite never
+                        // adds/removes a section in the same update that
+                        // changes row counts — that combination crashed
+                        // the iOS list with "invalid number of items in
+                        // section 0". Group sections are likewise always
+                        // present (possibly empty, header hidden then).
+                        Section {
+                            ForEach(visibleFavorites) { forum in
+                                rowContent(forum, navigate: true)
+                            }
+                        } header: {
+                            if !visibleFavorites.isEmpty { Text("즐겨찾기") }
+                        }
+                        ForEach(groups) { group in
+                            Section {
+                                ForEach(group.forums) { forum in
+                                    rowContent(forum, navigate: true)
+                                }
+                                .onDelete { offsets in
+                                    let targets = offsets.map { group.forums[$0] }
+                                    for target in targets { forumStore.hide(target) }
+                                }
+                            } header: {
+                                if !group.forums.isEmpty { Text(group.name) }
+                            }
+                        }
+                    }
+                }
+                #if os(iOS)
+                // Always visible: with the default placement the field
+                // hides until the list is pulled down, so the board
+                // list looked like it had no search at all.
+                .searchable(text: $searchText,
+                            placement: .navigationBarDrawer(displayMode: .always),
+                            prompt: "게시판 검색")
+                #else
+                .searchable(text: $searchText, prompt: "게시판 검색")
+                #endif
+                .refreshable { await refresh() }
+            }
+        }
+        .navigationTitle(community.name)
+        .inlineTitleDisplayMode()
+        .toolbar {
+            // `.topBarLeading` / `.topBarTrailing` are iOS-only; on macOS
+            // the same items use `.navigation` / `.primaryAction`.
+            #if os(iOS)
+            ToolbarItem(placement: .topBarLeading) {
+                EditButton()
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(destination: CommunityWebView(community: community)) {
+                    Label("사이트 전체 보기 (웹)", systemImage: "globe")
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                authMenu
+            }
+            #else
+            ToolbarItem(placement: .navigation) {
+                Button(macEditing ? LocalizedStringKey("완료") : LocalizedStringKey("편집")) { macEditing.toggle() }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                NavigationLink(destination: CommunityWebView(community: community)) {
+                    Label("사이트 전체 보기 (웹)", systemImage: "globe")
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                authMenu
+            }
+            #endif
+        }
+        .sheet(isPresented: $showLoginSheet, onDismiss: { Task { signedIn = await SiteAuth.isSignedIn(community: community) } }) {
+            LoginSheetView(community: community)
+        }
+        .sheet(item: $editingForum) { forum in
+            NavigationStack {
+                Form {
+                    TextField("이름", text: $editName)
+                    Toggle("즐겨찾기", isOn: $editFavorite)
+                }
+                .navigationTitle("게시판 편집")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("취소") { editingForum = nil }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("저장") {
+                            forumStore.rename(forum, to: editName)
+                            forumStore.setFavorite(forum, isFavorite: editFavorite)
+                            editingForum = nil
+                        }.disabled(editName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+            .mediumSheet()
+        }
+        .alert("로그아웃", isPresented: $showLogoutAlert) {
+            Button("확인", role: .cancel) {}
+        } message: {
+            Text("로그아웃했습니다.")
+        }
+        .task { await load() }
+    }
+
+    /// Sign in / sign out menu (person.circle). Login opens the site's
+    /// login page in a sheet WebView (shared data store, so the login
+    /// persists); logout clears this site's cookies and web data only.
+    private var authMenu: some View {
+        Menu {
+            if signedIn {
+                Button("로그아웃") {
+                    Task {
+                        await SiteAuth.logout(community: community)
+                        signedIn = false
+                        showLogoutAlert = true
+                    }
+                }
+            } else {
+                Button("로그인") { showLoginSheet = true }
+            }
+        } label: {
+            Image(systemName: signedIn ? "person.circle.fill" : "person.circle")
+        }
+        .task { signedIn = await SiteAuth.isSignedIn(community: community) }
+    }
+
+    private func startEditing(_ forum: Forum) {
+        editName = forum.name
+        editFavorite = forumStore.isFavorite(forum)
+        editingForum = forum
+    }
+
+    private func rowContent(_ forum: Forum, navigate: Bool) -> some View {
+        Group {
+            if navigate {
+                NavigationLink(destination: PostListView(forum: forum)) {
+                    HStack {
+                        Label(forum.name, systemImage: "list.bullet")
+                        Spacer()
+                        Button(action: { forumStore.toggleFavorite(forum) }) {
+                            Image(systemName: forumStore.isFavorite(forum) ? "star.fill" : "star")
+                                .foregroundStyle(forumStore.isFavorite(forum) ? .yellow : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            } else {
+                Label(forum.name, systemImage: "list.bullet")
+            }
+        }
+        .swipeActions(edge: .leading) {
+            Button(action: { forumStore.toggleFavorite(forum) }) {
+                Label(forumStore.isFavorite(forum) ? LocalizedStringKey("즐겨찾기 해제") : LocalizedStringKey("즐겨찾기"), systemImage: "star")
+            }.tint(.yellow)
+        }
+        .swipeActions(edge: .trailing) {
+            Button(action: { startEditing(forum) }) {
+                Label("편집", systemImage: "pencil")
+            }.tint(.blue)
+            Button(role: .destructive, action: { forumStore.hide(forum) }) {
+                Label("삭제", systemImage: "trash")
+            }
+        }
+    }
+
+    /// Show the cached list immediately when one exists, then fetch fresh
+    /// in the background; a failed refresh keeps the cached list. With
+    /// no cache, fetch as before (loading state, then error on failure).
+    @MainActor
+    private func load() async {
+        // An empty cached entry (stored by an older build whose
+        // extraction found nothing) must not count as a list: it
+        // showed "게시판을 찾지 못했습니다" while the refresh fetch
+        // hung, with no way out. DCInside's index fetch can stall
+        // indefinitely, so seed the curated groups up front and let
+        // the refresh replace them if it ever returns.
+        if ForumService.shared.isDCInside(community),
+           forumStore.displayGroups(for: community).flatMap({ $0.forums }).isEmpty {
+            forumStore.setCache(ForumService.shared.curatedDCInsideGroups(community: community),
+                                usedFallback: true, for: community)
+            usedFallback = true
+            isLoading = false
+            errorMessage = nil
+            await refresh()
+        } else if let entry = forumStore.cachedEntry(for: community),
+                  !entry.groups.flatMap({ $0.forums }).isEmpty {
+            usedFallback = entry.usedFallback
+            isLoading = false
+            errorMessage = nil
+            await refresh()
+        } else {
+            isLoading = true
+            errorMessage = nil
+            await refresh()
+            isLoading = false
+        }
+    }
+
+    /// Fresh fetch (also used by pull-to-refresh). On success the cache
+    /// is replaced; on failure the cached list stays and no error is
+    /// shown, unless there is nothing cached at all.
+    @MainActor
+    private func refresh() async {
+        do {
+            let html = try await ForumService.shared.fetchHTML(
+                urlString: ForumService.shared.forumListFetchURL(for: community))
+            let result = ForumService.shared.extractForumGroups(community: community, html: html)
+            forumStore.setCache(result.groups, usedFallback: result.usedFallback, for: community)
+            usedFallback = result.usedFallback
+            errorMessage = nil
+        } catch {
+            // DCInside's index fetch is stubbed for some IPs/UAs;
+            // the curated grouped list stands in instead of an
+            // error (or a stale single-board fallback cache).
+            if ForumService.shared.isDCInside(community) {
+                let groups = ForumService.shared.curatedDCInsideGroups(community: community)
+                forumStore.setCache(groups, usedFallback: true, for: community)
+                usedFallback = true
+                errorMessage = nil
+                return
+            }
+            if forumStore.cachedEntry(for: community) == nil {
+                errorMessage = String(localized: "게시판을 불러오지 못했습니다. 인터넷 연결을 확인하거나, 웹으로 직접 보기를 이용해 주세요.")
+                usedFallback = false
+            }
+        }
+    }
+}
+
+/// Login page in a sheet, using the shared web data store (via
+/// CommunityWebView) so the login persists for the post and web views.
+private struct LoginSheetView: View {
+    let community: Community
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            CommunityWebView(title: "로그인", urlString: SiteAuth.loginURL(for: community))
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("완료") { dismiss() }
+                    }
+                }
+        }
+        .mediumLargeSheet()
+    }
+}

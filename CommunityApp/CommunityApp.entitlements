@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+	Private Cloud Compute (Apple Intelligence cloud model).
+	Managed entitlement: Apple must assign it to the team and
+	it must be enabled on each App ID (com.example.CommunityApp
+	and com.example.CommunityApp.mac) before device signing can
+	succeed; simulator builds sign ad-hoc either way.
+
+	Coupled with the PCC_ENTITLEMENT Swift compilation
+	condition in project.pbxproj: PCC code compiles only in
+	configurations that sign with this file, because without
+	the entitlement the model still reports available and the
+	first prompt crashes the process. If CODE_SIGN_ENTITLEMENTS
+	is ever removed to restore signing, PCC_ENTITLEMENT must
+	be removed with it.
+-->
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.private-cloud-compute</key>
+	<true/>
+</dict>
+</plist>

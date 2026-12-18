@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- commuse://import?config=<base64url JSON> deep link:
+	     an AI returns this link, tapping it opens the config
+	     import preview. Merged into the generated Info.plist. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.example.CommunityApp</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>commuse</string>
+			</array>
+		</dict>
+	</array>
+	<!-- Open .json site-config files shared to Commuse. -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Commuse Site Config</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.json</string>
+			</array>
+		</dict>
+	</array>
+	<!-- Detect installed subscription AI apps (ChatGPT, Claude,
+	     Gemini) so the analysis sheet can offer copy-and-open.
+	     Detection/open only; the request is pasted by the user. -->
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>chatgpt</string>
+		<string>claude</string>
+		<string>googlegemini</string>
+	</array>
+</dict>
+</plist>

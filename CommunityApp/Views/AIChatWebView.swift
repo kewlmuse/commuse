@@ -1,0 +1,291 @@
+import SwiftUI
+import WebKit
+
+/// Prototype: ChatGPT in an embedded web view for site-config
+/// analysis. The login session persists in the default
+/// WKWebsiteDataStore (cookies survive app restarts). The app
+/// only fills the composer — sending is always the user's tap —
+/// and watches the DOM for a config JSON in the reply, offering
+/// the import preview when one appears. Selector failures and
+/// blocked Google SSO fall back to copy/paste.
+struct AIChatWebView: View {
+    /// Text to place in the composer (analysis prompt, or
+    /// preview-failure feedback for the same conversation).
+    let fillText: String
+    /// Called with detected config JSON text from the reply.
+    let onConfigDetected: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var model = AIChatWebModel()
+    @State private var copied = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                statusBar
+                AIChatWebRepresentable(model: model)
+            }
+            .navigationTitle("ChatGPT (웹)")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("닫기") { dismiss() }
+                }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        model.fillComposer(fillText)
+                    } label: {
+                        Label("프롬프트 채우기", systemImage: "text.cursor")
+                    }
+                    Button {
+                        copyToPasteboard(fillText)
+                        copied = true
+                    } label: {
+                        Label(copied ? "복사됨" : "프롬프트 복사",
+                              systemImage: copied ? "checkmark.circle" : "doc.on.doc")
+                    }
+                }
+            }
+            .onAppear { model.pendingFill = fillText }
+            .onChange(of: model.detectedConfigJSON) { _, json in
+                if let json { onConfigDetected(json) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var statusBar: some View {
+        if let status = model.status {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: status.isWarning
+                      ? "exclamationmark.triangle" : "info.circle")
+                Text(status.text).font(.footnote)
+                Spacer()
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(status.isWarning
+                        ? Color.orange.opacity(0.15)
+                        : Color.secondary.opacity(0.12))
+        }
+    }
+}
+
+struct ChatGPTWebFill: Identifiable {
+    let text: String
+    var id: String { String(text.hashValue) }
+}
+
+struct AIChatStatus {
+    var text: String
+    var isWarning: Bool = false
+}
+
+@MainActor
+final class AIChatWebModel: NSObject, ObservableObject {
+    @Published var status: AIChatStatus? = AIChatStatus(
+        text: "로그인 후 프롬프트가 자동으로 채워집니다. 전송은 직접 눌러 주세요.")
+    @Published var detectedConfigJSON: String? = nil
+    /// Fill attempted once the page (and composer) is ready.
+    var pendingFill: String? = nil
+    private var fillAttempts = 0
+    weak var webView: WKWebView?
+
+    func fillComposer(_ text: String) {
+        guard let webView else { return }
+        let encoded = (try? JSONSerialization.data(
+            withJSONObject: [text]))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+        let js = """
+        (() => {
+          const text = \(encoded)[0];
+          const el = document.querySelector('#prompt-textarea')
+            || document.querySelector('div[contenteditable="true"]')
+            || document.querySelector('textarea');
+          if (!el) return 'no-composer';
+          el.focus();
+          if (el.tagName === 'TEXTAREA') {
+            const setter = Object.getOwnPropertyDescriptor(
+              window.HTMLTextAreaElement.prototype, 'value').set;
+            setter.call(el, text);
+            el.dispatchEvent(new Event('input', {bubbles: true}));
+          } else {
+            document.execCommand('selectAll', false, null);
+            if (!document.execCommand('insertText', false, text)) {
+              el.textContent = text;
+              el.dispatchEvent(new InputEvent('input',
+                {bubbles: true, inputType: 'insertText', data: text}));
+            }
+          }
+          return 'filled';
+        })()
+        """
+        webView.evaluateJavaScript(js) { [weak self] result, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                if (result as? String) == "filled" {
+                    self.status = AIChatStatus(
+                        text: "프롬프트를 채웠습니다. 내용을 확인하고 전송을 눌러 주세요. 답에 설정 JSON이 나타나면 미리보기를 제안합니다.")
+                    self.pendingFill = nil
+                } else {
+                    self.status = AIChatStatus(
+                        text: "입력란을 찾지 못했습니다. 로그인 상태인지 확인하거나, 프롬프트 복사로 붙여넣어 주세요.",
+                        isWarning: true)
+                }
+            }
+        }
+    }
+
+    func pageDidFinish(url: URL?) {
+        let host = url?.host ?? ""
+        if host.contains("accounts.google.") {
+            status = AIChatStatus(
+                text: "Google 로그인이 임베디드 웹뷰에서 차단될 수 있습니다. 이메일 로그인이나 Safari에서 로그인한 뒤, 프롬프트 복사로 붙여넣어 주세요.",
+                isWarning: true)
+            return
+        }
+        guard let pendingFill, fillAttempts < 6 else { return }
+        fillAttempts += 1
+        // Composer may mount after load; retry briefly.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.2))
+            if self.pendingFill != nil { self.fillComposer(pendingFill) }
+        }
+    }
+
+    func handleMessage(_ body: [String: Any]) {
+        switch body["type"] as? String {
+        case "config":
+            if let json = body["json"] as? String, !json.isEmpty {
+                detectedConfigJSON = json
+                status = AIChatStatus(
+                    text: "설정 JSON을 감지했습니다. 미리보기를 확인해 주세요.")
+            }
+        case "fileLink":
+            status = AIChatStatus(
+                text: "설정 파일 링크를 감지했습니다. 파일을 다운로드해 Commuse로 열어 주세요. (JSON 본문이 보이면 자동 감지도 됩니다.)")
+        case "ssoBlocked":
+            status = AIChatStatus(
+                text: "Google 로그인이 차단된 것으로 보입니다. 이메일 로그인이나 프롬프트 복사 폴백을 이용해 주세요.",
+                isWarning: true)
+        default:
+            break
+        }
+    }
+
+    /// DOM watcher: scans assistant code blocks for a config
+    /// JSON (version + name + baseURL), and .commuse.json
+    /// download links. Reports each distinct config once.
+    static let watcherScript = """
+    (() => {
+      if (window.__commuseWatcher) return;
+      window.__commuseWatcher = true;
+      const seen = new Set();
+      const scan = () => {
+        try {
+          const bodyText = document.body ? document.body.innerText : '';
+          if (/browser or app may not be secure|안전하지 않을 수/.test(bodyText)
+              && !seen.has('sso')) {
+            seen.add('sso');
+            window.webkit.messageHandlers.commuseAI
+              .postMessage({type: 'ssoBlocked'});
+          }
+          document.querySelectorAll('pre code, pre').forEach(el => {
+            const text = (el.innerText || '').trim();
+            if (text.length < 40 || text.length > 200000) return;
+            const start = text.indexOf('{');
+            const end = text.lastIndexOf('}');
+            if (start < 0 || end <= start) return;
+            const candidate = text.slice(start, end + 1);
+            if (seen.has(candidate)) return;
+            try {
+              const obj = JSON.parse(candidate);
+              if (obj && (obj.version === 1 || obj.version === 2)
+                  && typeof obj.name === 'string'
+                  && typeof obj.baseURL === 'string') {
+                seen.add(candidate);
+                window.webkit.messageHandlers.commuseAI
+                  .postMessage({type: 'config', json: candidate});
+              }
+            } catch (e) {}
+          });
+          document.querySelectorAll('a[href]').forEach(a => {
+            const href = a.href || '';
+            if (/\\.commuse\\.json(\\?|$)/.test(href) && !seen.has(href)) {
+              seen.add(href);
+              window.webkit.messageHandlers.commuseAI
+                .postMessage({type: 'fileLink', url: href});
+            }
+          });
+        } catch (e) {}
+      };
+      new MutationObserver(() => scan())
+        .observe(document.documentElement,
+                 {childList: true, subtree: true, characterData: true});
+      setInterval(scan, 3000);
+      scan();
+    })()
+    """
+}
+
+#if os(iOS)
+typealias AIChatWebRepresentableBase = UIViewRepresentable
+#else
+typealias AIChatWebRepresentableBase = NSViewRepresentable
+#endif
+
+struct AIChatWebRepresentable: AIChatWebRepresentableBase {
+    @ObservedObject var model: AIChatWebModel
+
+    func makeCoordinator() -> Coordinator { Coordinator(model: model) }
+
+    private func makeWebView(coordinator: Coordinator) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        // Default data store: cookies/session persist.
+        config.websiteDataStore = .default()
+        config.userContentController.addUserScript(WKUserScript(
+            source: AIChatWebModel.watcherScript,
+            injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        config.userContentController.add(coordinator, name: "commuseAI")
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.navigationDelegate = coordinator
+        webView.customUserAgent =
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) "
+            + "AppleWebKit/605.1.15 (KHTML, like Gecko) "
+            + "Version/18.0 Mobile/15E148 Safari/604.1"
+        model.webView = webView
+        webView.load(URLRequest(
+            url: URL(string: "https://chatgpt.com/")!))
+        return webView
+    }
+
+    #if os(iOS)
+    func makeUIView(context: Context) -> WKWebView {
+        makeWebView(coordinator: context.coordinator)
+    }
+    func updateUIView(_ webView: WKWebView, context: Context) {}
+    #else
+    func makeNSView(context: Context) -> WKWebView {
+        makeWebView(coordinator: context.coordinator)
+    }
+    func updateNSView(_ webView: WKWebView, context: Context) {}
+    #endif
+
+    @MainActor
+    final class Coordinator: NSObject, WKNavigationDelegate,
+                             WKScriptMessageHandler {
+        let model: AIChatWebModel
+        init(model: AIChatWebModel) { self.model = model }
+
+        func webView(_ webView: WKWebView,
+                     didFinish navigation: WKNavigation!) {
+            model.pageDidFinish(url: webView.url)
+        }
+
+        func userContentController(
+            _ controller: WKUserContentController,
+            didReceive message: WKScriptMessage) {
+            if let body = message.body as? [String: Any] {
+                model.handleMessage(body)
+            }
+        }
+    }
+}

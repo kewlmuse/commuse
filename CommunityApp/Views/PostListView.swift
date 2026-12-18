@@ -1,0 +1,702 @@
+import SwiftUI
+
+struct PostListView: View {
+    let forum: Forum
+    /// Sample rows for SwiftUI previews: when set, the view shows them
+    /// as-is and never fetches (no load, no infinite scroll). Nil in
+    /// the app, where page 1 loads from the network.
+    private let previewPosts: [Post]?
+    @State private var posts: [Post]
+    @State private var isLoading: Bool
+    @State private var errorMessage: String?
+    // Pagination state: page 1 is loaded by load(); loadMore() fetches
+    // the next page and appends it, until a page yields no new posts.
+    @State private var page = 1
+    @State private var isLoadingMore = false
+    @State private var hasMore: Bool
+    @State private var loadMoreError: String?
+    // Damoang's JSON API has its own page counter, separate from the
+    // HTML `page` above: it starts at API page 1 (see loadMore).
+    @State private var damoangApiPage = 0
+    @AppStorage("postList.hideNotices") private var hideNotices = false
+    @AppStorage("postList.showViews") private var showViews = true
+    @AppStorage("postList.showLikes") private var showLikes = true
+    @AppStorage("postList.showComments") private var showComments = true
+    @State private var visited: Set<String> = Set(
+        UserDefaults.standard.stringArray(forKey: "postList.visited") ?? [])
+
+    private func markVisited(_ post: Post) {
+        visited.insert(post.url)
+        UserDefaults.standard.set(Array(visited), forKey: "postList.visited")
+        var history = HistoryEntry.load()
+        history.removeAll { $0.url == post.url }
+        history.insert(HistoryEntry(title: post.title, url: post.url,
+                                    community: forum.communityName, forum: forum.name, visitedAt: Date()), at: 0)
+        HistoryEntry.save(history)
+    }
+
+    private var visiblePosts: [Post] {
+        hideNotices ? posts.filter { !$0.isNotice } : posts
+    }
+
+    init(forum: Forum, previewPosts: [Post]? = nil) {
+        self.forum = forum
+        self.previewPosts = previewPosts
+        _posts = State(initialValue: previewPosts ?? [])
+        _isLoading = State(initialValue: previewPosts == nil)
+        // hasMore=false also makes loadMore() a no-op in previews.
+        _hasMore = State(initialValue: previewPosts == nil)
+    }
+
+    var body: some View {
+        Group {
+            if isLoading {
+                PostSkeletonList()
+            } else if let errorMessage {
+                VStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.largeTitle)
+                        .foregroundStyle(.secondary)
+                    Text(errorMessage)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                    Button("다시 시도") { Task { await load() } }
+                        .buttonStyle(.borderedProminent)
+                    NavigationLink(destination: CommunityWebView(title: forum.name, urlString: forum.url)) {
+                        Label("게시판 웹으로 보기", systemImage: "globe")
+                    }
+                }
+                .padding()
+            } else if posts.isEmpty {
+                VStack(spacing: 12) {
+                    Text("글을 찾지 못했습니다. 로그인이 필요한 게시판일 수 있습니다.")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                    NavigationLink(destination: CommunityWebView(title: forum.name, urlString: forum.url)) {
+                        Label("게시판 웹으로 보기", systemImage: "globe")
+                    }
+                }
+                .padding()
+            } else {
+                List {
+                    ForEach(visiblePosts) { post in
+                        // No disclosure chevron: it eats width the meta
+                        // line needs (usernames were eliding). The link
+                        // lives in the background, invisible.
+                        postRow(post)
+                            .opacity(visited.contains(post.url) ? 0.45 : 1)
+                            .background {
+                                NavigationLink(destination: CommunityWebView(title: post.title, urlString: post.url, readerMode: true, readerHideSelectors: forum.siteConfig?.readerHideSelectors ?? []).onAppear { markVisited(post) }) {
+                                    EmptyView()
+                                }
+                                .opacity(0)
+                            }
+                        .onAppear {
+                            // Last row coming on screen = user scrolled to
+                            // the bottom: fetch the next page.
+                            if post.id == visiblePosts.last?.id {
+                                Task { await loadMore() }
+                            }
+                        }
+                    }
+                    // Infinite-scroll footer: loading spinner, a retry
+                    // row on failure, or the end-of-list note.
+                    Section {
+                        if isLoadingMore {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text("더 불러오는 중…")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } else if let loadMoreError {
+                            VStack(spacing: 8) {
+                                Text(loadMoreError)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                Button("다시 시도") { Task { await loadMore() } }
+                                    .buttonStyle(.bordered)
+                            }
+                        } else if !hasMore {
+                            Text("더 이상 글이 없습니다")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .refreshable { await load() }
+            }
+        }
+        .navigationTitle(forum.name)
+        .inlineTitleDisplayMode()
+        .toolbar {
+            // "View as web" lives here now, not as a row in the list.
+            // .primaryAction works on both iOS and macOS.
+            ToolbarItem(placement: .primaryAction) {
+                NavigationLink(destination: CommunityWebView(title: forum.name, urlString: forum.url)) {
+                    Label("웹으로 보기", systemImage: "globe")
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Toggle("공지 숨기기", isOn: $hideNotices)
+                    Toggle("조회수", isOn: $showViews)
+                    Toggle("공감수", isOn: $showLikes)
+                    Toggle("댓글수", isOn: $showComments)
+                } label: {
+                    Label("설정", systemImage: "ellipsis.circle")
+                }
+            }
+        }
+        .task {
+            // Previews show their sample rows as-is; only the app fetches.
+            // .task reruns when this view reappears (e.g. back from a
+            // post), so only load when there is nothing to show yet —
+            // returning to the list must keep the existing rows,
+            // pagination, and scroll position instead of reloading
+            // page 1. An empty list (first load failed or found no
+            // posts) still loads, so retry is never blocked.
+            // Pull-to-refresh remains the manual reload path.
+            if previewPosts == nil, posts.isEmpty { await load() }
+        }
+    }
+
+    @MainActor
+    private func load() async {
+        isLoading = true
+        errorMessage = nil
+        page = 1
+        damoangApiPage = 0
+        hasMore = true
+        isLoadingMore = false
+        loadMoreError = nil
+        do {
+            // A v2 script may route page 1 elsewhere (API-first
+            // sites); fetching stays native either way.
+            let fetchURL: String
+            switch ForumService.shared.scriptFetchTarget(
+                config: forum.siteConfig, boardURL: forum.url, page: 1,
+                boardName: forum.name) {
+            case .url(let url): fetchURL = url
+            case .useDefault, .noMorePages: fetchURL = forum.url
+            }
+            let html = try await ForumService.shared.fetchHTML(urlString: fetchURL)
+            posts = ForumService.shared.extractPosts(
+                forumURL: fetchURL, html: html,
+                ownLabels: ForumService.shared.ownBoardLabels(for: forum),
+                config: forum.siteConfig,
+                page: 1, boardName: forum.name, boardURL: forum.url
+            )
+        } catch {
+            errorMessage = String(localized: "글 목록을 불러오지 못했습니다. 인터넷 연결을 확인하거나, 웹으로 직접 보기를 이용해 주세요.")
+            posts = []
+        }
+        isLoading = false
+        // Page 1 is already on screen at this point; the enrichment
+        // below only fills in fields the HTML parse missed (e.g. views
+        // on /new) and never blocks the list.
+        Task { await enrichPageOneWithDamoangAPI() }
+        Task { await enrichMemos() }
+    }
+
+    /// Fill in fields the HTML page-1 parse missed, from Damoang's
+    /// JSON API page 1 — the same page the HTML came from. The API
+    /// knows views (wr_hit), author, and date for every post, while
+    /// the HTML parse drops them on some boards (e.g. /new shows no
+    /// views/likes/comments, though the API returns wr_hit for the
+    /// same posts). Only fields that are missing are filled — never
+    /// overwrites anything the HTML parse already provided, and never
+    /// touches likes/comments (the API has none). One exception:
+    /// a views value shaped like a date ("12.10") is not a real view
+    /// count — the old parser mistook the date token for views on
+    /// older /new rows — so it IS overwritten with the API's wr_hit.
+    /// A failed API call leaves the HTML rows exactly as they are;
+    /// this is enrichment, not the main load, so there is no error
+    /// state here.
+    /// Attach the signed-in user's member memos (Damoang) to rows.
+    @MainActor
+    private func enrichMemos(boardSlug: String? = nil, apiPage: Int = 1) async {
+        if let boardSlug {
+            let authorIDs = await ForumService.shared.fetchDamoangAuthorIDs(boardSlug: boardSlug, page: apiPage)
+            for index in posts.indices where posts[index].authorID == nil {
+                if let id = ForumService.shared.damoangPostID(from: posts[index].url) {
+                    posts[index].authorID = authorIDs[id]
+                }
+            }
+        }
+        let ids = posts.compactMap(\.authorID)
+        guard !ids.isEmpty else { return }
+        let memos = await ForumService.shared.fetchDamoangMemos(authorIDs: ids)
+        guard !memos.isEmpty else { return }
+        for index in posts.indices {
+            guard let id = posts[index].authorID, let memo = memos[id] else { continue }
+            posts[index].memo = memo.content
+            posts[index].memoColor = memo.color
+        }
+    }
+
+    @MainActor
+    private func enrichPageOneWithDamoangAPI() async {
+        guard let slug = ForumService.shared.damoangBoardSlug(for: forum.url),
+              !posts.isEmpty else { return }
+        // Aggregate rows (공감글/새글/모아보기) carry no author in
+        // the HTML at all — no author segment, no postsData — and
+        // the aggregate slug 404s on the boards API. Leave the
+        // author blank there; do not fetch it from each post's own
+        // board.
+        guard !ForumService.shared.isDamoangAggregateSlug(slug) else { return }
+        guard let apiPosts = await ForumService.shared.fetchDamoangPosts(boardSlug: slug, page: 1) else { return }
+        var byID: [String: Post] = [:]
+        for api in apiPosts {
+            guard let id = ForumService.shared.damoangPostID(from: api.url) else { continue }
+            byID[id] = api
+        }
+        guard !byID.isEmpty else { return }
+        var changed = false
+        var enriched = posts
+        for index in enriched.indices {
+            guard let id = ForumService.shared.damoangPostID(from: enriched[index].url),
+                  let api = byID[id] else { continue }
+            let currentViews = enriched[index].viewsText ?? ""
+            if (currentViews.isEmpty || ForumService.shared.isDateShaped(currentViews)),
+               let views = api.viewsText, !views.isEmpty {
+                enriched[index].viewsText = views
+                changed = true
+            }
+            if (enriched[index].dateText ?? "").isEmpty, let date = api.dateText, !date.isEmpty {
+                enriched[index].dateText = date
+                changed = true
+            }
+            if ((enriched[index].author ?? "").isEmpty || (enriched[index].author ?? "").contains("<")),
+               let author = api.author, !author.isEmpty {
+                enriched[index].author = author
+                changed = true
+            }
+            // A title identical to the author is a parse artifact
+            // (photo-avatar rows put the author segment where the
+            // title detector looked) — the API subject is the truth.
+            if enriched[index].title == (enriched[index].author ?? ""),
+               api.title != enriched[index].title {
+                enriched[index].title = api.title
+                changed = true
+            }
+        }
+        if changed {
+            posts = enriched
+        }
+    }
+
+    /// Fetch the next page and append its posts. Does nothing while a
+    /// load is in progress or when the previous page already came back
+    /// empty (hasMore == false). A failure keeps the posts already
+    /// shown and surfaces an inline retry in the footer.
+    ///
+    /// Damoang boards use Damoang's JSON API (its HTML ?page= is
+    /// ignored and returns homepage/widget posts); if the API call
+    /// fails (nil), the HTML page is tried as a fallback. Page 1
+    /// (load()) stays HTML-only — it carries the 공지 rows, likes, and
+    /// comment counts the API list does not provide.
+    ///
+    /// The Damoang API has its own page counter (`damoangApiPage`)
+    /// that starts at API page 1, not 2: HTML page 1 shows fewer posts
+    /// than the API's limit of 30, so API page 1 holds posts HTML
+    /// page 1 missed, and fetching it first (appending only posts not
+    /// already shown) closes that gap. The counter advances on every
+    /// successful API fetch — API page 1 mostly duplicates HTML page 1,
+    /// so an all-duplicate page must NOT end the scroll; only a short
+    /// API page (fewer than 30 items) means the board ran out of posts.
+    @MainActor
+    private func loadMore() async {
+        guard !isLoading, !isLoadingMore, hasMore else { return }
+        isLoadingMore = true
+        loadMoreError = nil
+        do {
+            if forum.siteConfig?.hasScript == true {
+                try await loadMoreScriptPage()
+            } else if let slug = ForumService.shared.damoangBoardSlug(for: forum.url) {
+                let apiPage = damoangApiPage + 1
+                if let apiPosts = await ForumService.shared.fetchDamoangPosts(boardSlug: slug, page: apiPage) {
+                    damoangApiPage = apiPage
+                    let knownIDs = Set(posts.map { $0.id })
+                    let newPosts = apiPosts.filter { !knownIDs.contains($0.id) }
+                    if !newPosts.isEmpty {
+                        posts.append(contentsOf: newPosts)
+                        Task { await enrichMemos(boardSlug: slug, apiPage: apiPage) }
+                    }
+                    if apiPosts.count < 30 {
+                        hasMore = false
+                    }
+                } else {
+                    try await loadMoreHTMLPage()
+                }
+            } else {
+                try await loadMoreHTMLPage()
+            }
+        } catch {
+            loadMoreError = String(localized: "다음 페이지를 불러오지 못했습니다.")
+        }
+        isLoadingMore = false
+    }
+
+    /// HTML page path (every site except Damoang's API, and Damoang
+    /// when the API call fails): fetch page `page + 1` via pageURL,
+    /// append its posts, advance `page` only when at least one new
+    /// post was appended, and end the scroll when a page yields no
+    /// new posts.
+    @MainActor
+    private func loadMoreHTMLPage() async throws {
+        let nextPage = page + 1
+        let nextPageURL = ForumService.shared.pageURL(for: forum.url, page: nextPage, config: forum.siteConfig)
+        let html = try await ForumService.shared.fetchHTML(urlString: nextPageURL)
+        let fetched = ForumService.shared.extractPosts(
+            forumURL: nextPageURL, html: html,
+            ownLabels: ForumService.shared.ownBoardLabels(for: forum),
+            config: forum.siteConfig,
+            page: nextPage, boardName: forum.name, boardURL: forum.url
+        )
+        let knownIDs = Set(posts.map { $0.id })
+        let newPosts = fetched.filter { !knownIDs.contains($0.id) }
+        if newPosts.isEmpty {
+            hasMore = false
+        } else {
+            posts.append(contentsOf: newPosts)
+            page += 1
+            Task { await enrichPageOneWithDamoangAPI() }
+        }
+    }
+
+    /// Next page for a v2 script config: the script's fetchURL
+    /// chooses where page N comes from (null = no more pages),
+    /// its posts() parses the response. A page that only
+    /// duplicates rows already shown (e.g. an API page 1 fetched
+    /// after a shorter HTML page 1) advances and retries, up to
+    /// a few pages per load-more, instead of ending the scroll.
+    @MainActor
+    private func loadMoreScriptPage() async throws {
+        for _ in 0..<3 {
+            let nextPage = page + 1
+            let fetchURL: String
+            switch ForumService.shared.scriptFetchTarget(
+                config: forum.siteConfig, boardURL: forum.url,
+                page: nextPage, boardName: forum.name) {
+            case .url(let url):
+                fetchURL = url
+            case .noMorePages:
+                hasMore = false
+                return
+            case .useDefault:
+                // No fetchURL: normal page-URL path.
+                try await loadMoreHTMLPage()
+                return
+            }
+            let html = try await ForumService.shared.fetchHTML(urlString: fetchURL)
+            let fetched = ForumService.shared.extractPosts(
+                forumURL: fetchURL, html: html,
+                ownLabels: ForumService.shared.ownBoardLabels(for: forum),
+                config: forum.siteConfig,
+                page: nextPage, boardName: forum.name, boardURL: forum.url
+            )
+            page = nextPage
+            if fetched.isEmpty {
+                hasMore = false
+                return
+            }
+            let knownIDs = Set(posts.map { $0.id })
+            let newPosts = fetched.filter { !knownIDs.contains($0.id) }
+            if !newPosts.isEmpty {
+                posts.append(contentsOf: newPosts)
+                return
+            }
+            // All duplicates: try the following page.
+        }
+    }
+
+    private func postRow(_ post: Post) -> some View {
+        PostRowView(post: post, showViews: showViews,
+                    showLikes: showLikes, showComments: showComments)
+    }
+}
+
+/// One post-list row (avatar, title, meta line), shared by the
+/// board post list and the site-config import preview so the
+/// preview shows exactly what applying the config would list.
+struct PostRowView: View {
+    let post: Post
+    var showViews = true
+    var showLikes = true
+    var showComments = true
+
+var body: some View {
+    HStack(alignment: .top, spacing: 12) {
+        avatar(for: post)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if post.isNotice {
+                    Text("공지")
+                        .font(.caption2)
+                        .fontWeight(.semibold)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.secondary.opacity(0.15))
+                        .foregroundStyle(.secondary)
+                        .clipShape(Capsule())
+                }
+                Text(post.title)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .lineLimit(2)
+            }
+            metaLine(for: post)
+        }
+    }
+    .padding(.vertical, 4)
+}
+
+/// Avatar: the site's avatar image when the row carries one, otherwise
+/// a 36pt circle with the author's first character on a soft color
+/// picked deterministically from the author's name.
+private func avatar(for post: Post) -> some View {
+    let initial = post.author?.first.map(String.init) ?? "?"
+    if let avatarURL = post.avatarURL, let url = URL(string: avatarURL) {
+        return AnyView(
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    image
+                        .resizable()
+                        .scaledToFill()
+                default:
+                    initialsCircle(initial: initial, author: post.author)
+                }
+            }
+            .frame(width: 36, height: 36)
+            .clipShape(Circle())
+        )
+    }
+    return AnyView(initialsCircle(initial: initial, author: post.author))
+}
+
+private func initialsCircle(initial: String, author: String?) -> some View {
+    ZStack {
+        Circle()
+            .fill(avatarColor(for: author))
+            .frame(width: 36, height: 36)
+        Text(initial)
+            .font(.subheadline)
+            .fontWeight(.bold)
+            .foregroundStyle(.white)
+    }
+}
+
+private static let avatarPalette: [Color] = [
+    .blue, .green, .orange, .purple, .pink, .teal, .indigo, .brown,
+]
+
+private func avatarColor(for author: String?) -> Color {
+    guard let author, !author.isEmpty else { return .gray }
+    let hash = author.unicodeScalars.reduce(0) { ($0 &* 31) &+ Int($1.value) }
+    // Modulo that stays in range even for negative hashes (abs(Int.min)
+    // would trap, so no abs() here).
+    let index = ((hash % Self.avatarPalette.count) + Self.avatarPalette.count) % Self.avatarPalette.count
+    return Self.avatarPalette[index]
+}
+
+/// Meta line: author · date · 👁 views · ♥ likes · 💬 comments —
+/// each item only when the site actually provided it, so the row
+/// never shows "nil" or empty placeholders. The whole line is a
+/// single line: the author is the one flexible item (it truncates
+/// with a tail ellipsis when space is tight), while the date and
+/// every icon+count are fixed-size, so a time like "10:20", a
+/// count like "1164", or a Korean name can never split across
+/// lines mid-token. When a post carries no meta at all, the line
+/// renders nothing — no placeholder values are invented.
+private func metaLine(for post: Post) -> some View {
+    // (icon, text, isAuthor) triples in display order.
+    var items: [(icon: String?, text: String, isAuthor: Bool)] = []
+    if let author = post.author, !author.isEmpty {
+        items.append((icon: nil, text: author, isAuthor: true))
+    }
+    if let memo = post.memo, !memo.isEmpty {
+        items.append((icon: "note.text", text: memo, isAuthor: false))
+    }
+    if let date = post.dateText, !date.isEmpty {
+        items.append((icon: nil, text: date, isAuthor: false))
+    }
+    if showViews, let views = post.viewsText, !views.isEmpty {
+        items.append((icon: "eye", text: views, isAuthor: false))
+    }
+    if showLikes, let likes = post.likes {
+        items.append((icon: "heart", text: "\(likes)", isAuthor: false))
+    }
+    if showComments, let comments = post.commentCount {
+        items.append((icon: "message", text: "\(comments)", isAuthor: false))
+    }
+    return HStack(spacing: 6) {
+        ForEach(items.indices, id: \.self) { index in
+            let item = items[index]
+            if let icon = item.icon {
+                // Icon + count: never compresses, never wraps.
+                // NOTE: do NOT use Label here. On iOS, a Label inside
+                // a List row renders icon-only (its title is dropped),
+                // so counts showed as bare icons even though the model
+                // had the numbers. An explicit Image + Text paints
+                // both on iOS and macOS.
+                HStack(spacing: 2) {
+                    Image(systemName: icon)
+                    Text(item.text)
+                }
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+            } else if item.isAuthor {
+                // Author is the only flexible item: it gives up
+                // space first, truncating at the tail instead of
+                // breaking mid-word.
+                Text(item.text)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } else {
+                // Date: a time like "10:20" must stay whole.
+                Text(item.text)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+    }
+    .lineLimit(1)
+    .font(.caption)
+    .foregroundStyle(.secondary)
+}
+}
+
+#if DEBUG
+/// Sample rows for the preview below — one per shape the parsers
+/// produce, so the row layout (single-line meta, counts next to
+/// icons, author truncation, notice badge) can be checked in Xcode
+/// without navigating a Simulator. Offline: no avatar URLs.
+private extension Post {
+    static let previewSamples: [Post] = [
+        // Notice row (Clien /annonce/ shape): badge + author + date.
+        Post(title: "클리앙 공식 앱 출시 안내 -1.2.0 업데이트",
+             url: "https://www.clien.net/service/board/annonce/1",
+             commentCount: nil, author: "운영자", dateText: "09-30",
+             isNotice: true),
+        // Clien mobile row, every field present.
+        Post(title: "이탈표 8표에 지도부 '당혹'‥'후폭풍 우려' 내부 목소리도",
+             url: "https://www.clien.net/service/board/park/2",
+             commentCount: 5, author: "루다나리에", dateText: "15:25",
+             viewsText: "609", likes: 1),
+        // Clien row with no likes/comments shown by the site.
+        Post(title: "된장의 제조법에 대해서 얼마전에 알게 됐어요",
+             url: "https://www.clien.net/service/board/park/3",
+             commentCount: nil, author: "무엇이라도", dateText: "15:26",
+             viewsText: "230"),
+        // Damoang row: compact view count from the site's HTML.
+        Post(title: "앤트로픽, 업무용 AI '클로드 듀엣' 한국 출시",
+             url: "https://www.damoang.net/new/4",
+             commentCount: 2, author: "아름다운별", dateText: "10:20",
+             viewsText: "1.6k", likes: 4),
+        // Long title (two lines) + long author (must truncate, and the
+        // date/counts must stay whole on the single meta line).
+        Post(title: "메타 '뮤즈', 한국 출시…지마켓·11번가·무신사 등 연동, 개인 에이전트 경쟁 본격화",
+             url: "https://www.damoang.net/new/5",
+             commentCount: 9, author: "아주긴닉네임을가진사용자입니다",
+             dateText: "12.10", viewsText: "2.9k", likes: 5),
+        // Damoang API row (infinite scroll): author/date/views only.
+        Post(title: "피클의 장점",
+             url: "https://www.damoang.net/free/6",
+             commentCount: nil, author: "누군가", dateText: "12.11 14:47",
+             viewsText: "218"),
+        // No meta at all: title only, "?" avatar.
+        Post(title: "메타 정보가 없는 글 제목 예시",
+             url: "https://www.damoang.net/free/7",
+             commentCount: nil),
+    ]
+}
+
+#Preview {
+    NavigationStack {
+        PostListView(
+            forum: Forum(name: "모두의공원",
+                         url: "https://www.clien.net/service/board/park",
+                         communityName: "클리앙"),
+            previewPosts: Post.previewSamples
+        )
+    }
+}
+#endif
+
+// MARK: - Skeleton placeholders
+//
+// Shown while a forum/post list loads, in place of a spinner: grey
+// shapes mimicking the real rows, gently pulsing. Purely visual —
+// no data, no interaction.
+
+private struct SkeletonPulse: ViewModifier {
+    @State private var dimmed = false
+    func body(content: Content) -> some View {
+        content
+            .opacity(dimmed ? 0.45 : 0.9)
+            .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: dimmed)
+            .onAppear { dimmed = true }
+    }
+}
+
+private struct SkeletonBar: View {
+    var width: CGFloat
+    var height: CGFloat = 13
+    var body: some View {
+        RoundedRectangle(cornerRadius: height / 2)
+            .fill(Color.secondary.opacity(0.28))
+            .frame(width: width, height: height)
+    }
+}
+
+struct PostSkeletonList: View {
+    // Varied title widths so rows don't look stamped out.
+    private let titleWidths: [CGFloat] = [230, 180, 255, 150, 210, 240, 170, 225]
+    var body: some View {
+        List {
+            ForEach(titleWidths.indices, id: \.self) { i in
+                HStack(alignment: .top, spacing: 10) {
+                    Circle()
+                        .fill(Color.secondary.opacity(0.28))
+                        .frame(width: 34, height: 34)
+                    VStack(alignment: .leading, spacing: 7) {
+                        SkeletonBar(width: titleWidths[i], height: 15)
+                        SkeletonBar(width: 130, height: 11)
+                    }
+                    Spacer()
+                }
+                .padding(.vertical, 4)
+                .listRowSeparator(.hidden)
+            }
+        }
+        .listStyle(.plain)
+        .modifier(SkeletonPulse())
+        .allowsHitTesting(false)
+        .accessibilityLabel("글 목록을 불러오는 중")
+    }
+}
+
+struct ForumSkeletonList: View {
+    private let nameWidths: [CGFloat] = [90, 130, 75, 110, 95, 140, 80, 105]
+    var body: some View {
+        List {
+            Section {
+                ForEach(nameWidths.indices, id: \.self) { i in
+                    HStack {
+                        SkeletonBar(width: nameWidths[i], height: 15)
+                        Spacer()
+                    }
+                    .padding(.vertical, 5)
+                    .listRowSeparator(.hidden)
+                }
+            } header: {
+                SkeletonBar(width: 60, height: 12)
+            }
+        }
+        .modifier(SkeletonPulse())
+        .allowsHitTesting(false)
+        .accessibilityLabel("게시판을 불러오는 중")
+    }
+}

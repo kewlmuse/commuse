@@ -1,0 +1,419 @@
+import SwiftUI
+#if os(iOS)
+import SafariServices
+#elseif os(macOS)
+import AppKit
+#endif
+
+/// A link tapped in a post view, pushed onto the navigation stack:
+/// another post (reader mode) or a same-site page (plain web view).
+private struct PushedLink: Identifiable, Hashable {
+    let url: URL
+    let readerMode: Bool
+    var id: String { url.absoluteString + (readerMode ? "#reader" : "#web") }
+}
+
+private struct SafariLink: Identifiable {
+    let url: URL
+    var id: String { url.absoluteString }
+}
+
+#if os(iOS)
+/// External link from a post view, shown in a Safari sheet.
+private struct SafariSheet: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        SFSafariViewController(url: url)
+    }
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+}
+#endif
+
+/// Push destination + Safari sheet for links tapped in a post view.
+/// A separate modifier so the view body stays type-checkable in
+/// preview builds (the inline chain timed out the type checker).
+private struct LinkRoutingModifier: ViewModifier {
+    @Binding var pushedLink: PushedLink?
+    @Binding var safariLink: SafariLink?
+
+    private var isPushed: Binding<Bool> {
+        Binding(get: { pushedLink != nil },
+                set: { if !$0 { pushedLink = nil } })
+    }
+
+    func body(content: Content) -> some View {
+        content
+            // isPresented, not item: — the item variant did not push
+            // from a view already pushed by NavigationLink (macOS
+            // test: content swapped in place, back went to the list).
+            .navigationDestination(isPresented: isPushed) {
+                if let link = pushedLink {
+                    CommunityWebView(title: link.readerMode ? "글" : (link.url.host ?? ""),
+                                     urlString: link.url.absoluteString,
+                                     readerMode: link.readerMode,
+                                     recordHistory: link.readerMode)
+                }
+            }
+            #if os(iOS)
+            .sheet(item: $safariLink) { (link: SafariLink) -> SafariSheet in
+                SafariSheet(url: link.url)
+            }
+            #endif
+    }
+}
+
+struct CommunityWebView: View {
+    let titleText: String
+    let urlString: String
+    let community: Community?
+    /// Post pages only: shows the share button in the bottom bar.
+    let readerMode: Bool
+    /// Record this post in visited/history once its title loads —
+    /// set for posts reached by tapping a link inside another post
+    /// (posts opened from a list are recorded by the list itself).
+    let recordHistory: Bool
+    @EnvironmentObject private var store: CommunityStore
+    @StateObject private var model: WebViewModel
+    @State private var pendingImport: SiteConfig?
+    @State private var importError: String?
+    @State private var pushedLink: PushedLink?
+    @State private var safariLink: SafariLink?
+    @State private var didRecordHistory = false
+    @State private var showAskMuse = false
+
+    /// Existing entry point: a whole community's main page.
+    init(community: Community) {
+        self.community = community
+        self.readerMode = false
+        self.recordHistory = false
+        self.titleText = community.name
+        self.urlString = community.url
+        let url = URL(string: community.url) ?? URL(fileURLWithPath: "/")
+        _model = StateObject(wrappedValue: WebViewModel(url: url))
+    }
+
+    /// Forum / post pages: a plain title + URL, no Community needed.
+    /// readerMode is for post pages: hide site chrome, keep the post.
+    init(title: String, urlString: String, readerMode: Bool = false,
+         recordHistory: Bool = false, readerHideSelectors: [String] = []) {
+        self.community = nil
+        self.readerMode = readerMode
+        self.recordHistory = recordHistory
+        self.titleText = title
+        // Canonicalize board/post URLs whose extracted shape 404s
+        // as-is (뽐뿌 /new/view.php, 오늘의유머 www//board/ forms) —
+        // this also repairs history entries recorded before the fix.
+        self.urlString = ForumService.canonicalURLString(urlString)
+        let url = URL(string: self.urlString) ?? URL(fileURLWithPath: "/")
+        _model = StateObject(wrappedValue: WebViewModel(url: url, readerMode: readerMode, readerHideSelectors: readerHideSelectors))
+    }
+
+    var body: some View {
+        content
+            .modifier(LinkRoutingModifier(pushedLink: $pushedLink,
+                                          safariLink: $safariLink))
+            .onAppear { wireLinkRouting() }
+            .onChange(of: model.pageTitle) { _, _ in recordHistoryIfNeeded() }
+    }
+
+    private func wireLinkRouting() {
+        model.onOpenLink = { destination in
+            switch destination {
+            case .post(let url):
+                pushedLink = PushedLink(url: url, readerMode: true)
+            case .webPage(let url):
+                pushedLink = PushedLink(url: url, readerMode: false)
+            case .external(let url):
+                openExternal(url)
+            case .importConfig(let url):
+                handleImportLink(url)
+            }
+        }
+    }
+
+    private var content: some View {
+        VStack(spacing: 0) {
+            if model.isLoading {
+                ProgressView().progressViewStyle(.linear)
+            }
+            ZStack {
+                WebView(model: model)
+                // Cover the web view until first load finishes:
+                // cold-start WebKit paints white before the page.
+                // Fade out so the reveal isn't a hard cut.
+                #if os(iOS)
+                Color(uiColor: .systemBackground)
+                    .opacity(model.hasLoaded ? 0 : 1)
+                    .animation(.easeOut(duration: 0.25), value: model.hasLoaded)
+                    .allowsHitTesting(false)
+                #else
+                Color(nsColor: .windowBackgroundColor)
+                    .opacity(model.hasLoaded ? 0 : 1)
+                    .animation(.easeOut(duration: 0.25), value: model.hasLoaded)
+                    .allowsHitTesting(false)
+                #endif
+            }
+        }
+        .navigationTitle(model.pageTitle.isEmpty ? titleText : model.pageTitle)
+        #if os(iOS)
+        .toolbar(.hidden, for: .tabBar)
+        #endif
+        .inlineTitleDisplayMode()
+        .sheet(isPresented: $showAskMuse) {
+            AskMuseSheet(postTitle: shareTitle, postURL: model.currentURL)
+        }
+        .sheet(item: $pendingImport) { config in
+            SiteConfigImportView(config: config)
+                .environmentObject(store)
+        }
+        .alert("설정을 가져오지 못했습니다", isPresented: Binding(
+            get: { importError != nil },
+            set: { if !$0 { importError = nil } }
+        )) {
+            Button("확인", role: .cancel) { importError = nil }
+        } message: {
+            Text(importError ?? "")
+        }
+        #if os(iOS)
+        .toolbar {
+            // iOS: navigation controls in the bottom bar, as before.
+            ToolbarItemGroup(placement: .bottomBar) { navigationButtons }
+        }
+        #else
+        .toolbar {
+            // macOS: no .bottomBar placement; default toolbar placement.
+            ToolbarItemGroup { navigationButtons }
+        }
+        #endif
+    }
+
+    /// commuse://import link tapped inside the web view: same
+    /// parse → validate → preview path as the clipboard/file/
+    /// deep-link entry points in ContentView. Nothing applies
+    /// until the user confirms in the preview.
+    private func handleImportLink(_ url: URL) {
+        do {
+            let config = try SiteConfigDeepLink.parse(url.absoluteString)
+            let problems = config.validationProblems
+            guard problems.isEmpty else {
+                importError = problems.joined(separator: "\n")
+                return
+            }
+            pendingImport = config
+        } catch {
+            importError = error.localizedDescription
+        }
+    }
+
+    /// External link: Safari view controller sheet on iOS (web URLs
+    /// only — tel:/mailto:/app schemes go to their handler app),
+    /// default browser on macOS.
+    private func openExternal(_ url: URL) {
+        #if os(iOS)
+        if url.scheme == "http" || url.scheme == "https" {
+            safariLink = SafariLink(url: url)
+        } else {
+            UIApplication.shared.open(url)
+        }
+        #elseif os(macOS)
+        _ = NSWorkspace.shared.open(url)
+        #endif
+    }
+
+    private static let boardNames: [String: String] = [
+        "free": "자유게시판", "qa": "질문과 답변", "new": "새로운 소식",
+        "economy": "알뜰구매", "lecture": "강좌/팁", "tutorial": "사용기",
+        "giving": "나눔", "gallery": "갤러리", "car": "굴러간당",
+        "stock": "주식한당", "ai": "AI당",
+    ]
+
+    /// A post reached from a link inside another post joins visited
+    /// + history like one opened from the list, once its real title
+    /// is known. Forum name is the board slug's known name, else
+    /// the slug itself — never invented beyond that.
+    private func recordHistoryIfNeeded() {
+        guard recordHistory, !didRecordHistory, !model.pageTitle.isEmpty else { return }
+        didRecordHistory = true
+        var visited = Set(UserDefaults.standard.stringArray(forKey: "postList.visited") ?? [])
+        visited.insert(urlString)
+        UserDefaults.standard.set(Array(visited), forKey: "postList.visited")
+        let url = URL(string: urlString)
+        let slug = url?.path.split(separator: "/").first.map(String.init) ?? ""
+        var history = HistoryEntry.load()
+        history.removeAll { $0.url == urlString }
+        history.insert(HistoryEntry(
+            title: model.pageTitle, url: urlString,
+            community: WebViewModel.isDamoangHost(url?.host) ? "다모앙" : nil,
+            forum: Self.boardNames[slug] ?? slug, visitedAt: Date()), at: 0)
+        HistoryEntry.save(history)
+    }
+
+    @ViewBuilder
+    private var navigationButtons: some View {
+        Button(action: { model.goBack() }) { Image(systemName: "chevron.left") }
+            .disabled(!model.canGoBack)
+        Button(action: { model.goForward() }) { Image(systemName: "chevron.right") }
+            .disabled(!model.canGoForward)
+        Spacer()
+        Button(action: { model.reload() }) { Image(systemName: "arrow.clockwise") }
+        if readerMode {
+            Button(action: { model.setReaderEnabled(!model.readerEnabled) }) {
+                Image(systemName: model.readerEnabled
+                      ? "text.book.closed.fill" : "text.book.closed")
+                    .foregroundStyle(model.readerEnabled ? Color.accentColor : Color.secondary)
+            }
+            .accessibilityLabel("Reader 모드")
+            .accessibilityValue(model.readerEnabled ? "켜짐" : "꺼짐")
+            Button(action: { showAskMuse = true }) {
+                Image(systemName: "sparkles")
+            }
+            .accessibilityLabel("Muse에게 묻기")
+            // Share + Safari live in an explicit menu, not as
+            // trailing toolbar items: with seven items the system
+            // collapsed them into its own overflow (…) button,
+            // which did not present anything when tapped
+            // (simulator + phone, iOS 27). An explicit Menu is
+            // the dots button and opens reliably.
+            Menu {
+                ShareLink(item: model.currentURL,
+                          subject: Text(shareTitle),
+                          message: Text(shareTitle)) {
+                    Label("공유", systemImage: "square.and.arrow.up")
+                }
+                Button(action: { openInBrowser() }) {
+                    Label("Safari에서 열기", systemImage: "safari")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .accessibilityLabel("더 보기")
+        } else {
+            Button(action: { openInBrowser() }) { Image(systemName: "safari") }
+                .accessibilityLabel("Safari에서 열기")
+        }
+    }
+
+    /// Post title for the share sheet: the loaded page's title once
+    /// known (it follows in-web-view navigation), else the title the
+    /// list handed us.
+    private var shareTitle: String {
+        model.pageTitle.isEmpty ? titleText : model.pageTitle
+    }
+
+    private func openInBrowser() {
+        guard let u = URL(string: urlString) else { return }
+        #if os(iOS)
+        UIApplication.shared.open(u)
+        #elseif os(macOS)
+        _ = NSWorkspace.shared.open(u)
+        #endif
+    }
+}
+
+
+/// "Ask Muse" sheet for the current post: a question (typed or a
+/// preset chip) plus the post title and URL, handed to the system
+/// share sheet so the user can pick Muse, whose share extension
+/// stages the text in its composer. The post body is not included.
+private struct AskMuseSheet: View {
+    let postTitle: String
+    let postURL: URL
+    @State private var question = ""
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var questionFocused: Bool
+
+    private static let presets = ["요약해줘", "사실 확인해줘", "댓글 반응은 어때?"]
+
+    /// Question + title + URL. An empty question falls back to a
+    /// default ask so the sheet can be sent as-is.
+    private var composedText: String {
+        let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ask = trimmed.isEmpty
+            ? String(localized: "이 글에 대해 알려줘")
+            : trimmed
+        return "\(ask)\n\n\(postTitle)\n\(postURL.absoluteString)"
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(postTitle)
+                    .font(.headline)
+                    .lineLimit(2)
+                TextField("이 글에 대해 무엇을 물어볼까요?",
+                          text: $question, axis: .vertical)
+                    .lineLimit(3...6)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($questionFocused)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Self.presets, id: \.self) { preset in
+                            Button {
+                                question = NSLocalizedString(preset, comment: "Ask Muse preset")
+                            } label: {
+                                Text(LocalizedStringKey(preset))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(Capsule().fill(Color.accentColor.opacity(0.15)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                Spacer()
+                ShareLink(item: composedText) {
+                    Label("Muse에게 보내기", systemImage: "sparkles")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .padding()
+            .navigationTitle("Muse에게 묻기")
+            .inlineTitleDisplayMode()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("취소") { dismiss() }
+                }
+            }
+            .onAppear { questionFocused = true }
+        }
+        #if os(iOS)
+        .presentationDetents([.medium, .large])
+        #else
+        .frame(minWidth: 420, minHeight: 320)
+        #endif
+    }
+}
+
+#if DEBUG
+extension CommunityWebView {
+    /// Preview-only: post view over the offline fixture, whose body
+    /// carries another-post / board / external links for routing.
+    init(fixtureModel: WebViewModel) {
+        self.community = nil
+        self.readerMode = true
+        self.recordHistory = false
+        self.titleText = "글"
+        self.urlString = "https://www.damoang.net/free/0"
+        _model = StateObject(wrappedValue: fixtureModel)
+    }
+}
+
+#Preview("Post link routing — fixture") {
+    NavigationStack {
+        CommunityWebView(fixtureModel: WebViewModel(
+            fixtureHTML: WebViewModel.damoangPostFixture(adLoaded: true)))
+    }
+    .environmentObject(CommunityStore())
+}
+
+#Preview("Post view in tab shell") {
+    TabView {
+        NavigationStack {
+            CommunityWebView(title: "글", urlString: "https://www.damoang.net/free/7902558", readerMode: true)
+        }
+        .tabItem { Label("커뮤니티", systemImage: "person.3.fill") }
+    }
+    .environmentObject(CommunityStore())
+}
+#endif
