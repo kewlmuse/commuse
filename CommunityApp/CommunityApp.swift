@@ -5,22 +5,47 @@ struct CommunityApp: App {
     @StateObject private var store = CommunityStore()
     @StateObject private var forumStore = ForumStore()
     @State private var selectedTab = 0
+    @AppStorage(TabBarSettings.hiddenTabsKey)
+    private var hiddenTabsRaw = ""
     init() { WebViewModel.warmUp() }
     var body: some Scene {
         WindowGroup {
             TabView(selection: $selectedTab) {
-                ContentView(selectedTab: $selectedTab)
-                    .tabItem { Label("커뮤니티", systemImage: "person.3.fill") }
-                    .tag(0)
-                FavoriteForumsView()
-                    .tabItem { Label("즐겨찾기", systemImage: "star.fill") }
-                    .tag(1)
-                HistoryView()
-                    .tabItem { Label("기록", systemImage: "clock.arrow.circlepath") }
-                    .tag(2)
+                if TabBarSettings.isVisible(0, hiddenTabsRaw) {
+                    ContentView(selectedTab: $selectedTab)
+                        .tabItem { Label("커뮤니티", systemImage: "person.3.fill") }
+                        .tag(0)
+                }
+                if TabBarSettings.isVisible(1, hiddenTabsRaw) {
+                    FavoriteForumsView()
+                        .tabItem { Label("즐겨찾기", systemImage: "star.fill") }
+                        .tag(1)
+                }
+                if TabBarSettings.isVisible(2, hiddenTabsRaw) {
+                    HistoryView()
+                        .tabItem { Label("기록", systemImage: "clock.arrow.circlepath") }
+                        .tag(2)
+                }
+                // Settings always stays so hidden tabs can
+                // be brought back.
                 SettingsView()
                     .tabItem { Label("설정", systemImage: "gearshape") }
                     .tag(3)
+            }
+            .onChange(of: hiddenTabsRaw) { _, raw in
+                // If the selected tab was just hidden, move
+                // to the first visible one (Settings at worst).
+                if !TabBarSettings.isVisible(selectedTab, raw) {
+                    selectedTab = TabBarSettings
+                        .firstVisibleTab(raw)
+                }
+            }
+            .onAppear {
+                if !TabBarSettings.isVisible(selectedTab,
+                                             hiddenTabsRaw) {
+                    selectedTab = TabBarSettings
+                        .firstVisibleTab(hiddenTabsRaw)
+                }
             }
             .environmentObject(store)
             .environmentObject(forumStore)

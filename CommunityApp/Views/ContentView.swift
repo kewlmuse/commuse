@@ -930,6 +930,13 @@ struct FavoriteForumsView: View {
 
 // MARK: - Settings / AI provider visibility
 
+/// Master AI feature toggle. When off, AI entry points
+/// (analysis buttons, ask-Muse, provider settings) hide.
+/// Applied site configs keep working; only AI UI is hidden.
+enum AIFeatureSettings {
+    static let enabledKey = "ai.enabled"
+}
+
 /// Which AI providers the analysis sheet's picker shows.
 /// Hidden provider raw values, comma-joined in UserDefaults;
 /// empty means all visible. At least one provider always
@@ -1019,6 +1026,32 @@ extension View {
     }
 }
 
+/// Which tabs the tab bar shows. Hidden tab tags,
+/// comma-joined in UserDefaults; empty means all visible.
+/// The Settings tab (tag 3) is never hideable, so there is
+/// always a way back to these toggles.
+enum TabBarSettings {
+    static let hiddenTabsKey = "tabBar.hiddenTabs"
+    static let hideableTabs: [(tag: Int, name: String,
+                               icon: String)] = [
+        (0, "커뮤니티", "person.3.fill"),
+        (1, "즐겨찾기", "star.fill"),
+        (2, "기록", "clock.arrow.circlepath"),
+    ]
+
+    static func hiddenSet(_ raw: String) -> Set<Int> {
+        Set(raw.split(separator: ",").compactMap { Int($0) })
+    }
+
+    static func isVisible(_ tag: Int, _ raw: String) -> Bool {
+        tag == 3 || !hiddenSet(raw).contains(tag)
+    }
+
+    static func firstVisibleTab(_ raw: String) -> Int {
+        hideableTabs.first { isVisible($0.tag, raw) }?.tag ?? 3
+    }
+}
+
 /// Settings tab: community list display toggles and the AI
 /// provider visibility toggles.
 struct SettingsView: View {
@@ -1032,6 +1065,10 @@ struct SettingsView: View {
     private var showSearch = true
     @AppStorage(CommunityListSettings.showNonFavoritesKey)
     private var showNonFavorites = true
+    @AppStorage(TabBarSettings.hiddenTabsKey)
+    private var hiddenTabsRaw = ""
+    @AppStorage(AIFeatureSettings.enabledKey)
+    private var aiEnabled = true
 
     var body: some View {
         NavigationStack {
@@ -1043,7 +1080,35 @@ struct SettingsView: View {
                     Toggle("즐겨찾기 아닌 목록 표시",
                            isOn: $showNonFavorites)
                 }
+                Section("탭 바") {
+                    ForEach(TabBarSettings.hideableTabs,
+                            id: \.tag) { tab in
+                        Toggle(isOn: Binding(
+                            get: {
+                                TabBarSettings.isVisible(
+                                    tab.tag, hiddenTabsRaw)
+                            },
+                            set: { isOn in
+                                var hidden = TabBarSettings
+                                    .hiddenSet(hiddenTabsRaw)
+                                if isOn {
+                                    hidden.remove(tab.tag)
+                                } else {
+                                    hidden.insert(tab.tag)
+                                }
+                                hiddenTabsRaw = hidden.sorted()
+                                    .map(String.init)
+                                    .joined(separator: ",")
+                            })) {
+                            Label(tab.name, systemImage: tab.icon)
+                        }
+                    }
+                    Label("설정", systemImage: "gearshape")
+                        .foregroundStyle(.secondary)
+                }
                 Section("AI") {
+                    Toggle("AI 기능 사용", isOn: $aiEnabled)
+                    if aiEnabled {
                     NavigationLink {
                         AIProviderToggleListView()
                     } label: {
@@ -1054,6 +1119,7 @@ struct SettingsView: View {
                             Text("\(AIProviderVisibility.visibleProviders(hiddenRaw).count)/\(SiteConfigAIProvider.allCases.count)")
                                 .foregroundStyle(.secondary)
                         }
+                    }
                     }
                 }
             }
@@ -1433,6 +1499,8 @@ private struct AddSiteView: View {
     let onAdd: (String, String) -> Bool
     let onAnalyze: (String, String) -> Void
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(AIFeatureSettings.enabledKey)
+    private var aiEnabled = true
     @State private var name = ""
     @State private var url = ""
 
@@ -1449,6 +1517,7 @@ private struct AddSiteView: View {
                     .urlFieldStyle()
                 Text("주소를 입력하면 https:// 가 자동으로 붙습니다.")
                     .font(.footnote).foregroundStyle(.secondary)
+                if aiEnabled {
                 Section("AI 사이트 설정") {
                     Button {
                         onAnalyze(name, url)
@@ -1458,6 +1527,7 @@ private struct AddSiteView: View {
                     .disabled(isBlank)
                     Text("AI가 사이트 구조를 분석해 게시판 설정을 만들거나, 받은 .commuse.json 파일·링크·JSON을 가져올 수 있습니다. 설정을 적용할 때 사이트가 추가되며, 분석만 하고 닫으면 추가되지 않습니다.")
                         .font(.footnote).foregroundStyle(.secondary)
+                }
                 }
             }
             .navigationTitle("사이트 추가")
@@ -1486,6 +1556,8 @@ private struct EditCommunityView: View {
     let onSave: (Community) -> Void
     let onAnalyze: (Community) -> Void
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(AIFeatureSettings.enabledKey)
+    private var aiEnabled = true
     @State private var name: String
     @State private var url: String
     @State private var description: String
@@ -1543,6 +1615,7 @@ private struct EditCommunityView: View {
                         }
                     }
                 }
+                if aiEnabled {
                 Section("AI 사이트 설정") {
                     if community.siteConfig != nil {
                         Label("AI 설정 적용 중", systemImage: "checkmark.seal")
@@ -1571,6 +1644,7 @@ private struct EditCommunityView: View {
                             Label("설정 파일 내보내기 (.commuse.json)", systemImage: "square.and.arrow.up")
                         }
                     }
+                }
                 }
             }
             .navigationTitle("커뮤니티 편집")

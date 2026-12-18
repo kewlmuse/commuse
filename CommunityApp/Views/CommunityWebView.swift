@@ -80,6 +80,8 @@ struct CommunityWebView: View {
     @State private var safariLink: SafariLink?
     @State private var didRecordHistory = false
     @State private var showAskMuse = false
+    @AppStorage(AIFeatureSettings.enabledKey)
+    private var aiEnabled = true
 
     /// Existing entry point: a whole community's main page.
     init(community: Community) {
@@ -264,10 +266,12 @@ struct CommunityWebView: View {
             }
             .accessibilityLabel("Reader 모드")
             .accessibilityValue(model.readerEnabled ? "켜짐" : "꺼짐")
-            Button(action: { showAskMuse = true }) {
-                Image(systemName: "sparkles")
+            if aiEnabled {
+                Button(action: { showAskMuse = true }) {
+                    Image(systemName: "sparkles")
+                }
+                .accessibilityLabel("Muse에게 묻기")
             }
-            .accessibilityLabel("Muse에게 묻기")
             // Share + Safari live in an explicit menu, not as
             // trailing toolbar items: with seven items the system
             // collapsed them into its own overflow (…) button,
