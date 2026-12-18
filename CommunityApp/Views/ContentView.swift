@@ -979,6 +979,7 @@ struct SiteConfigPreviewView: View {
     let preview: SiteConfigPreview
     let config: SiteConfig
     @State private var feedbackCopied = false
+    @State private var scriptExpanded = false
 
     /// Host shown for rows pointing off the config's own host,
     /// so deceptive cross-host links are visible before
@@ -1007,7 +1008,7 @@ struct SiteConfigPreviewView: View {
                   systemImage: "scroll")
                 .font(.footnote.bold())
                 .foregroundStyle(.orange)
-            DisclosureGroup("스크립트 소스 보기") {
+            DisclosureGroup("스크립트 소스 보기", isExpanded: $scriptExpanded) {
                 ScrollView {
                     Text(config.script ?? "")
                         .font(.caption2.monospaced())
@@ -1341,6 +1342,9 @@ struct SiteAnalysisView: View {
     /// ChatGPT (웹) prototype sheet; fill text is the prompt,
     /// or preview-failure feedback for the same conversation.
     @State private var chatGPTWebFill: String? = nil
+    /// JSON/structure blocks start collapsed; tap to expand.
+    @State private var summaryExpanded = false
+    @State private var jsonExpanded = false
 
     private var prompt: String {
         ForumService.shared.siteConfigPrompt(
@@ -1358,8 +1362,11 @@ struct SiteAnalysisView: View {
                     } else if summary == nil {
                         HStack { ProgressView(); Text("구조를 분석하는 중…") }
                     } else {
-                        Text(summary ?? "").font(.caption.monospaced())
-                            .lineLimit(12).textSelection(.enabled)
+                        DisclosureGroup("구조 요약 보기", isExpanded: $summaryExpanded) {
+                            Text(summary ?? "").font(.caption.monospaced())
+                                .textSelection(.enabled)
+                        }
+                        .font(.footnote)
                     }
                 }
                 Section("AI 선택") {
@@ -1452,10 +1459,14 @@ struct SiteAnalysisView: View {
                     }
                 }
                 Section("설정 JSON") {
-                    TextEditor(text: $configJSON)
-                        .font(.caption.monospaced())
-                        .jsonFieldStyle()
-                        .frame(minHeight: 140)
+                    DisclosureGroup(configJSON.isEmpty ? "JSON 붙여넣기/편집" : "JSON 보기/편집 (\(configJSON.count)자)",
+                                    isExpanded: $jsonExpanded) {
+                        TextEditor(text: $configJSON)
+                            .font(.caption.monospaced())
+                            .jsonFieldStyle()
+                            .frame(minHeight: 140)
+                    }
+                    .font(.footnote)
                     Button("파일에서 가져오기 (.json)") { showFileImporter = true }
                     if let config = try? SiteConfigDeepLink.parse(configJSON) {
                         ShareLink(item: SiteConfigFile(config: config),
