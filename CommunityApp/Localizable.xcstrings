@@ -2781,6 +2781,83 @@
           }
         }
       }
+    },
+    "공유 시트로 요청하세요": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the share sheet to make this request"
+          }
+        }
+      }
+    },
+    "이 기기에서 Apple Intelligence를 사용할 수 없습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence is not available on this device"
+          }
+        }
+      }
+    },
+    "Apple Intelligence (클라우드)를 사용할 수 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence (cloud) is not available."
+          }
+        }
+      }
+    },
+    "네트워크 오류로 Apple Intelligence (클라우드) 요청이 실패했습니다. 연결을 확인하고 다시 시도하거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Apple Intelligence (cloud) request failed due to a network error. Check your connection and try again, or use on-device Apple Intelligence (v1) or another provider."
+          }
+        }
+      }
+    },
+    "Apple Intelligence (클라우드) 서비스를 지금 사용할 수 없습니다. 잠시 후 다시 시도하거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Apple Intelligence (cloud) service is unavailable right now. Try again later, or use on-device Apple Intelligence (v1) or another provider."
+          }
+        }
+      }
+    },
+    "AI API 오류 %lld: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI API error %lld: %@"
+          }
+        }
+      }
+    },
+    "Apple Intelligence (클라우드) 생성 실패: %@ 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 보세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence (cloud) generation failed: %@ Try on-device Apple Intelligence (v1) or another provider."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -1979,7 +1979,7 @@ struct SiteAnalysisView: View {
                             HStack(spacing: 10) {
                                 ProgressView()
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(LocalizedStringKey(generationProgress.progress?.phase ?? "생성 중…"))
+                                    Text(LocalizedStringKey(generationProgress.progress?.phase ?? String(localized: "생성 중…")))
                                     HStack(spacing: 6) {
                                         if let detail = generationProgress.progress?.detail {
                                             Text(LocalizedStringKey(detail))
@@ -2032,7 +2032,7 @@ struct SiteAnalysisView: View {
                         Task { await runPreview() }
                     } label: {
                         if isPreviewing {
-                            HStack { ProgressView(); Text("미리보기 중…") }
+                            HStack { ProgressView(); Text(String(localized: "미리보기 중…")) }
                         } else {
                             Text("미리보기 (게시판/샘플 글 확인)")
                         }
@@ -2276,7 +2276,7 @@ struct SiteAnalysisView: View {
     private func generate(promptOverride: String? = nil) async {
         isGenerating = true
         message = nil
-        generationProgress.progress = SiteConfigGenerationProgress(phase: "요청 전송 중…")
+        generationProgress.progress = SiteConfigGenerationProgress(phase: String(localized: "요청 전송 중…"))
         generationProgress.startedAt = Date()
         defer {
             isGenerating = false
@@ -2297,7 +2297,7 @@ struct SiteAnalysisView: View {
                     Task { @MainActor in progressModel.progress = progress }
                 })
             configJSON = config.jsonString
-            generationProgress.progress = SiteConfigGenerationProgress(phase: "미리보기 중…")
+            generationProgress.progress = SiteConfigGenerationProgress(phase: String(localized: "미리보기 중…"))
             await runPreview()
         } catch is CancellationError {
             message = String(localized: "생성을 취소했습니다.")

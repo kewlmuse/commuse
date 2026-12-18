@@ -3760,7 +3760,7 @@ extension ForumService {
                             model: String, prompt: String,
                             onProgress: (@Sendable (SiteConfigGenerationProgress) -> Void)? = nil)
         async throws -> SiteConfig {
-        onProgress?(SiteConfigGenerationProgress(phase: "요청 전송 중…"))
+        onProgress?(SiteConfigGenerationProgress(phase: String(localized: "요청 전송 중…")))
         let text: String
         switch provider {
         case .anthropic:
@@ -3775,9 +3775,9 @@ extension ForumService {
             text = try await privateCloudComputeCompletion(prompt: prompt, onProgress: onProgress)
         case .Muse, .subscriptionApps, .chatGPTWeb, .geminiWeb:
             throw NSError(domain: "SiteConfigAI", code: 2,
-                          userInfo: [NSLocalizedDescriptionKey: "공유 시트로 요청하세요"])
+                          userInfo: [NSLocalizedDescriptionKey: String(localized: "공유 시트로 요청하세요")])
         }
-        onProgress?(SiteConfigGenerationProgress(phase: "응답 파싱 중…"))
+        onProgress?(SiteConfigGenerationProgress(phase: String(localized: "응답 파싱 중…")))
         var config = try SiteConfig.fromJSON(text)
         // Stamp the generating AI when the reply omitted
         // generatedBy (in-app providers are known exactly;
@@ -3805,7 +3805,7 @@ extension ForumService {
         guard (200..<300).contains(http.statusCode) else {
             let detail = String(data: data, encoding: .utf8) ?? ""
             throw NSError(domain: "SiteConfigAI", code: http.statusCode,
-                          userInfo: [NSLocalizedDescriptionKey: "AI API 오류 \(http.statusCode): \(detail.prefix(300))"])
+                          userInfo: [NSLocalizedDescriptionKey: String(localized: "AI API 오류 \(http.statusCode): \(detail.prefix(300))")])
         }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw URLError(.cannotParseResponse)
@@ -3815,7 +3815,7 @@ extension ForumService {
 
     private func anthropicCompletion(apiKey: String, model: String, prompt: String,
                                      onProgress: (@Sendable (SiteConfigGenerationProgress) -> Void)?) async throws -> String {
-        onProgress?(SiteConfigGenerationProgress(phase: "생성 중…", detail: "Anthropic 응답 대기"))
+        onProgress?(SiteConfigGenerationProgress(phase: String(localized: "생성 중…"), detail: String(localized: "Anthropic 응답 대기")))
         let json = try await postJSON(
             url: "https://api.anthropic.com/v1/messages",
             headers: ["x-api-key": apiKey, "anthropic-version": "2023-06-01"],
@@ -3829,7 +3829,7 @@ extension ForumService {
 
     private func openAICompletion(apiKey: String, model: String, prompt: String,
                                   onProgress: (@Sendable (SiteConfigGenerationProgress) -> Void)?) async throws -> String {
-        onProgress?(SiteConfigGenerationProgress(phase: "생성 중…", detail: "OpenAI 응답 대기"))
+        onProgress?(SiteConfigGenerationProgress(phase: String(localized: "생성 중…"), detail: String(localized: "OpenAI 응답 대기")))
         let json = try await postJSON(
             url: "https://api.openai.com/v1/chat/completions",
             headers: ["Authorization": "Bearer \(apiKey)"],
@@ -3861,7 +3861,7 @@ extension ForumService {
         if #available(iOS 26.0, macOS 26.0, *) {
             guard SystemLanguageModel.default.availability == .available else {
                 throw NSError(domain: "SiteConfigAI", code: 3,
-                              userInfo: [NSLocalizedDescriptionKey: "이 기기에서 Apple Intelligence를 사용할 수 없습니다"])
+                              userInfo: [NSLocalizedDescriptionKey: String(localized: "이 기기에서 Apple Intelligence를 사용할 수 없습니다")])
             }
             let session = LanguageModelSession(
                 instructions: "You generate site extraction config JSON. Output JSON only.")
@@ -3881,7 +3881,7 @@ extension ForumService {
                     .filter { $0 != nil }.count
                     + (partial.readerHideSelectors == nil ? 0 : 1)
                 onProgress?(SiteConfigGenerationProgress(
-                    phase: "생성 중…", detail: String(localized: "필드 \(filled)/13")))
+                    phase: String(localized: "생성 중…"), detail: String(localized: "필드 \(filled)/13")))
                 generated = GeneratedSiteConfig(
                     name: partial.name ?? "", baseURL: partial.baseURL ?? "",
                     menuURL: partial.menuURL ?? "",
@@ -3967,7 +3967,7 @@ extension ForumService {
                 if case .belowLimit(let info) = quota.status, info.isApproachingLimit {
                     return PrivateCloudComputeStatus(
                         isReady: true,
-                        message: "오늘 사용 한도에 가까워지고 있습니다.")
+                        message: String(localized: "오늘 사용 한도에 가까워지고 있습니다."))
                 }
                 return PrivateCloudComputeStatus(isReady: true, message: nil)
             case .unavailable(.deviceNotEligible):
@@ -3976,27 +3976,27 @@ extension ForumService {
                 // and Siri/device language all fold into this case.
                 return PrivateCloudComputeStatus(
                     isReady: false,
-                    message: "이 기기에서는 Apple Intelligence (클라우드)를 사용할 수 없습니다. iPhone 15 Pro·16 이상 등 Apple Intelligence 지원 기기와 지원 언어·지역이 필요합니다. 다른 제공자를 이용해 주세요.",
+                    message: String(localized: "이 기기에서는 Apple Intelligence (클라우드)를 사용할 수 없습니다. iPhone 15 Pro·16 이상 등 Apple Intelligence 지원 기기와 지원 언어·지역이 필요합니다. 다른 제공자를 이용해 주세요."),
                     diagnostic: Self.pccDiagnostic(pccReason: "deviceNotEligible"))
             case .unavailable(.systemNotReady):
                 return PrivateCloudComputeStatus(
                     isReady: false,
-                    message: "Apple Intelligence (클라우드)가 아직 준비되지 않았습니다. 설정에서 Apple Intelligence가 켜져 있는지와 네트워크 연결을 확인하거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.",
+                    message: String(localized: "Apple Intelligence (클라우드)가 아직 준비되지 않았습니다. 설정에서 Apple Intelligence가 켜져 있는지와 네트워크 연결을 확인하거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요."),
                     diagnostic: Self.pccDiagnostic(pccReason: "systemNotReady"))
             case .unavailable(let reason):
                 return PrivateCloudComputeStatus(
                     isReady: false,
-                    message: "지금은 Apple Intelligence (클라우드)를 사용할 수 없습니다. 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.",
+                    message: String(localized: "지금은 Apple Intelligence (클라우드)를 사용할 수 없습니다. 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요."),
                     diagnostic: Self.pccDiagnostic(pccReason: "\(reason)"))
             }
         }
         return PrivateCloudComputeStatus(
             isReady: false,
-            message: "Apple Intelligence (클라우드)는 iOS/macOS 27 이상이 필요합니다. 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.")
+            message: String(localized: "Apple Intelligence (클라우드)는 iOS/macOS 27 이상이 필요합니다. 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요."))
         #else
         return PrivateCloudComputeStatus(
             isReady: false,
-            message: "이 빌드에는 Private Cloud Compute 권한이 포함되지 않아 클라우드 모델을 사용할 수 없습니다. 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.")
+            message: String(localized: "이 빌드에는 Private Cloud Compute 권한이 포함되지 않아 클라우드 모델을 사용할 수 없습니다. 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요."))
         #endif
     }
 
@@ -4013,7 +4013,7 @@ extension ForumService {
             guard status.isReady else {
                 throw NSError(domain: "SiteConfigAI", code: 4,
                               userInfo: [NSLocalizedDescriptionKey: status.message
-                                         ?? "Apple Intelligence (클라우드)를 사용할 수 없습니다."])
+                                         ?? String(localized: "Apple Intelligence (클라우드)를 사용할 수 없습니다.")])
             }
             let model = PrivateCloudComputeLanguageModel()
             let session = LanguageModelSession(
@@ -4027,7 +4027,7 @@ extension ForumService {
                 for try await snapshot in session.streamResponse(to: prompt) {
                     text = snapshot.content
                     onProgress?(SiteConfigGenerationProgress(
-                        phase: "생성 중…", detail: String(localized: "\(text.count)자 수신")))
+                        phase: String(localized: "생성 중…"), detail: String(localized: "\(text.count)자 수신")))
                 }
                 try Task.checkCancellation()
                 return Self.extractJSONObject(from: text) ?? text
@@ -4035,22 +4035,22 @@ extension ForumService {
                 throw CancellationError()
             } catch PrivateCloudComputeLanguageModel.Error.networkFailure(_) {
                 throw NSError(domain: "SiteConfigAI", code: 5,
-                              userInfo: [NSLocalizedDescriptionKey: "네트워크 오류로 Apple Intelligence (클라우드) 요청이 실패했습니다. 연결을 확인하고 다시 시도하거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요."])
+                              userInfo: [NSLocalizedDescriptionKey: String(localized: "네트워크 오류로 Apple Intelligence (클라우드) 요청이 실패했습니다. 연결을 확인하고 다시 시도하거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.")])
             } catch PrivateCloudComputeLanguageModel.Error.quotaLimitReached(_) {
                 throw NSError(domain: "SiteConfigAI", code: 5,
-                              userInfo: [NSLocalizedDescriptionKey: "Apple Intelligence (클라우드)의 오늘 사용 한도에 도달했습니다. 한도가 초기화될 때까지 기다리거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요."])
+                              userInfo: [NSLocalizedDescriptionKey: String(localized: "Apple Intelligence (클라우드)의 오늘 사용 한도에 도달했습니다. 한도가 초기화될 때까지 기다리거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.")])
             } catch PrivateCloudComputeLanguageModel.Error.serviceUnavailable(_) {
                 throw NSError(domain: "SiteConfigAI", code: 5,
-                              userInfo: [NSLocalizedDescriptionKey: "Apple Intelligence (클라우드) 서비스를 지금 사용할 수 없습니다. 잠시 후 다시 시도하거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요."])
+                              userInfo: [NSLocalizedDescriptionKey: String(localized: "Apple Intelligence (클라우드) 서비스를 지금 사용할 수 없습니다. 잠시 후 다시 시도하거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.")])
             } catch {
                 throw NSError(domain: "SiteConfigAI", code: 5,
-                              userInfo: [NSLocalizedDescriptionKey: "Apple Intelligence (클라우드) 생성 실패: \(error.localizedDescription) 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 보세요."])
+                              userInfo: [NSLocalizedDescriptionKey: String(localized: "Apple Intelligence (클라우드) 생성 실패: \(error.localizedDescription) 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 보세요.")])
             }
         }
         #endif
         throw NSError(domain: "SiteConfigAI", code: 4,
                       userInfo: [NSLocalizedDescriptionKey: privateCloudComputeStatus().message
-                                 ?? "Apple Intelligence (클라우드)를 사용할 수 없습니다."])
+                                 ?? String(localized: "Apple Intelligence (클라우드)를 사용할 수 없습니다.")])
     }
 
     /// First balanced {...} object in a reply that actually
