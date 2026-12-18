@@ -45,6 +45,14 @@ struct ContentView: View {
     @State private var macEditing = false
     #endif
     @State private var searchText = ""
+    @AppStorage(CommunityListSettings.showEditButtonKey)
+    private var showEditButton = true
+    @AppStorage(CommunityListSettings.showAddButtonKey)
+    private var showAddButton = true
+    @AppStorage(CommunityListSettings.showSearchKey)
+    private var showSearch = true
+    @AppStorage(CommunityListSettings.showNonFavoritesKey)
+    private var showNonFavorites = true
     @State private var showAdd = false
     @State private var editingCommunity: Community?
     @State private var analyzingCommunity: Community?
@@ -119,13 +127,15 @@ struct ContentView: View {
                     } header: {
                         if !visibleFavorites.isEmpty { Text("즐겨찾기") }
                     }
-                    Section("커뮤니티") {
-                        ForEach(others) { community in
-                            communityRow(community, navigate: true)
-                        }
-                        .onDelete { offsets in
-                            let targets = offsets.map { others[$0] }
-                            for target in targets { store.remove(target) }
+                    if showNonFavorites {
+                        Section("커뮤니티") {
+                            ForEach(others) { community in
+                                communityRow(community, navigate: true)
+                            }
+                            .onDelete { offsets in
+                                let targets = offsets.map { others[$0] }
+                                for target in targets { store.remove(target) }
+                            }
                         }
                     }
                     Section {
@@ -135,17 +145,22 @@ struct ContentView: View {
                     }
                 }
             }
-            .searchable(text: $searchText, prompt: "커뮤니티 검색")
+            .communityListSearchable(isPresented: showSearch,
+                                     text: $searchText)
             .navigationTitle("커뮤니티")
             .toolbar {
                 // `.topBarLeading` / `.topBarTrailing` are iOS-only; on macOS
                 // the same items use `.navigation` / `.primaryAction`.
                 #if os(iOS)
-                ToolbarItem(placement: .topBarLeading) {
-                    EditButton()
+                if showEditButton {
+                    ToolbarItem(placement: .topBarLeading) {
+                        EditButton()
+                    }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: { showAdd = true }) { Image(systemName: "plus") }
+                if showAddButton {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(action: { showAdd = true }) { Image(systemName: "plus") }
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -153,11 +168,15 @@ struct ContentView: View {
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
                 #else
-                ToolbarItem(placement: .navigation) {
-                    Button(macEditing ? LocalizedStringKey("완료") : LocalizedStringKey("편집")) { macEditing.toggle() }
+                if showEditButton {
+                    ToolbarItem(placement: .navigation) {
+                        Button(macEditing ? LocalizedStringKey("완료") : LocalizedStringKey("편집")) { macEditing.toggle() }
+                    }
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button(action: { showAdd = true }) { Image(systemName: "plus") }
+                if showAddButton {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(action: { showAdd = true }) { Image(systemName: "plus") }
+                    }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
@@ -249,6 +268,9 @@ struct ContentView: View {
             // this view appears, so onChange alone can miss the
             // first check. Run it once on appear as well.
             .task { checkClipboard() }
+            .onChange(of: showSearch) { _, shown in
+                if !shown { searchText = "" }
+            }
         }
     }
 
@@ -978,15 +1000,54 @@ struct AIProviderToggleListView: View {
     }
 }
 
-/// Settings tab. Currently links to the AI provider
-/// visibility toggles.
+/// Community list display toggles, persisted in UserDefaults.
+/// All default to shown.
+enum CommunityListSettings {
+    static let showEditButtonKey = "communityList.showEditButton"
+    static let showAddButtonKey = "communityList.showAddButton"
+    static let showSearchKey = "communityList.showSearch"
+    static let showNonFavoritesKey = "communityList.showNonFavorites"
+}
+
+extension View {
+    /// `.searchable` only when the community-list search
+    /// toggle is on; hiding it also clears any search text
+    /// effect because the field can no longer be edited.
+    @ViewBuilder
+    func communityListSearchable(isPresented: Bool,
+                                 text: Binding<String>) -> some View {
+        if isPresented {
+            searchable(text: text, prompt: "커뮤니티 검색")
+        } else {
+            self
+        }
+    }
+}
+
+/// Settings tab: community list display toggles and the AI
+/// provider visibility toggles.
 struct SettingsView: View {
     @AppStorage(AIProviderVisibility.storageKey)
     private var hiddenRaw = ""
+    @AppStorage(CommunityListSettings.showEditButtonKey)
+    private var showEditButton = true
+    @AppStorage(CommunityListSettings.showAddButtonKey)
+    private var showAddButton = true
+    @AppStorage(CommunityListSettings.showSearchKey)
+    private var showSearch = true
+    @AppStorage(CommunityListSettings.showNonFavoritesKey)
+    private var showNonFavorites = true
 
     var body: some View {
         NavigationStack {
             List {
+                Section("커뮤니티 목록") {
+                    Toggle("편집 버튼 표시", isOn: $showEditButton)
+                    Toggle("추가 버튼 표시", isOn: $showAddButton)
+                    Toggle("검색 표시", isOn: $showSearch)
+                    Toggle("즐겨찾기 아닌 목록 표시",
+                           isOn: $showNonFavorites)
+                }
                 Section("AI") {
                     NavigationLink {
                         AIProviderToggleListView()
