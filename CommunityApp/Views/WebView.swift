@@ -66,14 +66,25 @@ enum ReaderFontSettings {
         }
     }
 
+    /// Minimum font size in px, or nil at the site default.
+    /// Applied by JS measurement (see WebViewModel), not CSS:
+    /// a stylesheet cannot reference an element's original
+    /// size — `max(px, 1em)` compares against the parent, so
+    /// a large title paragraph would still shrink. Measuring
+    /// computed sizes and only raising the ones below the
+    /// floor keeps headings and large text untouched.
+    static func minFontSize(defaults: UserDefaults = .standard) -> Int? {
+        let size = defaults.double(forKey: sizeKey)
+        guard size > 0 else { return nil }
+        return Int(min(max(size, 12), 26).rounded())
+    }
+
     /// CSS for the current settings, or nil when every axis is
     /// at the site default. Family and line height apply
-    /// broadly (icon fonts excluded); size applies to body
-    /// text elements only, so headings and meta keep their
-    /// relative scale.
+    /// broadly (icon fonts excluded). Size is not here — it
+    /// is a floor applied by measurement, above.
     static func css(defaults: UserDefaults = .standard) -> String? {
         let family = fontFamily(defaults.string(forKey: fontKey) ?? "site")
-        let size = defaults.double(forKey: sizeKey)
         let lineHeight = defaults.double(forKey: lineHeightKey)
         var rules: [String] = []
         if family != nil || lineHeight > 0 {
@@ -86,10 +97,6 @@ enum ReaderFontSettings {
             rules.append("body,body *:not(i):not([class*=\"icon\"])"
                 + ":not([class*=\"fa-\"]){"
                 + decls.joined(separator: ";") + "}")
-        }
-        if size > 0 {
-            let px = Int(min(max(size, 12), 26).rounded())
-            rules.append("body,p,li,td,th{font-size:\(px)px!important}")
         }
         // User-authored CSS, appended last so it wins over the
         // font rules above. Injected as a style element's text
@@ -212,6 +219,18 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
                     forMainFrameOnly: true)
                 config.userContentController.addUserScript(fontScript)
             }
+            // Minimum font size floor: needs a parsed body to
+            // measure, so documentEnd; the observer inside
+            // catches later SPA content.
+            if let minSize = ReaderFontSettings.minFontSize() {
+                let minScript = WKUserScript(
+                    source: Self.minFontScript
+                        + "if(window.__commuseReaderEnabled!==false)"
+                        + "window.__commuseMinFont(\(minSize));",
+                    injectionTime: .atDocumentEnd,
+                    forMainFrameOnly: true)
+                config.userContentController.addUserScript(minScript)
+            }
             let script = WKUserScript(source: Self.readerScript,
                                       injectionTime: .atDocumentEnd,
                                       forMainFrameOnly: true)
@@ -320,20 +339,70 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
         return "'\(escaped)'"
     }
 
+    /// Minimum-size floor, installed once per page. Restores
+    /// previously raised elements first (so lowering the
+    /// setting works), then raises only body-text elements
+    /// whose computed size is below the floor — headings and
+    /// already-large text keep their original size. A
+    /// MutationObserver re-applies after SPA content swaps
+    /// (childList only, so our own style writes don't loop).
+    private static let minFontScript = #"""
+    (function(){
+    if(window.__commuseMinFont) return;
+    var min=0, busy=false, timer=null;
+    function restore(){
+      document.querySelectorAll('[data-commuse-min-font]').forEach(function(el){
+        var orig=el.getAttribute('data-commuse-orig-font')||'';
+        el.removeAttribute('data-commuse-min-font');
+        el.removeAttribute('data-commuse-orig-font');
+        if(orig){var p=orig.split('|');el.style.setProperty('font-size',p[0],p[1]||'');}
+        else el.style.removeProperty('font-size');
+      });
+    }
+    function apply(){
+      if(busy||!document.body) return; busy=true;
+      restore();
+      if(min>0){
+        document.querySelectorAll('body,p,li,td,th').forEach(function(el){
+          var size=parseFloat(getComputedStyle(el).fontSize);
+          if(size>0&&size<min){
+            el.setAttribute('data-commuse-orig-font',
+              el.style.getPropertyValue('font-size')+'|'
+              +el.style.getPropertyPriority('font-size'));
+            el.setAttribute('data-commuse-min-font','1');
+            el.style.setProperty('font-size',min+'px','important');
+          }
+        });
+      }
+      busy=false;
+    }
+    window.__commuseMinFont=function(px){
+      min=px||0; apply();
+    };
+    new MutationObserver(function(){
+      if(min<=0) return;
+      clearTimeout(timer); timer=setTimeout(apply,150);
+    }).observe(document.documentElement,{childList:true,subtree:true});
+    })();
+    """#
+
     /// Swap the typography override style in place. Removed
     /// entirely when reader mode is off or every axis is back
     /// at the site default.
     func applyReaderFont() {
         guard readerMode else { return }
         let css = readerEnabled ? ReaderFontSettings.css() : nil
-        let js: String
+        let minSize = readerEnabled
+            ? (ReaderFontSettings.minFontSize() ?? 0) : 0
+        var js = Self.minFontScript
+            + "window.__commuseMinFont(\(minSize));"
         if let css {
-            js = "(function(){var st=document.getElementById('commuse-reader-font');"
+            js += "(function(){var st=document.getElementById('commuse-reader-font');"
                 + "if(!st){st=document.createElement('style');st.id='commuse-reader-font';"
                 + "(document.head||document.documentElement).appendChild(st);}"
                 + "st.textContent=" + Self.jsStringLiteral(css) + ";})();"
         } else {
-            js = "(function(){var st=document.getElementById('commuse-reader-font');"
+            js += "(function(){var st=document.getElementById('commuse-reader-font');"
                 + "if(st)st.remove();})();"
         }
         webView.evaluateJavaScript(js, completionHandler: nil)
