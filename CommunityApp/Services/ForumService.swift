@@ -3295,7 +3295,7 @@ final class ForumService {
         var prompt = """
         아래는 커뮤니티 사이트 "\(community.name)" (\(community.url))의 HTML 구조 요약입니다.
         이 사이트의 게시판 목록과 글 목록을 추출할 수 있는 설정 JSON을 만들어 주세요.
-        전체 계약(개정판 2): https://muse.ai/s/commuse-site-config-contract-xri6xq8xdxv3qxgxl/0TpcGoN7q26i3eypI6zcrvm7BYbzT7y3GJ-XxbpIPh8 — 브라우징 가능하면 이 버전을 따르세요. 앱 지원 상한은 개정판 2입니다. 브라우징이 안 되면 아래 인라인 계약만으로 작성하세요.
+        전체 계약(개정판 3): https://muse.ai/s/commuse-site-config-contract-xri6xq8xdxv3qxgxl/0TpcGoN7q26i3eypI6zcrvm7BYbzT7y3GJ-XxbpIPh8 — 브라우징 가능하면 이 버전을 따르세요. 앱 지원 상한은 개정판 3입니다. 브라우징이 안 되면 아래 인라인 계약만으로 작성하세요.
         스킬: https://github.com/kewlmuse/commuse-config-skill — 브라우징 가능하면 SKILL.md 워크플로와 검증 스크립트(scripts/validate.mjs)로 자가검증한 뒤 반환하세요.
         먼저 구조 요약을 보고 아래 두 모드 중 하나를 고르세요.
         어느 모드든 generatedBy에는 이 설정을 만든 AI인 당신의 이름과
@@ -3375,14 +3375,17 @@ final class ForumService {
           실제 값이 아니니 하드코딩하지 말고, 샘플에 없는 필드는
           있다고 가정하지 마세요. 샘플이 근거를 주면 생성을 멈추지
           말고 그 형태대로 스크립트를 완성하세요.
-        - 임베디드 JSON/JS 리터럴 추출 주의: 중첩 구조(children 등)를
-          비탐욕 정규식(예: /menus\\s*=\\s*(\\[\\{.*?\\}\\])/s)으로 자르면
-          첫 닫는 괄호에서 잘려 JSON.parse가 실패합니다. 시작 위치를
-          찾은 뒤 문자열/이스케이프를 고려해 괄호 균형을 세어 리터럴
-          전체를 잘라내세요. 파싱 실패를 catch로 삼켜 빈 배열을
-          반환하지 마세요 — 그게 게시판 0개의 흔한 원인입니다.
+        - 임베디드 JSON/JS 리터럴은 앱이 제공하는 호스트 헬퍼
+          extractLiteral(html, name)을 쓰세요. 괄호 균형을 세어
+          리터럴 전체를 추출하고 파싱된 값(배열/객체)을 반환하며,
+          없으면 null입니다. 직접 정규식으로 자르지 마세요 — 중첩
+          구조를 비탐욕 정규식으로 자르면 첫 닫는 괄호에서 잘려
+          게시판 0개가 됩니다. 사용 예:
+            var menus = extractLiteral(html, "menus") || [];
+            var postsData = extractLiteral(html, "postsData");
+          파싱 실패를 catch로 삼켜 빈 배열을 반환하지 마세요.
           확인되지 않은 전역 변수(window.postsData 등)를 지어내지
-          말고, 샘플에 있는 이름만 쓰세요.
+          말고, 샘플에 있는 이름만 extractLiteral에 넘기세요.
         - 한계: 스크립트 64KB 이하(짧게), 호출당 0.5초 안에 끝나야 함,
           게시판 최대 500개/글 최대 200개/필드 최대 500자로 잘립니다.
           무한 루프와 과도한 정규식 백트래킹을 피하세요.
@@ -3390,7 +3393,16 @@ final class ForumService {
         다모앙 패턴: menus 리터럴에서 게시판, postsData에서 작성자,
         JSON API를 fetchURL로 페이지네이션):
           function boards(html, url) {
-            return [{ name: "자유게시판", url: "/free", group: "커뮤" }];
+            var menus = extractLiteral(html, "menus") || [];
+            var rows = [];
+            (function walk(items, group) {
+              (items || []).forEach(function (it) {
+                if (!it) return;
+                if (it.title && it.url) rows.push({ name: it.title, url: it.url, group: group });
+                if (it.children) walk(it.children, it.title || group);
+              });
+            })(menus, null);
+            return rows;
           }
           function posts(html, url, page, board) {
             return [{ title: "글 제목", url: "/free/123", author: null,

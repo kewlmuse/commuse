@@ -188,6 +188,16 @@ function fetchURL(url, page, board) {
 }
 ```
 
+Host helper (contract revision 3): `extractLiteral(html, name)`
+returns the parsed embedded JS/JSON literal (`name = [...]`,
+`name: {...}`) using a balanced-bracket scan, or `null`. Use it
+instead of regex-slicing nested literals:
+
+```js
+const menus = extractLiteral(html, "menus") || [];
+const postsData = extractLiteral(html, "postsData");
+```
+
 Rules:
 
 - Return values are plain JSON-shaped data (arrays/objects/strings/
@@ -195,7 +205,7 @@ Rules:
   parseable `url` are required, everything else is optional text.
 - Relative URLs in returned rows are resolved against the fetched page
   URL, then canonicalized by the same native rules as v1 rows.
-- No async, no callbacks, no host functions. If a site needs two
+- No async, no callbacks; the only host function is extractLiteral. If a site needs two
   fetches to build one list (e.g. menu JSON + board JSON), that is out
   of scope for v2 — `fetchURL` chooses the one URL, the script parses
   the one response.
@@ -213,8 +223,7 @@ function boards(html, url) {
   // literal, so a script can evaluate the slice natively — the thing
   // regex/Swift cannot do cleanly. 소모임 nests sub-boards two levels
   // down, so collection is recursive.
-  const start = html.indexOf("menus:");
-  const menus = eval("(" + html.slice(start + 6, matchBracket(html, start)) + ")");
+  const menus = extractLiteral(html, "menus") || [];
   const rows = [];
   const walk = (items, group) => items.forEach(it => {
     if (it.href) rows.push({ name: stripTags(it.title), url: it.href, group });

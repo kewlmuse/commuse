@@ -184,6 +184,16 @@ function fetchURL(url, page, board) {
 }
 ```
 
+호스트 헬퍼(계약 개정판 3): `extractLiteral(html, name)`은
+내장 JS/JSON 리터럴(`name = [...]`, `name: {...}`)을 괄호 균형
+스캔으로 추출해 파싱된 값을 반환하고, 없으면 `null`입니다.
+중첩 리터럴을 정규식으로 자르지 말고 이 헬퍼를 쓰세요:
+
+```js
+const menus = extractLiteral(html, "menus") || [];
+const postsData = extractLiteral(html, "postsData");
+```
+
 규칙:
 
 - 반환값은 평범한 JSON 형태 데이터(배열/객체/문자열/숫자/불리언)입니다.
@@ -191,7 +201,7 @@ function fetchURL(url, page, board) {
   필수이고, 나머지는 선택적 텍스트입니다.
 - 반환된 행의 상대 URL은 fetch한 페이지 URL 기준으로 풀고, v1 행과
   같은 네이티브 규칙으로 canonical화합니다.
-- 비동기, 콜백, 호스트 함수 없음. 목록 하나에 fetch가 두 번 필요한
+- 비동기, 콜백 없음. 호스트 함수는 extractLiteral뿐입니다. 목록 하나에 fetch가 두 번 필요한
   사이트(예: 메뉴 JSON + 게시판 JSON)는 v2 범위 밖입니다.
   `fetchURL`이 URL 하나를 고르고, 스크립트는 응답 하나를 파싱합니다.
 - 결정적이고 부작용이 없어야 합니다. 같은 입력에 같은 행. 앱이
@@ -209,8 +219,7 @@ function boards(html, url) {
   // JSON 아님). JS 리터럴이라 스크립트는 해당 구간을 그대로
   // 평가할 수 있습니다 — 정규식/Swift가 깔끔히 못 하는 부분입니다.
   // 소모임은 하위 게시판이 두 단계 아래로 중첩되므로 재귀 수집합니다.
-  const start = html.indexOf("menus:");
-  const menus = eval("(" + html.slice(start + 6, matchBracket(html, start)) + ")");
+  const menus = extractLiteral(html, "menus") || [];
   const rows = [];
   const walk = (items, group) => items.forEach(it => {
     if (it.href) rows.push({ name: stripTags(it.title), url: it.href, group });

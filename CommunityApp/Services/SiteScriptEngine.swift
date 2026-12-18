@@ -7,6 +7,7 @@ import JavaScriptCore
 /// The script only transforms text the app already fetched into
 /// board/post rows. The JSContext exposes no host objects — no
 /// network, file system, Keychain, app state, or console bridge —
+/// only the pure-text `extractLiteral` helper prelude (rev 3).
 /// so a script cannot reach anything; the worst a malicious one
 /// can do is return misleading rows, which the import preview
 /// gate exists to catch.
@@ -30,6 +31,59 @@ final class SiteScriptEngine {
     static let maxFieldLength = 500
     /// Approximate serialized-output cap (sum of field lengths).
     static let maxOutputCharacters = 256 * 1024
+
+    /// Host helper injected before every script (contract rev 3):
+    /// `extractLiteral(html, name)` finds an embedded JS/JSON
+    /// literal (`name = [...]`, `name: {...}`, `"name": [...]`)
+    /// and returns the parsed value, or null. Balanced-bracket
+    /// scan respecting strings/escapes — the extraction step AI
+    /// scripts kept getting wrong with non-greedy regexes.
+    /// Pure text transform: no network, cookies, or host access.
+    static let helperPrelude = """
+    function extractLiteral(html, name) {
+      if (typeof html !== "string" || !name) return null;
+      var esc = String(name).replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&");
+      var re = new RegExp("(?:^|[^A-Za-z0-9_$])\\\"?" + esc + "\\\"?\\\\s*[:=]\\\\s*", "g");
+      var m;
+      while ((m = re.exec(html)) !== null) {
+        var i = m.index + m[0].length;
+        var open = html[i];
+        if (open !== "[" && open !== "{") continue;
+        var close = open === "[" ? "]" : "}";
+        var depth = 0, inStr = null, escaped = false, end = -1;
+        for (var j = i; j < html.length; j++) {
+          var ch = html[j];
+          if (inStr) {
+            if (escaped) escaped = false;
+            else if (ch === "\\\\") escaped = true;
+            else if (ch === inStr) inStr = null;
+            continue;
+          }
+          if (ch === '"' || ch === "'" || ch === "`") { inStr = ch; continue; }
+          if (ch === open) depth++;
+          else if (ch === close) { depth--; if (depth === 0) { end = j; break; } }
+          else if (ch === "[" || ch === "{") depth++;
+          else if (ch === "]" || ch === "}") depth--;
+        }
+        if (end === -1) continue;
+        var lit = html.slice(i, end + 1);
+        try { return JSON.parse(lit); } catch (e) {}
+        // Tolerate JS-literal syntax: unquoted keys, single
+        // quotes, trailing commas, undefined.
+        try {
+          var norm = lit
+            .replace(/([{,]\\s*)([A-Za-z_$][A-Za-z0-9_$]*)\\s*:/g, '$1"$2":')
+            .replace(/'((?:[^'\\\\]|\\\\.)*)'/g, function (_, body) {
+              return '"' + body.replace(/"/g, '\\\\"') + '"';
+            })
+            .replace(/,\\s*([}\\]])/g, "$1")
+            .replace(/:\\s*undefined\\b/g, ":null");
+          return JSON.parse(norm);
+        } catch (e) {}
+      }
+      return null;
+    }
+    """
 
     struct BoardRow {
         var name: String
@@ -171,6 +225,7 @@ final class SiteScriptEngine {
         // anyway so no bridge can appear by accident.
         context.setObject(JSValue(undefinedIn: context),
                           forKeyedSubscript: "console" as NSString)
+        context.evaluateScript(helperPrelude)
         context.evaluateScript(script)
         if let thrown { return .failure(.threw(thrown)) }
         guard let fn = context.objectForKeyedSubscript(function),

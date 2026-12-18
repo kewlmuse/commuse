@@ -937,10 +937,10 @@ func siteConfigFeedbackText(config: SiteConfig,
     }
     lines.append("")
     lines.append("[계약]")
-    lines.append("전체 계약(개정판 2): https://muse.ai/s/commuse-site-config-contract-xri6xq8xdxv3qxgxl/0TpcGoN7q26i3eypI6zcrvm7BYbzT7y3GJ-XxbpIPh8 — 브라우징 가능하면 이 버전을 따르세요. 앱 지원 상한은 개정판 2입니다.")
+    lines.append("전체 계약(개정판 3): https://muse.ai/s/commuse-site-config-contract-xri6xq8xdxv3qxgxl/0TpcGoN7q26i3eypI6zcrvm7BYbzT7y3GJ-XxbpIPh8 — 브라우징 가능하면 이 버전을 따르세요. 앱 지원 상한은 개정판 3입니다.")
     lines.append("스킬: https://github.com/kewlmuse/commuse-config-skill — 브라우징 가능하면 SKILL.md 워크플로와 검증 스크립트(scripts/validate.mjs)로 자가검증한 뒤 반환하세요.")
     if config.hasScript {
-        lines.append("흔한 실패 원인: 중첩 리터럴을 비탐욕 정규식으로 잘라 JSON.parse가 실패하고 catch가 빈 배열을 반환하는 경우, 확인되지 않은 전역 변수(window.postsData 등)를 지어낸 경우. 괄호 균형을 세어 리터럴 전체를 추출하고, 예외를 삼키지 마세요.")
+        lines.append("흔한 실패 원인: 중첩 리터럴을 비탐욕 정규식으로 잘라 JSON.parse가 실패하고 catch가 빈 배열을 반환하는 경우, 확인되지 않은 전역 변수(window.postsData 등)를 지어낸 경우. 앱 호스트 헬퍼 extractLiteral(html, 이름)으로 리터럴을 추출하세요(예: extractLiteral(html, \"menus\")). 예외를 삼키지 마세요.")
         lines.append("참고: boards(html, url)의 html은 메뉴 페이지 HTML 전체입니다. 게시판 데이터가 application/json 블록이 아니라 일반 <script> 안의 JS 변수 리터럴(menus:[...] 등)에 있을 수 있으니, 아래 구조 요약의 임베디드 데이터 힌트와 샘플 객체를 근거로 실제 데이터 위치를 파싱하세요. 샘플의 \"<string>\"/123은 자리표시자이니 하드코딩하지 마세요.")
     }
     if let excerpt = preview.structureExcerpt, !excerpt.isEmpty {
@@ -1520,7 +1520,7 @@ struct SiteAnalysisView: View {
                                 \(error)
 
                                 [계약]
-                                전체 계약(개정판 2): https://muse.ai/s/commuse-site-config-contract-xri6xq8xdxv3qxgxl/0TpcGoN7q26i3eypI6zcrvm7BYbzT7y3GJ-XxbpIPh8 — 앱 지원 상한은 개정판 2입니다.
+                                전체 계약(개정판 3): https://muse.ai/s/commuse-site-config-contract-xri6xq8xdxv3qxgxl/0TpcGoN7q26i3eypI6zcrvm7BYbzT7y3GJ-XxbpIPh8 — 앱 지원 상한은 개정판 3입니다.
 
                                 [실패한 설정 전문]
                                 \(configJSON)
