@@ -1350,7 +1350,7 @@ struct SiteAnalysisView: View {
     @State private var pccStatus: PrivateCloudComputeStatus? = nil
     /// ChatGPT (웹) prototype sheet; fill text is the prompt,
     /// or preview-failure feedback for the same conversation.
-    @State private var chatGPTWebFill: String? = nil
+    @State private var aiWebFill: AIWebFill? = nil
     /// JSON/structure blocks start collapsed; tap to expand.
     @State private var summaryExpanded = false
     @State private var jsonExpanded = false
@@ -1419,15 +1419,19 @@ struct SiteAnalysisView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     } else if provider == .subscriptionApps {
                         subscriptionAppsSection
-                    } else if provider == .chatGPTWeb {
+                    } else if provider == .chatGPTWeb || provider == .geminiWeb {
+                        let service: AIWebChatService =
+                            provider == .geminiWeb ? .gemini : .chatGPT
                         Button {
-                            chatGPTWebFill = prompt
+                            aiWebFill = AIWebFill(service: service, text: prompt)
                         } label: {
-                            Label("ChatGPT 웹 열기 (프롬프트 자동 채움)",
+                            Label("\(service.title) 열기 (프롬프트 자동 채움)",
                                   systemImage: "safari")
                         }
                         .disabled(summary == nil)
-                        Text("앱 안 웹뷰로 ChatGPT를 열고 분석 요청을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 답에 설정 JSON이 나타나면 자동으로 감지해 미리보기를 제안합니다. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 이메일 로그인이나 프롬프트 복사를 이용해 주세요.")
+                        Text(provider == .geminiWeb
+                             ? "앱 안 웹뷰로 Gemini를 열고 분석 요청을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 답에 설정 JSON이나 파일 링크가 나타나면 자동으로 감지해 미리보기를 제안합니다. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 프롬프트를 복사해 Safari나 Gemini 앱에 붙여넣어 주세요."
+                             : "앱 안 웹뷰로 ChatGPT를 열고 분석 요청을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 답에 설정 JSON이 나타나면 자동으로 감지해 미리보기를 제안합니다. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 이메일 로그인이나 프롬프트 복사를 이용해 주세요.")
                             .font(.footnote).foregroundStyle(.secondary)
                     } else {
                         if isGenerating {
@@ -1515,14 +1519,20 @@ struct SiteAnalysisView: View {
                                     .font(.footnote.bold())
                                     .disabled(isGenerating)
                                 }
-                                Button {
-                                    chatGPTWebFill = siteConfigFeedbackText(
-                                        config: previewConfig, preview: preview)
-                                } label: {
-                                    Label("ChatGPT 웹 대화에 피드백 채우기",
-                                          systemImage: "safari")
+                                ForEach([AIWebChatService.chatGPT, .gemini],
+                                        id: \.title) { service in
+                                    Button {
+                                        aiWebFill = AIWebFill(
+                                            service: service,
+                                            text: siteConfigFeedbackText(
+                                                config: previewConfig,
+                                                preview: preview))
+                                    } label: {
+                                        Label("\(service.title) 대화에 피드백 채우기",
+                                              systemImage: "safari")
+                                    }
+                                    .font(.footnote.bold())
                                 }
-                                .font(.footnote.bold())
                             }
                             Button("이 설정 적용") { apply() }
                                 .disabled(preview.boardCount == 0)
@@ -1599,14 +1609,12 @@ struct SiteAnalysisView: View {
                     message = error.localizedDescription
                 }
             }
-            .sheet(item: Binding(
-                get: { chatGPTWebFill.map { ChatGPTWebFill(text: $0) } },
-                set: { chatGPTWebFill = $0?.text }
-            )) { fill in
-                AIChatWebView(fillText: fill.text) { json in
+            .sheet(item: $aiWebFill) { fill in
+                AIChatWebView(service: fill.service,
+                              fillText: fill.text) { json in
                     configJSON = json
-                    chatGPTWebFill = nil
-                    message = "ChatGPT 답에서 설정 JSON을 감지했습니다."
+                    aiWebFill = nil
+                    message = "\(fill.service.title) 답에서 설정 JSON을 감지했습니다."
                     Task { await runPreview() }
                 }
             }

@@ -8,7 +8,32 @@ import WebKit
 /// and watches the DOM for a config JSON in the reply, offering
 /// the import preview when one appears. Selector failures and
 /// blocked Google SSO fall back to copy/paste.
+/// Which web chat to embed. Both share the fill/watch pattern;
+/// they differ in URL, composer selectors, and login guidance
+/// (Gemini is Google-account-only, so SSO blocking has no
+/// email-login fallback).
+enum AIWebChatService {
+    case chatGPT, gemini
+    var title: String { self == .chatGPT ? "ChatGPT (웹)" : "Gemini (웹)" }
+    var url: URL {
+        URL(string: self == .chatGPT
+            ? "https://chatgpt.com/" : "https://gemini.google.com/app")!
+    }
+    var composerSelectors: [String] {
+        self == .chatGPT
+            ? ["#prompt-textarea", "div[contenteditable=\"true\"]", "textarea"]
+            : ["rich-textarea .ql-editor", ".ql-editor",
+               "div[contenteditable=\"true\"]", "textarea"]
+    }
+    var ssoGuidance: String {
+        self == .chatGPT
+            ? "Google 로그인이 임베디드 웹뷰에서 차단될 수 있습니다. 이메일 로그인이나 Safari에서 로그인한 뒤, 프롬프트 복사로 붙여넣어 주세요."
+            : "Gemini는 Google 계정 로그인이 필요하고, 임베디드 웹뷰에서 차단될 수 있습니다. 차단되면 프롬프트를 복사해 Safari나 Gemini 앱에 붙여넣어 주세요."
+    }
+}
+
 struct AIChatWebView: View {
+    let service: AIWebChatService
     /// Text to place in the composer (analysis prompt, or
     /// preview-failure feedback for the same conversation).
     let fillText: String
@@ -23,16 +48,16 @@ struct AIChatWebView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 statusBar
-                AIChatWebRepresentable(model: model)
+                AIChatWebRepresentable(model: model, service: service)
             }
-            .navigationTitle("ChatGPT (웹)")
+            .navigationTitle(service.title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("닫기") { dismiss() }
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {
-                        model.fillComposer(fillText)
+                        model.fillComposer(fillText, selectors: service.composerSelectors)
                     } label: {
                         Label("프롬프트 채우기", systemImage: "text.cursor")
                     }
@@ -45,7 +70,7 @@ struct AIChatWebView: View {
                     }
                 }
             }
-            .onAppear { model.pendingFill = fillText }
+            .onAppear { model.service = service; model.pendingFill = fillText }
             .onChange(of: model.detectedConfigJSON) { _, json in
                 if let json { onConfigDetected(json) }
             }
@@ -69,9 +94,10 @@ struct AIChatWebView: View {
     }
 }
 
-struct ChatGPTWebFill: Identifiable {
+struct AIWebFill: Identifiable {
+    let service: AIWebChatService
     let text: String
-    var id: String { String(text.hashValue) }
+    var id: String { "\(service.title)-\(text.hashValue)" }
 }
 
 struct AIChatStatus {
@@ -86,20 +112,23 @@ final class AIChatWebModel: NSObject, ObservableObject {
     @Published var detectedConfigJSON: String? = nil
     /// Fill attempted once the page (and composer) is ready.
     var pendingFill: String? = nil
+    var service: AIWebChatService = .chatGPT
     private var fillAttempts = 0
     weak var webView: WKWebView?
 
-    func fillComposer(_ text: String) {
+    func fillComposer(_ text: String, selectors: [String]? = nil) {
         guard let webView else { return }
         let encoded = (try? JSONSerialization.data(
-            withJSONObject: [text]))
-            .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+            withJSONObject: [text, selectors ?? service.composerSelectors]))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\", []]"
         let js = """
         (() => {
           const text = \(encoded)[0];
-          const el = document.querySelector('#prompt-textarea')
-            || document.querySelector('div[contenteditable="true"]')
-            || document.querySelector('textarea');
+          let el = null;
+          for (const sel of \(encoded)[1]) {
+            el = document.querySelector(sel);
+            if (el) break;
+          }
           if (!el) return 'no-composer';
           el.focus();
           if (el.tagName === 'TEXTAREA') {
@@ -137,9 +166,8 @@ final class AIChatWebModel: NSObject, ObservableObject {
     func pageDidFinish(url: URL?) {
         let host = url?.host ?? ""
         if host.contains("accounts.google.") {
-            status = AIChatStatus(
-                text: "Google 로그인이 임베디드 웹뷰에서 차단될 수 있습니다. 이메일 로그인이나 Safari에서 로그인한 뒤, 프롬프트 복사로 붙여넣어 주세요.",
-                isWarning: true)
+            status = AIChatStatus(text: service.ssoGuidance,
+                                  isWarning: true)
             return
         }
         guard let pendingFill, fillAttempts < 6 else { return }
@@ -164,7 +192,7 @@ final class AIChatWebModel: NSObject, ObservableObject {
                 text: "설정 파일 링크를 감지했습니다. 파일을 다운로드해 Commuse로 열어 주세요. (JSON 본문이 보이면 자동 감지도 됩니다.)")
         case "ssoBlocked":
             status = AIChatStatus(
-                text: "Google 로그인이 차단된 것으로 보입니다. 이메일 로그인이나 프롬프트 복사 폴백을 이용해 주세요.",
+                text: "Google 로그인이 차단된 것으로 보입니다. " + service.ssoGuidance,
                 isWarning: true)
         default:
             break
@@ -188,7 +216,7 @@ final class AIChatWebModel: NSObject, ObservableObject {
             window.webkit.messageHandlers.commuseAI
               .postMessage({type: 'ssoBlocked'});
           }
-          document.querySelectorAll('pre code, pre').forEach(el => {
+          document.querySelectorAll('pre code, pre, code-block, .code-block').forEach(el => {
             const text = (el.innerText || '').trim();
             if (text.length < 40 || text.length > 200000) return;
             const start = text.indexOf('{');
@@ -234,6 +262,7 @@ typealias AIChatWebRepresentableBase = NSViewRepresentable
 
 struct AIChatWebRepresentable: AIChatWebRepresentableBase {
     @ObservedObject var model: AIChatWebModel
+    let service: AIWebChatService
 
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
 
@@ -252,8 +281,7 @@ struct AIChatWebRepresentable: AIChatWebRepresentableBase {
             + "AppleWebKit/605.1.15 (KHTML, like Gecko) "
             + "Version/18.0 Mobile/15E148 Safari/604.1"
         model.webView = webView
-        webView.load(URLRequest(
-            url: URL(string: "https://chatgpt.com/")!))
+        webView.load(URLRequest(url: service.url))
         return webView
     }
 

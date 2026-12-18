@@ -3475,6 +3475,10 @@ enum SiteConfigAIProvider: String, CaseIterable, Identifiable {
     /// Composer is filled for the user (never auto-sent);
     /// the reply DOM is watched for a config JSON.
     case chatGPTWeb = "ChatGPT (웹)"
+    /// Gemini web in an embedded WKWebView, same pattern:
+    /// composer filled (never auto-sent), reply DOM watched
+    /// for a config JSON or .commuse.json file link.
+    case geminiWeb = "Gemini (웹)"
     case appleIntelligence = "Apple Intelligence"
     /// Private Cloud Compute server model (FoundationModels,
     /// iOS/macOS 27+). Needs the managed
@@ -3487,7 +3491,7 @@ enum SiteConfigAIProvider: String, CaseIterable, Identifiable {
     var needsAPIKey: Bool { self == .anthropic || self == .openAI }
     /// Answered in a chat app, not generated in-process.
     var isShareBased: Bool {
-        self == .Muse || self == .subscriptionApps || self == .chatGPTWeb
+        self == .Muse || self == .subscriptionApps || self == .chatGPTWeb || self == .geminiWeb
     }
     var defaultModel: String {
         switch self {
