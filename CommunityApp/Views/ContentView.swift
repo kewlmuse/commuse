@@ -911,6 +911,101 @@ struct FavoriteForumsView: View {
 }
 #endif
 
+// MARK: - Settings / AI provider visibility
+
+/// Which AI providers the analysis sheet's picker shows.
+/// Hidden provider raw values, comma-joined in UserDefaults;
+/// empty means all visible. At least one provider always
+/// stays visible so the picker is never empty.
+enum AIProviderVisibility {
+    static let storageKey = "ai.hiddenProviders"
+
+    static func hiddenSet(_ raw: String) -> Set<String> {
+        Set(raw.split(separator: ",").map(String.init))
+    }
+
+    static func visibleProviders(_ raw: String) -> [SiteConfigAIProvider] {
+        let hidden = hiddenSet(raw)
+        let visible = SiteConfigAIProvider.allCases.filter {
+            !hidden.contains($0.rawValue)
+        }
+        return visible.isEmpty ? [.Muse] : visible
+    }
+}
+
+/// Toggle list for AI provider visibility, reached from the
+/// gear button beside the analysis sheet's AI picker and
+/// from the Settings tab.
+struct AIProviderToggleListView: View {
+    @AppStorage(AIProviderVisibility.storageKey)
+    private var hiddenRaw = ""
+
+    private var visibleCount: Int {
+        AIProviderVisibility.visibleProviders(hiddenRaw).count
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(SiteConfigAIProvider.allCases) { provider in
+                    Toggle(provider.rawValue, isOn: Binding(
+                        get: {
+                            !AIProviderVisibility.hiddenSet(hiddenRaw)
+                                .contains(provider.rawValue)
+                        },
+                        set: { isOn in
+                            var hidden = AIProviderVisibility
+                                .hiddenSet(hiddenRaw)
+                            if isOn {
+                                hidden.remove(provider.rawValue)
+                            } else {
+                                hidden.insert(provider.rawValue)
+                            }
+                            hiddenRaw = hidden.sorted()
+                                .joined(separator: ",")
+                        }))
+                    // Keep at least one provider visible.
+                    .disabled(visibleCount <= 1
+                              && !AIProviderVisibility
+                                  .hiddenSet(hiddenRaw)
+                                  .contains(provider.rawValue))
+                }
+            } footer: {
+                Text("끄면 AI 분석 화면의 AI 선택 목록에서 숨겨집니다. 최소 하나는 켜져 있어야 합니다.")
+            }
+        }
+        .navigationTitle("AI 제공자 표시")
+    }
+}
+
+/// Settings tab. Currently links to the AI provider
+/// visibility toggles.
+struct SettingsView: View {
+    @AppStorage(AIProviderVisibility.storageKey)
+    private var hiddenRaw = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("AI") {
+                    NavigationLink {
+                        AIProviderToggleListView()
+                    } label: {
+                        HStack {
+                            Label("AI 제공자 표시",
+                                  systemImage: "sparkles")
+                            Spacer()
+                            Text("\(AIProviderVisibility.visibleProviders(hiddenRaw).count)/\(SiteConfigAIProvider.allCases.count)")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("설정")
+        }
+    }
+}
+
 // MARK: - AI site analysis / config import
 
 /// Result of dry-running a SiteConfig against live pages.
@@ -1067,6 +1162,9 @@ struct SiteConfigPreviewView: View {
     let config: SiteConfig
     @State private var feedbackCopied = false
     @State private var scriptExpanded = false
+    /// Preview board groups start collapsed; the label shows
+    /// the child (board) count.
+    @State private var expandedGroups: Set<String> = []
 
     /// Host shown for rows pointing off the config's own host,
     /// so deceptive cross-host links are visible before
@@ -1137,19 +1235,32 @@ struct SiteConfigPreviewView: View {
             Text("게시판 \(preview.boardCount)개 · 그룹 \(preview.groups.count)개")
                 .font(.subheadline.bold())
             ForEach(preview.groups) { group in
-                if preview.groups.count > 1 {
-                    Text(group.name).font(.footnote.bold())
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(group.forums) { forum in
-                    NavigationLink(destination: PostListView(forum: forum)) {
-                        HStack {
-                            Text(forum.name)
-                            if let host = offHost(forum.url) {
-                                Text(host).font(.caption)
-                                    .foregroundStyle(.orange)
+                DisclosureGroup(isExpanded: Binding(
+                    get: { expandedGroups.contains(group.id) },
+                    set: { expanded in
+                        if expanded {
+                            expandedGroups.insert(group.id)
+                        } else {
+                            expandedGroups.remove(group.id)
+                        }
+                    })) {
+                    ForEach(group.forums) { forum in
+                        NavigationLink(destination: PostListView(forum: forum)) {
+                            HStack {
+                                Text(forum.name)
+                                if let host = offHost(forum.url) {
+                                    Text(host).font(.caption)
+                                        .foregroundStyle(.orange)
+                                }
                             }
                         }
+                    }
+                } label: {
+                    HStack {
+                        Text(group.name).font(.footnote.bold())
+                        Text("\(group.forums.count)개")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -1432,6 +1543,9 @@ struct SiteAnalysisView: View {
     /// JSON/structure blocks start collapsed; tap to expand.
     @State private var summaryExpanded = false
     @State private var jsonExpanded = false
+    @AppStorage(AIProviderVisibility.storageKey)
+    private var hiddenProvidersRaw = ""
+    @State private var showAIProviderSettings = false
 
     private var prompt: String {
         ForumService.shared.siteConfigPrompt(
@@ -1457,10 +1571,20 @@ struct SiteAnalysisView: View {
                     }
                 }
                 Section("AI 선택") {
-                    Picker("AI", selection: $provider) {
-                        ForEach(SiteConfigAIProvider.allCases) { provider in
-                            Text(provider.rawValue).tag(provider)
+                    HStack {
+                        Picker("AI", selection: $provider) {
+                            ForEach(AIProviderVisibility
+                                        .visibleProviders(hiddenProvidersRaw)) { provider in
+                                Text(provider.rawValue).tag(provider)
+                            }
                         }
+                        Button {
+                            showAIProviderSettings = true
+                        } label: {
+                            Image(systemName: "gearshape")
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("AI 제공자 표시 설정")
                     }
                     if provider == .appleIntelligence {
                         if !ForumService.shared.appleIntelligenceAvailable() {
@@ -1692,6 +1816,19 @@ struct SiteAnalysisView: View {
                     message = error.localizedDescription
                 }
             }
+            .sheet(isPresented: $showAIProviderSettings) {
+                NavigationStack {
+                    AIProviderToggleListView()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("완료") {
+                                    showAIProviderSettings = false
+                                }
+                            }
+                        }
+                }
+                .mediumSheet()
+            }
             .sheet(item: $aiWebFill) { fill in
                 AIChatWebView(service: fill.service,
                               fillText: fill.text) { json in
@@ -1701,7 +1838,22 @@ struct SiteAnalysisView: View {
                     Task { await runPreview() }
                 }
             }
-            .task { await loadSummary() }
+            .task {
+                let visible = AIProviderVisibility
+                    .visibleProviders(hiddenProvidersRaw)
+                if !visible.contains(provider), let first = visible.first {
+                    provider = first
+                }
+                await loadSummary()
+            }
+            .onChange(of: hiddenProvidersRaw) { _, raw in
+                // Selected provider was just hidden: fall back
+                // to the first visible one.
+                let visible = AIProviderVisibility.visibleProviders(raw)
+                if !visible.contains(provider), let first = visible.first {
+                    provider = first
+                }
+            }
             .onChange(of: provider) { _, newProvider in
                 retryCount = 0
                 apiKey = AIKeychain.key(for: newProvider) ?? ""

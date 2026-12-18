@@ -18,6 +18,9 @@ struct CommunityApp: App {
                 HistoryView()
                     .tabItem { Label("기록", systemImage: "clock.arrow.circlepath") }
                     .tag(2)
+                SettingsView()
+                    .tabItem { Label("설정", systemImage: "gearshape") }
+                    .tag(3)
             }
             .environmentObject(store)
             .environmentObject(forumStore)
