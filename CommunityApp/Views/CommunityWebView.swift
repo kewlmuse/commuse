@@ -82,6 +82,16 @@ struct CommunityWebView: View {
     @State private var showAskMuse = false
     @AppStorage(AIFeatureSettings.enabledKey)
     private var aiEnabled = true
+    // Same keys as the Settings tab's reader-mode section, so
+    // adjusting here and there stays in sync. WebViewModel
+    // observes UserDefaults changes and re-applies the CSS to
+    // the open post immediately.
+    @AppStorage(ReaderFontSettings.fontKey)
+    private var readerFont = "site"
+    @AppStorage(ReaderFontSettings.sizeKey)
+    private var readerFontSize = 0.0
+    @AppStorage(ReaderFontSettings.lineHeightKey)
+    private var readerLineHeight = 0.0
 
     /// Existing entry point: a whole community's main page.
     init(community: Community) {
@@ -279,6 +289,36 @@ struct CommunityWebView: View {
             // (simulator + phone, iOS 27). An explicit Menu is
             // the dots button and opens reliably.
             Menu {
+                // Quick reader typography, same values as
+                // Settings → 리더 모드. Pickers inside a Menu
+                // render as submenus with a checkmark on the
+                // current value; changes apply to the open
+                // post right away (defaults observer).
+                Menu {
+                    Picker("글꼴", selection: $readerFont) {
+                        ForEach(ReaderFontSettings.fonts,
+                                id: \.raw) { font in
+                            Text(font.label).tag(font.raw)
+                        }
+                    }
+                    Picker("글자 크기", selection: $readerFontSize) {
+                        Text("사이트 기본").tag(0.0)
+                        ForEach([14.0, 15.0, 16.0, 17.0, 18.0,
+                                 20.0, 22.0], id: \.self) { size in
+                            Text("\(Int(size))").tag(size)
+                        }
+                    }
+                    Picker("줄간격", selection: $readerLineHeight) {
+                        Text("사이트 기본").tag(0.0)
+                        ForEach([1.4, 1.6, 1.8, 2.0],
+                                id: \.self) { height in
+                            Text(String(format: "%.1f", height))
+                                .tag(height)
+                        }
+                    }
+                } label: {
+                    Label("글꼴 설정", systemImage: "textformat.size")
+                }
                 ShareLink(item: model.currentURL,
                           subject: Text(shareTitle),
                           message: Text(shareTitle)) {
