@@ -3375,6 +3375,14 @@ final class ForumService {
           실제 값이 아니니 하드코딩하지 말고, 샘플에 없는 필드는
           있다고 가정하지 마세요. 샘플이 근거를 주면 생성을 멈추지
           말고 그 형태대로 스크립트를 완성하세요.
+        - 임베디드 JSON/JS 리터럴 추출 주의: 중첩 구조(children 등)를
+          비탐욕 정규식(예: /menus\\s*=\\s*(\\[\\{.*?\\}\\])/s)으로 자르면
+          첫 닫는 괄호에서 잘려 JSON.parse가 실패합니다. 시작 위치를
+          찾은 뒤 문자열/이스케이프를 고려해 괄호 균형을 세어 리터럴
+          전체를 잘라내세요. 파싱 실패를 catch로 삼켜 빈 배열을
+          반환하지 마세요 — 그게 게시판 0개의 흔한 원인입니다.
+          확인되지 않은 전역 변수(window.postsData 등)를 지어내지
+          말고, 샘플에 있는 이름만 쓰세요.
         - 한계: 스크립트 64KB 이하(짧게), 호출당 0.5초 안에 끝나야 함,
           게시판 최대 500개/글 최대 200개/필드 최대 500자로 잘립니다.
           무한 루프와 과도한 정규식 백트래킹을 피하세요.
@@ -3481,6 +3489,15 @@ enum SiteConfigAIProvider: String, CaseIterable, Identifiable {
 /// Private Cloud Compute readiness for the analysis sheet.
 /// `message` is the reason when not ready, or a warning (quota
 /// approaching) when ready; nil when ready with nothing to say.
+/// In-process generation progress for the analysis sheet:
+/// a phase label plus an optional detail (characters received
+/// while streaming, fields filled for guided generation).
+/// Share-based providers never report progress.
+struct SiteConfigGenerationProgress: Sendable {
+    var phase: String
+    var detail: String? = nil
+}
+
 struct PrivateCloudComputeStatus {
     var isReady: Bool
     var message: String?
@@ -3520,21 +3537,27 @@ enum AIKeychain {
 extension ForumService {
     /// Generate a SiteConfig with an external AI API (user's key).
     func generateSiteConfig(provider: SiteConfigAIProvider, apiKey: String,
-                            model: String, prompt: String) async throws -> SiteConfig {
+                            model: String, prompt: String,
+                            onProgress: (@Sendable (SiteConfigGenerationProgress) -> Void)? = nil)
+        async throws -> SiteConfig {
+        onProgress?(SiteConfigGenerationProgress(phase: "요청 전송 중…"))
         let text: String
         switch provider {
         case .anthropic:
-            text = try await anthropicCompletion(apiKey: apiKey, model: model, prompt: prompt)
+            text = try await anthropicCompletion(apiKey: apiKey, model: model, prompt: prompt,
+                                                 onProgress: onProgress)
         case .openAI:
-            text = try await openAICompletion(apiKey: apiKey, model: model, prompt: prompt)
+            text = try await openAICompletion(apiKey: apiKey, model: model, prompt: prompt,
+                                              onProgress: onProgress)
         case .appleIntelligence:
-            text = try await appleIntelligenceCompletion(prompt: prompt)
+            text = try await appleIntelligenceCompletion(prompt: prompt, onProgress: onProgress)
         case .appleIntelligenceCloud:
-            text = try await privateCloudComputeCompletion(prompt: prompt)
+            text = try await privateCloudComputeCompletion(prompt: prompt, onProgress: onProgress)
         case .Muse, .subscriptionApps, .chatGPTWeb:
             throw NSError(domain: "SiteConfigAI", code: 2,
                           userInfo: [NSLocalizedDescriptionKey: "공유 시트로 요청하세요"])
         }
+        onProgress?(SiteConfigGenerationProgress(phase: "응답 파싱 중…"))
         var config = try SiteConfig.fromJSON(text)
         // Stamp the generating AI when the reply omitted
         // generatedBy (in-app providers are known exactly;
@@ -3570,7 +3593,9 @@ extension ForumService {
         return json
     }
 
-    private func anthropicCompletion(apiKey: String, model: String, prompt: String) async throws -> String {
+    private func anthropicCompletion(apiKey: String, model: String, prompt: String,
+                                     onProgress: (@Sendable (SiteConfigGenerationProgress) -> Void)?) async throws -> String {
+        onProgress?(SiteConfigGenerationProgress(phase: "생성 중…", detail: "Anthropic 응답 대기"))
         let json = try await postJSON(
             url: "https://api.anthropic.com/v1/messages",
             headers: ["x-api-key": apiKey, "anthropic-version": "2023-06-01"],
@@ -3582,7 +3607,9 @@ extension ForumService {
         return text
     }
 
-    private func openAICompletion(apiKey: String, model: String, prompt: String) async throws -> String {
+    private func openAICompletion(apiKey: String, model: String, prompt: String,
+                                  onProgress: (@Sendable (SiteConfigGenerationProgress) -> Void)?) async throws -> String {
+        onProgress?(SiteConfigGenerationProgress(phase: "생성 중…", detail: "OpenAI 응답 대기"))
         let json = try await postJSON(
             url: "https://api.openai.com/v1/chat/completions",
             headers: ["Authorization": "Bearer \(apiKey)"],
@@ -3607,7 +3634,9 @@ extension ForumService {
         return false
     }
 
-    private func appleIntelligenceCompletion(prompt: String) async throws -> String {
+    private func appleIntelligenceCompletion(
+        prompt: String,
+        onProgress: (@Sendable (SiteConfigGenerationProgress) -> Void)?) async throws -> String {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, macOS 26.0, *) {
             guard SystemLanguageModel.default.availability == .available else {
@@ -3616,8 +3645,39 @@ extension ForumService {
             }
             let session = LanguageModelSession(
                 instructions: "You generate site extraction config JSON. Output JSON only.")
-            let response = try await session.respond(to: prompt, generating: GeneratedSiteConfig.self)
-            return response.content.jsonString
+            // Streamed so the sheet can show fields filling in
+            // instead of a silent spinner; the last snapshot is
+            // the complete generated config.
+            var generated: GeneratedSiteConfig? = nil
+            for try await snapshot in session.streamResponse(
+                to: prompt, generating: GeneratedSiteConfig.self) {
+                let partial = snapshot.content
+                let filled = [partial.name, partial.baseURL, partial.menuURL,
+                              partial.boardLinkPattern, partial.groupHeadingPattern,
+                              partial.postLinkPattern, partial.authorPattern,
+                              partial.datePattern, partial.viewsPattern,
+                              partial.likesPattern, partial.commentCountPattern,
+                              partial.paginationParam]
+                    .filter { $0 != nil }.count
+                    + (partial.readerHideSelectors == nil ? 0 : 1)
+                onProgress?(SiteConfigGenerationProgress(
+                    phase: "생성 중…", detail: "필드 \(filled)/13"))
+                generated = GeneratedSiteConfig(
+                    name: partial.name ?? "", baseURL: partial.baseURL ?? "",
+                    menuURL: partial.menuURL ?? "",
+                    boardLinkPattern: partial.boardLinkPattern ?? "",
+                    groupHeadingPattern: partial.groupHeadingPattern ?? "",
+                    postLinkPattern: partial.postLinkPattern ?? "",
+                    authorPattern: partial.authorPattern ?? "",
+                    datePattern: partial.datePattern ?? "",
+                    viewsPattern: partial.viewsPattern ?? "",
+                    likesPattern: partial.likesPattern ?? "",
+                    commentCountPattern: partial.commentCountPattern ?? "",
+                    paginationParam: partial.paginationParam ?? "",
+                    readerHideSelectors: partial.readerHideSelectors ?? [])
+            }
+            guard let generated else { throw CancellationError() }
+            return generated.jsonString
         }
         #endif
         throw NSError(domain: "SiteConfigAI", code: 3,
@@ -3725,7 +3785,9 @@ extension ForumService {
     /// context), plain-text reply, JSON object extracted for
     /// the shared SiteConfig.fromJSON / preview path. Guided
     /// generation is not used: its schema is v1-only.
-    private func privateCloudComputeCompletion(prompt: String) async throws -> String {
+    private func privateCloudComputeCompletion(
+        prompt: String,
+        onProgress: (@Sendable (SiteConfigGenerationProgress) -> Void)?) async throws -> String {
         #if PCC_ENTITLEMENT && canImport(FoundationModels) && compiler(>=6.4)
         if #available(iOS 27.0, macOS 27.0, *) {
             let status = privateCloudComputeStatus()
@@ -3739,8 +3801,19 @@ extension ForumService {
                 model: model,
                 instructions: "You generate site extraction config JSON. Output JSON only.")
             do {
-                let response = try await session.respond(to: prompt)
-                return Self.extractJSONObject(from: response.content) ?? response.content
+                // Streamed: each snapshot is the reply so far, so
+                // the sheet shows characters arriving instead of
+                // a silent spinner for the whole generation.
+                var text = ""
+                for try await snapshot in session.streamResponse(to: prompt) {
+                    text = snapshot.content
+                    onProgress?(SiteConfigGenerationProgress(
+                        phase: "생성 중…", detail: "\(text.count)자 수신"))
+                }
+                try Task.checkCancellation()
+                return Self.extractJSONObject(from: text) ?? text
+            } catch is CancellationError {
+                throw CancellationError()
             } catch PrivateCloudComputeLanguageModel.Error.networkFailure(_) {
                 throw NSError(domain: "SiteConfigAI", code: 5,
                               userInfo: [NSLocalizedDescriptionKey: "네트워크 오류로 Apple Intelligence (클라우드) 요청이 실패했습니다. 연결을 확인하고 다시 시도하거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요."])

@@ -940,6 +940,7 @@ func siteConfigFeedbackText(config: SiteConfig,
     lines.append("전체 계약(개정판 2): https://muse.ai/s/commuse-site-config-contract-xri6xq8xdxv3qxgxl/0TpcGoN7q26i3eypI6zcrvm7BYbzT7y3GJ-XxbpIPh8 — 브라우징 가능하면 이 버전을 따르세요. 앱 지원 상한은 개정판 2입니다.")
     lines.append("스킬: https://github.com/kewlmuse/commuse-config-skill — 브라우징 가능하면 SKILL.md 워크플로와 검증 스크립트(scripts/validate.mjs)로 자가검증한 뒤 반환하세요.")
     if config.hasScript {
+        lines.append("흔한 실패 원인: 중첩 리터럴을 비탐욕 정규식으로 잘라 JSON.parse가 실패하고 catch가 빈 배열을 반환하는 경우, 확인되지 않은 전역 변수(window.postsData 등)를 지어낸 경우. 괄호 균형을 세어 리터럴 전체를 추출하고, 예외를 삼키지 마세요.")
         lines.append("참고: boards(html, url)의 html은 메뉴 페이지 HTML 전체입니다. 게시판 데이터가 application/json 블록이 아니라 일반 <script> 안의 JS 변수 리터럴(menus:[...] 등)에 있을 수 있으니, 아래 구조 요약의 임베디드 데이터 힌트와 샘플 객체를 근거로 실제 데이터 위치를 파싱하세요. 샘플의 \"<string>\"/123은 자리표시자이니 하드코딩하지 마세요.")
     }
     if let excerpt = preview.structureExcerpt, !excerpt.isEmpty {
@@ -1296,6 +1297,14 @@ private struct EditCommunityView: View {
 /// (or pasted JSON) only — never a link. On-device Apple
 /// Intelligence generates v1 only; the cloud model (32K
 /// context) generates v1 and v2.
+/// Generation progress shared with the service callback
+/// (called off the main actor while streaming).
+@MainActor
+final class GenerationProgressModel: ObservableObject {
+    @Published var progress: SiteConfigGenerationProgress? = nil
+    @Published var startedAt: Date? = nil
+}
+
 struct SiteAnalysisView: View {
     let community: Community
     @EnvironmentObject private var store: CommunityStore
@@ -1309,6 +1318,10 @@ struct SiteAnalysisView: View {
     @State private var apiKey: String = ""
     @State private var model: String = ""
     @State private var isGenerating = false
+    @StateObject private var generationProgress = GenerationProgressModel()
+    @State private var generationTask: Task<Void, Never>? = nil
+    /// Feedback-regeneration attempts for the current config.
+    @State private var retryCount = 0
     @State private var configJSON: String = ""
     @State private var preview: SiteConfigPreview? = nil
     @State private var previewConfig: SiteConfig? = nil
@@ -1401,19 +1414,41 @@ struct SiteAnalysisView: View {
                         Text("앱 안 웹뷰로 ChatGPT를 열고 분석 요청을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 답에 설정 JSON이 나타나면 자동으로 감지해 미리보기를 제안합니다. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 이메일 로그인이나 프롬프트 복사를 이용해 주세요.")
                             .font(.footnote).foregroundStyle(.secondary)
                     } else {
-                        Button {
-                            Task { await generate() }
-                        } label: {
-                            if isGenerating {
-                                HStack { ProgressView(); Text("생성 중…") }
-                            } else {
+                        if isGenerating {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(generationProgress.progress?.phase ?? "생성 중…")
+                                    HStack(spacing: 6) {
+                                        if let detail = generationProgress.progress?.detail {
+                                            Text(detail)
+                                        }
+                                        if let startedAt = generationProgress.startedAt {
+                                            TimelineView(.periodic(from: startedAt, by: 1)) { context in
+                                                Text("\(Int(context.date.timeIntervalSince(startedAt)))초 경과")
+                                                    .monospacedDigit()
+                                            }
+                                        }
+                                    }
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("취소", role: .destructive) {
+                                    generationTask?.cancel()
+                                }
+                            }
+                        } else {
+                            Button {
+                                retryCount = 0
+                                generationTask = Task { await generate() }
+                            } label: {
                                 Label("설정 생성", systemImage: "wand.and.stars")
                             }
+                            .disabled(summary == nil
+                                      || (provider.needsAPIKey && apiKey.isEmpty)
+                                      || (provider == .appleIntelligenceCloud
+                                          && pccStatus?.isReady != true))
                         }
-                        .disabled(summary == nil || isGenerating
-                                  || (provider.needsAPIKey && apiKey.isEmpty)
-                                  || (provider == .appleIntelligenceCloud
-                                      && pccStatus?.isReady != true))
                     }
                 }
                 Section("설정 JSON") {
@@ -1444,6 +1479,22 @@ struct SiteAnalysisView: View {
                         if let previewConfig {
                             SiteConfigPreviewView(preview: preview, config: previewConfig)
                             if preview.needsFeedback {
+                                if !provider.isShareBased {
+                                    Button {
+                                        retryCount += 1
+                                        let feedback = siteConfigFeedbackText(
+                                            config: previewConfig, preview: preview)
+                                        generationTask = Task {
+                                            await generate(promptOverride: feedback
+                                                + "\n\n위 피드백을 반영한 수정된 설정 JSON만 출력하세요. 파일/링크 안내 문구는 넣지 마세요.")
+                                        }
+                                    } label: {
+                                        Label("피드백 보내고 \(provider.rawValue)로 다시 생성 (재시도 \(retryCount)회)",
+                                              systemImage: "arrow.clockwise")
+                                    }
+                                    .font(.footnote.bold())
+                                    .disabled(isGenerating)
+                                }
                                 Button {
                                     chatGPTWebFill = siteConfigFeedbackText(
                                         config: previewConfig, preview: preview)
@@ -1540,6 +1591,7 @@ struct SiteAnalysisView: View {
             }
             .task { await loadSummary() }
             .onChange(of: provider) { _, newProvider in
+                retryCount = 0
                 apiKey = AIKeychain.key(for: newProvider) ?? ""
                 model = newProvider.defaultModel
                 if newProvider == .appleIntelligenceCloud {
@@ -1622,20 +1674,36 @@ struct SiteAnalysisView: View {
         }
     }
 
-    private func generate() async {
+    private func generate(promptOverride: String? = nil) async {
         isGenerating = true
         message = nil
-        defer { isGenerating = false }
+        generationProgress.progress = SiteConfigGenerationProgress(phase: "요청 전송 중…")
+        generationProgress.startedAt = Date()
+        defer {
+            isGenerating = false
+            generationTask = nil
+            generationProgress.progress = nil
+            generationProgress.startedAt = nil
+        }
         if provider.needsAPIKey {
             AIKeychain.setKey(apiKey, for: provider)
         }
+        let progressModel = generationProgress
         do {
             let config = try await ForumService.shared.generateSiteConfig(
                 provider: provider, apiKey: apiKey,
                 model: model.isEmpty ? provider.defaultModel : model,
-                prompt: prompt)
+                prompt: promptOverride ?? prompt,
+                onProgress: { progress in
+                    Task { @MainActor in progressModel.progress = progress }
+                })
             configJSON = config.jsonString
+            generationProgress.progress = SiteConfigGenerationProgress(phase: "미리보기 중…")
             await runPreview()
+        } catch is CancellationError {
+            message = "생성을 취소했습니다."
+        } catch let error as URLError where error.code == .cancelled {
+            message = "생성을 취소했습니다."
         } catch {
             message = "생성 실패: \(error.localizedDescription)"
         }
