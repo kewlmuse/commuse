@@ -53,6 +53,8 @@ struct ContentView: View {
     private var showSearch = true
     @AppStorage(CommunityListSettings.showNonFavoritesKey)
     private var showNonFavorites = true
+    @AppStorage(CommunityListSettings.showDescriptionKey)
+    private var showDescription = true
     @State private var showAdd = false
     @State private var editingCommunity: Community?
     @State private var analyzingCommunity: Community?
@@ -441,9 +443,11 @@ struct ContentView: View {
         Label {
             VStack(alignment: .leading, spacing: 2) {
                 Text(community.name)
-                Text(LocalizedStringKey(community.description))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if showDescription {
+                    Text(LocalizedStringKey(community.description))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         } icon: {
             CommunityIconView(urlString: community.url, fallbackIcon: community.icon)
@@ -1010,6 +1014,36 @@ enum CommunityListSettings {
     static let showAddButtonKey = "communityList.showAddButton"
     static let showSearchKey = "communityList.showSearch"
     static let showNonFavoritesKey = "communityList.showNonFavorites"
+    static let showDescriptionKey = "communityList.showDescription"
+}
+
+/// In-app language selection. "system" follows the device
+/// language; ko/en override via the locale environment for
+/// immediate effect and AppleLanguages for the next launch
+/// (bundle-localized strings outside SwiftUI).
+enum LanguageSettings {
+    static let key = "app.language"
+    static let options: [(raw: String, label: String)] = [
+        ("system", "시스템"),
+        ("ko", "한국어"),
+        ("en", "English"),
+    ]
+
+    static func locale(for raw: String) -> Locale {
+        switch raw {
+        case "ko": return Locale(identifier: "ko")
+        case "en": return Locale(identifier: "en")
+        default: return .autoupdatingCurrent
+        }
+    }
+
+    static func apply(_ raw: String) {
+        if raw == "ko" || raw == "en" {
+            UserDefaults.standard.set([raw], forKey: "AppleLanguages")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+    }
 }
 
 extension View {
@@ -1066,6 +1100,10 @@ struct SettingsView: View {
     private var showSearch = true
     @AppStorage(CommunityListSettings.showNonFavoritesKey)
     private var showNonFavorites = true
+    @AppStorage(CommunityListSettings.showDescriptionKey)
+    private var showDescription = true
+    @AppStorage(LanguageSettings.key)
+    private var language = "system"
     @AppStorage(ListDisplaySettings.showChevronKey)
     private var showListChevron = true
     @AppStorage(TabBarSettings.hiddenTabsKey)
@@ -1091,16 +1129,29 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("언어") {
+                    Picker("언어", selection: $language) {
+                        ForEach(LanguageSettings.options,
+                                id: \.raw) { option in
+                            Text(LocalizedStringKey(option.label))
+                                .tag(option.raw)
+                        }
+                    }
+                    .onChange(of: language) { _, raw in
+                        LanguageSettings.apply(raw)
+                    }
+                }
                 Section("목록") {
                     Toggle("목록 꺾쇠 표시",
                            isOn: $showListChevron)
                 }
                 Section("커뮤니티 목록") {
                     Toggle("편집 버튼 표시", isOn: $showEditButton)
-                    Toggle("추가 버튼 표시", isOn: $showAddButton)
+                    Toggle("추가 버튼 표시 (+)", isOn: $showAddButton)
                     Toggle("검색 표시", isOn: $showSearch)
                     Toggle("즐겨찾기 아닌 목록 표시",
                            isOn: $showNonFavorites)
+                    Toggle("설명 표시", isOn: $showDescription)
                 }
                 Section("탭 바") {
                     ForEach(TabBarSettings.hideableTabs,

@@ -7,6 +7,8 @@ struct CommunityApp: App {
     @State private var selectedTab = 0
     @AppStorage(TabBarSettings.hiddenTabsKey)
     private var hiddenTabsRaw = ""
+    @AppStorage(LanguageSettings.key)
+    private var language = "system"
     init() { WebViewModel.warmUp() }
     var body: some Scene {
         WindowGroup {
@@ -47,6 +49,8 @@ struct CommunityApp: App {
                         .firstVisibleTab(hiddenTabsRaw)
                 }
             }
+            .environment(\.locale,
+                         LanguageSettings.locale(for: language))
             .environmentObject(store)
             .environmentObject(forumStore)
             .copyToast()
