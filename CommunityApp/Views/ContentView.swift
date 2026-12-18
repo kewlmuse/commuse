@@ -234,7 +234,7 @@ struct ContentView: View {
             )) {
                 Button("확인", role: .cancel) { importError = nil }
             } message: {
-                Text(importError ?? "")
+                Text(LocalizedStringKey(importError ?? ""))
             }
             .safeAreaInset(edge: .top) {
                 if let candidate = clipboardCandidate {
@@ -307,7 +307,7 @@ struct ContentView: View {
             if let text = try? String(contentsOf: url, encoding: .utf8) {
                 handleImportText(text)
             } else {
-                importError = "파일을 읽을 수 없습니다."
+                importError = String(localized: "파일을 읽을 수 없습니다.")
             }
         }
     }
@@ -335,7 +335,7 @@ struct ContentView: View {
               let data = Data(base64Encoded: base64),
               data.count <= 256 * 1024,
               let text = String(data: data, encoding: .utf8) else {
-            importError = "공유된 설정 파일을 해독할 수 없습니다."
+            importError = String(localized: "공유된 설정 파일을 해독할 수 없습니다.")
             return
         }
         handleImportText(text)
@@ -977,7 +977,7 @@ struct AIProviderToggleListView: View {
         Form {
             Section {
                 ForEach(SiteConfigAIProvider.allCases) { provider in
-                    Toggle(provider.rawValue, isOn: Binding(
+                    Toggle(LocalizedStringKey(provider.rawValue), isOn: Binding(
                         get: {
                             !AIProviderVisibility.hiddenSet(hiddenRaw)
                                 .contains(provider.rawValue)
@@ -1173,7 +1173,7 @@ struct SettingsView: View {
                                     .map(String.init)
                                     .joined(separator: ",")
                             })) {
-                            Label(tab.name, systemImage: tab.icon)
+                            Label(LocalizedStringKey(tab.name), systemImage: tab.icon)
                         }
                     }
                     Label("설정", systemImage: "gearshape")
@@ -1183,13 +1183,13 @@ struct SettingsView: View {
                     Picker("글꼴", selection: $readerFont) {
                         ForEach(ReaderFontSettings.fonts,
                                 id: \.raw) { font in
-                            Text(font.label).tag(font.raw)
+                            Text(LocalizedStringKey(font.label)).tag(font.raw)
                         }
                     }
                     Picker("글자 크기 (최소)", selection: $readerFontSize) {
                         ForEach(ReaderFontSettings.sizeOptions,
                                 id: \.value) { option in
-                            Text(option.label).tag(option.value)
+                            Text(LocalizedStringKey(option.label)).tag(option.value)
                         }
                     }
                     Picker("줄간격", selection: $readerLineHeight) {
@@ -1217,7 +1217,7 @@ struct SettingsView: View {
                             Text(readerCustomCSS
                                 .trimmingCharacters(
                                     in: .whitespacesAndNewlines)
-                                .isEmpty ? "없음" : "사용 중")
+                                .isEmpty ? LocalizedStringKey("없음") : LocalizedStringKey("사용 중"))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -1548,8 +1548,8 @@ struct SiteConfigPreviewView: View {
                 feedbackCopied = true
             } label: {
                 Label(feedbackCopied
-                      ? "피드백 복사됨 — AI 대화에 붙여넣으세요"
-                      : "AI에게 피드백 복사",
+                      ? LocalizedStringKey("피드백 복사됨 — AI 대화에 붙여넣으세요")
+                      : LocalizedStringKey("AI에게 피드백 복사"),
                       systemImage: feedbackCopied
                       ? "checkmark.circle" : "doc.on.doc")
             }
@@ -1898,7 +1898,7 @@ struct SiteAnalysisView: View {
             Form {
                 Section("사이트 구조") {
                     if let loadError {
-                        Text(loadError).foregroundStyle(.red).font(.footnote)
+                        Text(LocalizedStringKey(loadError)).foregroundStyle(.red).font(.footnote)
                     } else if summary == nil {
                         HStack { ProgressView(); Text("구조를 분석하는 중…") }
                     } else {
@@ -1914,7 +1914,7 @@ struct SiteAnalysisView: View {
                         Picker("AI", selection: $provider) {
                             ForEach(AIProviderVisibility
                                         .visibleProviders(hiddenProvidersRaw)) { provider in
-                                Text(provider.rawValue).tag(provider)
+                                Text(LocalizedStringKey(provider.rawValue)).tag(provider)
                             }
                         }
                         Button {
@@ -1937,7 +1937,7 @@ struct SiteAnalysisView: View {
                         Text("Private Cloud Compute의 서버 모델(32K 컨텍스트)로 v1/v2 설정을 모두 생성합니다. 네트워크 연결이 필요하고 일일 사용 한도가 있습니다.")
                             .font(.footnote).foregroundStyle(.secondary)
                         if let pccStatus, let statusMessage = pccStatus.message {
-                            Text(statusMessage)
+                            Text(LocalizedStringKey(statusMessage))
                                 .font(.footnote)
                                 .foregroundStyle(pccStatus.isReady ? Color.secondary : Color.orange)
                         }
@@ -1970,19 +1970,19 @@ struct SiteAnalysisView: View {
                                   systemImage: "safari")
                         }
                         .disabled(summary == nil)
-                        Text(provider == .geminiWeb
+                        Text(LocalizedStringKey(provider == .geminiWeb
                              ? "앱 안 웹뷰로 Gemini를 열고 분석 요청을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 답에 설정 JSON이나 파일 링크가 나타나면 자동으로 감지해 미리보기를 제안합니다. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 프롬프트를 복사해 Safari나 Gemini 앱에 붙여넣어 주세요."
-                             : "앱 안 웹뷰로 ChatGPT를 열고 분석 요청을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 답에 설정 JSON이 나타나면 자동으로 감지해 미리보기를 제안합니다. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 이메일 로그인이나 프롬프트 복사를 이용해 주세요.")
+                             : "앱 안 웹뷰로 ChatGPT를 열고 분석 요청을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 답에 설정 JSON이 나타나면 자동으로 감지해 미리보기를 제안합니다. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 이메일 로그인이나 프롬프트 복사를 이용해 주세요."))
                             .font(.footnote).foregroundStyle(.secondary)
                     } else {
                         if isGenerating {
                             HStack(spacing: 10) {
                                 ProgressView()
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(generationProgress.progress?.phase ?? "생성 중…")
+                                    Text(LocalizedStringKey(generationProgress.progress?.phase ?? "생성 중…"))
                                     HStack(spacing: 6) {
                                         if let detail = generationProgress.progress?.detail {
-                                            Text(detail)
+                                            Text(LocalizedStringKey(detail))
                                         }
                                         if let startedAt = generationProgress.startedAt {
                                             TimelineView(.periodic(from: startedAt, by: 1)) { context in
@@ -2104,7 +2104,7 @@ struct SiteAnalysisView: View {
                                 [요청]
                                 수정된 설정을 \(community.name).commuse.json 파일 첨부로 다시 주세요. 스크립트(v2) 설정은 commuse://import 링크로 받을 수 없습니다.
                                 """)
-                                message = "피드백을 복사했습니다. AI 대화에 붙여넣으세요."
+                                message = String(localized: "피드백을 복사했습니다. AI 대화에 붙여넣으세요.")
                             } label: {
                                 Label("AI에게 피드백 복사", systemImage: "doc.on.doc")
                             }
@@ -2113,13 +2113,13 @@ struct SiteAnalysisView: View {
                     }
                 }
                 if let message {
-                    Section { Text(message).font(.footnote) }
+                    Section { Text(LocalizedStringKey(message)).font(.footnote) }
                 }
                 if community.siteConfig != nil {
                     Section {
                         Button("현재 AI 설정 삭제", role: .destructive) {
                             store.setSiteConfig(nil, for: community)
-                            message = "AI 설정을 삭제했습니다. 기본 파서로 돌아갑니다."
+                            message = String(localized: "AI 설정을 삭제했습니다. 기본 파서로 돌아갑니다.")
                         }
                     }
                 }
@@ -2138,7 +2138,7 @@ struct SiteAnalysisView: View {
             )) {
                 Button("확인", role: .cancel) { applyError = nil }
             } message: {
-                Text(applyError ?? "")
+                Text(LocalizedStringKey(applyError ?? ""))
             }
             .fileImporter(isPresented: $showFileImporter,
                           allowedContentTypes: [.json]) { result in
@@ -2150,7 +2150,7 @@ struct SiteAnalysisView: View {
                         configJSON = text
                         message = nil
                     } else {
-                        message = "파일을 읽을 수 없습니다."
+                        message = String(localized: "파일을 읽을 수 없습니다.")
                     }
                 case .failure(let error):
                     message = error.localizedDescription
@@ -2174,7 +2174,7 @@ struct SiteAnalysisView: View {
                               fillText: fill.text) { json in
                     configJSON = json
                     aiWebFill = nil
-                    message = "\(fill.service.title) 답에서 설정 JSON을 감지했습니다."
+                    message = String(localized: "\(fill.service.title) 답에서 설정 JSON을 감지했습니다.")
                     Task { await runPreview() }
                 }
             }
@@ -2226,7 +2226,7 @@ struct SiteAnalysisView: View {
                 Button {
                     copyPrompt()
                     if let url = app.schemeURL { openURL(url) }
-                    message = "분석 요청을 복사했습니다. \(app.name)에 붙여넣어 보내세요."
+                    message = String(localized: "분석 요청을 복사했습니다. \(app.name)에 붙여넣어 보내세요.")
                 } label: {
                     Label("요청 복사하고 \(app.name) 열기", systemImage: "arrow.up.forward.app")
                 }
@@ -2234,7 +2234,7 @@ struct SiteAnalysisView: View {
         }
         Button {
             copyPrompt()
-            message = "분석 요청을 복사했습니다. 구독 앱/웹에 붙여넣어 보내세요."
+            message = String(localized: "분석 요청을 복사했습니다. 구독 앱/웹에 붙여넣어 보내세요.")
         } label: {
             Label("분석 요청 복사", systemImage: "doc.on.doc")
         }
@@ -2269,7 +2269,7 @@ struct SiteAnalysisView: View {
                     urlString: firstBoard.url, html: boardHTML)
             }
         } catch {
-            loadError = "홈페이지를 불러오지 못했습니다: \(error.localizedDescription)"
+            loadError = String(localized: "홈페이지를 불러오지 못했습니다: \(error.localizedDescription)")
         }
     }
 
@@ -2300,11 +2300,11 @@ struct SiteAnalysisView: View {
             generationProgress.progress = SiteConfigGenerationProgress(phase: "미리보기 중…")
             await runPreview()
         } catch is CancellationError {
-            message = "생성을 취소했습니다."
+            message = String(localized: "생성을 취소했습니다.")
         } catch let error as URLError where error.code == .cancelled {
-            message = "생성을 취소했습니다."
+            message = String(localized: "생성을 취소했습니다.")
         } catch {
-            message = "생성 실패: \(error.localizedDescription)"
+            message = String(localized: "생성 실패: \(error.localizedDescription)")
         }
         if provider == .appleIntelligenceCloud {
             // Quota/availability may have moved either way.
@@ -2353,7 +2353,7 @@ struct SiteAnalysisView: View {
             if !store.communities.contains(where: { $0.url == community.url }) {
                 guard store.addCustom(name: community.name, urlString: community.url),
                       let saved = store.communities.first(where: { $0.url == community.url }) else {
-                    applyError = "사이트를 추가하지 못했습니다. 이름/주소를 확인해 주세요."
+                    applyError = String(localized: "사이트를 추가하지 못했습니다. 이름/주소를 확인해 주세요.")
                     return
                 }
                 store.setSiteConfig(config, for: saved)
@@ -2365,7 +2365,7 @@ struct SiteAnalysisView: View {
             // keyboard) read as "the button does nothing".
             dismiss()
         } catch {
-            applyError = "적용 실패: \(error.localizedDescription)"
+            applyError = String(localized: "적용 실패: \(error.localizedDescription)")
         }
     }
 }
@@ -2415,7 +2415,7 @@ struct SiteConfigImportView: View {
                     }
                 }
                 if let message {
-                    Section { Text(message).font(.footnote) }
+                    Section { Text(LocalizedStringKey(message)).font(.footnote) }
                 }
             }
             .navigationTitle("사이트 설정 가져오기")
@@ -2444,7 +2444,7 @@ struct SiteConfigImportView: View {
                 ?? store.communities.first(where: {
                     URL(string: $0.url)?.host == URL(string: config.baseURL)?.host
                 }) else {
-            message = "커뮤니티를 추가하지 못했습니다."
+            message = String(localized: "커뮤니티를 추가하지 못했습니다.")
             return
         }
         store.setSiteConfig(config, for: saved)

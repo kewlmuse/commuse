@@ -14,7 +14,7 @@ final class ShareViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        label.text = "Commuse에서 여는 중…"
+        label.text = NSLocalizedString("Commuse에서 여는 중…", comment: "Share extension opening")
         label.textAlignment = .center
         label.numberOfLines = 0
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -65,9 +65,9 @@ final class ShareViewController: UIViewController {
                 return
             }
         }
-        label.text = "공유된 URL이나 설정 파일을 찾지 못했습니다."
+        label.text = NSLocalizedString("공유된 URL이나 설정 파일을 찾지 못했습니다.", comment: "Share extension error")
         let close = UIButton(type: .system)
-        close.setTitle("닫기", for: .normal)
+        close.setTitle(NSLocalizedString("닫기", comment: "Close button"), for: .normal)
         close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         close.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(close)

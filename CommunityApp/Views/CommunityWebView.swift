@@ -48,7 +48,7 @@ private struct LinkRoutingModifier: ViewModifier {
             // test: content swapped in place, back went to the list).
             .navigationDestination(isPresented: isPushed) {
                 if let link = pushedLink {
-                    CommunityWebView(title: link.readerMode ? "글" : (link.url.host ?? ""),
+                    CommunityWebView(title: link.readerMode ? String(localized: "글") : (link.url.host ?? ""),
                                      urlString: link.url.absoluteString,
                                      readerMode: link.readerMode,
                                      recordHistory: link.readerMode)
@@ -184,7 +184,7 @@ struct CommunityWebView: View {
         )) {
             Button("확인", role: .cancel) { importError = nil }
         } message: {
-            Text(importError ?? "")
+            Text(LocalizedStringKey(importError ?? ""))
         }
         #if os(iOS)
         .toolbar {
@@ -275,7 +275,7 @@ struct CommunityWebView: View {
                     .foregroundStyle(model.readerEnabled ? Color.accentColor : Color.secondary)
             }
             .accessibilityLabel("Reader 모드")
-            .accessibilityValue(model.readerEnabled ? "켜짐" : "꺼짐")
+            .accessibilityValue(Text(LocalizedStringKey(model.readerEnabled ? "켜짐" : "꺼짐")))
             if aiEnabled {
                 Button(action: { showAskMuse = true }) {
                     Image(systemName: "sparkles")
@@ -302,9 +302,9 @@ struct CommunityWebView: View {
                             id: \.value) { option in
                         Button(action: { readerFontSize = option.value }) {
                             if readerFontSize == option.value {
-                                Label(option.label, systemImage: "checkmark")
+                                Label(LocalizedStringKey(option.label), systemImage: "checkmark")
                             } else {
-                                Text(option.label)
+                                Text(LocalizedStringKey(option.label))
                             }
                         }
                     }
@@ -339,9 +339,9 @@ struct CommunityWebView: View {
                             id: \.raw) { font in
                         Button(action: { readerFont = font.raw }) {
                             if readerFont == font.raw {
-                                Label(font.label, systemImage: "checkmark")
+                                Label(LocalizedStringKey(font.label), systemImage: "checkmark")
                             } else {
-                                Text(font.label)
+                                Text(LocalizedStringKey(font.label))
                             }
                         }
                     }

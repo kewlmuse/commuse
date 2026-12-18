@@ -119,18 +119,18 @@ struct SiteConfig: Codable, Equatable, Identifiable {
     /// regexes/URLs are reported, never silently applied.
     var validationProblems: [String] {
         var problems: [String] = []
-        if version > 2 { problems.append("지원하지 않는 설정 버전입니다 (version \(version))") }
+        if version > 2 { problems.append(String(localized: "지원하지 않는 설정 버전입니다 (version \(version))")) }
         if hasScript, version != 2 {
-            problems.append("스크립트 설정은 version 2여야 합니다")
+            problems.append(String(localized: "스크립트 설정은 version 2여야 합니다"))
         }
         if let script, script.utf8.count > Self.maxScriptBytes {
-            problems.append("스크립트가 너무 큽니다 (최대 64KB)")
+            problems.append(String(localized: "스크립트가 너무 큽니다 (최대 64KB)"))
         }
         if let generatedBy, generatedBy.count > 100 {
-            problems.append("generatedBy가 너무 깁니다 (최대 100자)")
+            problems.append(String(localized: "generatedBy가 너무 깁니다 (최대 100자)"))
         }
-        if URL(string: baseURL)?.host == nil { problems.append("baseURL이 올바른 주소가 아닙니다") }
-        if let menuURL, URL(string: menuURL)?.host == nil { problems.append("menuURL이 올바른 주소가 아닙니다") }
+        if URL(string: baseURL)?.host == nil { problems.append(String(localized: "baseURL이 올바른 주소가 아닙니다")) }
+        if let menuURL, URL(string: menuURL)?.host == nil { problems.append(String(localized: "menuURL이 올바른 주소가 아닙니다")) }
         let patterns: [(String, String?)] = [
             ("boardLinkPattern", boardLinkPattern),
             ("postLinkPattern", postLinkPattern),
@@ -145,12 +145,12 @@ struct SiteConfig: Codable, Equatable, Identifiable {
             guard let pattern, !pattern.isEmpty else {
                 // With a script, the regex rung is optional.
                 if !hasScript, field == "boardLinkPattern" || field == "postLinkPattern" {
-                    problems.append("\(field)이 비어 있습니다")
+                    problems.append(String(localized: "\(field)이 비어 있습니다"))
                 }
                 continue
             }
             if (try? NSRegularExpression(pattern: pattern)) == nil {
-                problems.append("\(field) 정규식이 잘못됐습니다")
+                problems.append(String(localized: "\(field) 정규식이 잘못됐습니다"))
             }
         }
         return problems
@@ -175,7 +175,7 @@ struct SiteConfig: Codable, Equatable, Identifiable {
         }
         guard let data = cleaned.data(using: .utf8) else {
             throw NSError(domain: "SiteConfig", code: 1,
-                          userInfo: [NSLocalizedDescriptionKey: "JSON을 읽을 수 없습니다"])
+                          userInfo: [NSLocalizedDescriptionKey: String(localized: "JSON을 읽을 수 없습니다")])
         }
         return try JSONDecoder().decode(SiteConfig.self, from: data)
     }

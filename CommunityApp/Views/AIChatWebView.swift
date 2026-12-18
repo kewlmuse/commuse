@@ -50,7 +50,7 @@ struct AIChatWebView: View {
                 statusBar
                 AIChatWebRepresentable(model: model, service: service)
             }
-            .navigationTitle(service.title)
+            .navigationTitle(LocalizedStringKey(service.title))
             .copyToast()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -66,7 +66,7 @@ struct AIChatWebView: View {
                         copyToPasteboard(fillText)
                         copied = true
                     } label: {
-                        Label(copied ? "복사됨" : "프롬프트 복사",
+                        Label(copied ? LocalizedStringKey("복사됨") : LocalizedStringKey("프롬프트 복사"),
                               systemImage: copied ? "checkmark.circle" : "doc.on.doc")
                     }
                 }
@@ -84,7 +84,7 @@ struct AIChatWebView: View {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: status.isWarning
                       ? "exclamationmark.triangle" : "info.circle")
-                Text(status.text).font(.footnote)
+                Text(LocalizedStringKey(status.text)).font(.footnote)
                 Spacer()
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
@@ -193,7 +193,7 @@ final class AIChatWebModel: NSObject, ObservableObject {
                 text: "설정 파일 링크를 감지했습니다. 파일을 다운로드해 Commuse로 열어 주세요. (JSON 본문이 보이면 자동 감지도 됩니다.)")
         case "ssoBlocked":
             status = AIChatStatus(
-                text: "Google 로그인이 차단된 것으로 보입니다. " + service.ssoGuidance,
+                text: String(localized: "Google 로그인이 차단된 것으로 보입니다.") + " " + NSLocalizedString(service.ssoGuidance, comment: "SSO guidance"),
                 isWarning: true)
         default:
             break

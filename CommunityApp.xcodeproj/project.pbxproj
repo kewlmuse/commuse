@@ -38,6 +38,7 @@
 		B10000000000000000000003 /* CommuseShareExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = F10000000000000000000003 /* CommuseShareExtension.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		E77777777777777777777771 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E77777777777777777777770 /* Localizable.xcstrings */; };
 		E77777777777777777777772 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E77777777777777777777770 /* Localizable.xcstrings */; };
+		E77777777777777777777776 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E77777777777777777777770 /* Localizable.xcstrings */; };
 		E77777777777777777777773 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E77777777777777777777775 /* InfoPlist.xcstrings */; };
 		E77777777777777777777774 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E77777777777777777777775 /* InfoPlist.xcstrings */; };
 		M99999999999999999999999 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F99999999999999999999999 /* Assets.xcassets */; };
@@ -204,7 +205,7 @@
 			}; name = Release; };
 		A1A1A1A1A1A1A1A1A1A1A1A1 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000001 /* ShareViewController.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
 		B1B1B1B1B1B1B1B1B1B1B1B1 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-		C1C1C1C1C1C1C1C1C1C1C1C1 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000002 /* Assets.xcassets in Resources */); runOnlyForDeploymentPostprocessing = 0; };
+		C1C1C1C1C1C1C1C1C1C1C1C1 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000002 /* Assets.xcassets in Resources */, E77777777777777777777776 /* Localizable.xcstrings in Resources */); runOnlyForDeploymentPostprocessing = 0; };
 		D1D1D1D1D1D1D1D1D1D1D1D1 /* Embed App Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (B10000000000000000000003 /* CommuseShareExtension.appex in Embed App Extensions */); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
 		E1E1E1E1E1E1E1E1E1E1E1E1 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = 898989898989898989898989 /* CommuseShareExtension */; targetProxy = F1F1F1F1F1F1F1F1F1F1F1F1 /* PBXContainerItemProxy */; };
 		F1F1F1F1F1F1F1F1F1F1F1F1 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = 999999999999999999999999 /* Project object */; proxyType = 1; remoteGlobalIDString = 898989898989898989898989; remoteInfo = CommuseShareExtension; };

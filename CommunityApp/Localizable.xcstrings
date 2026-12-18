@@ -856,6 +856,1931 @@
           }
         }
       }
+    },
+    "AI 기능 사용": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use AI features"
+          }
+        }
+      }
+    },
+    "목록": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lists"
+          }
+        }
+      }
+    },
+    "목록 꺾쇠 표시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show list chevrons"
+          }
+        }
+      }
+    },
+    "커뮤니티 목록": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Community list"
+          }
+        }
+      }
+    },
+    "편집 버튼 표시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show edit button"
+          }
+        }
+      }
+    },
+    "검색 표시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show search"
+          }
+        }
+      }
+    },
+    "즐겨찾기 아닌 목록 표시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show non-favorites list"
+          }
+        }
+      }
+    },
+    "탭 바": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab bar"
+          }
+        }
+      }
+    },
+    "리더 모드": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reader mode"
+          }
+        }
+      }
+    },
+    "글꼴": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Font"
+          }
+        }
+      }
+    },
+    "글자 크기 (최소)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text size (minimum)"
+          }
+        }
+      }
+    },
+    "줄간격": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line spacing"
+          }
+        }
+      }
+    },
+    "사이트 기본": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Site default"
+          }
+        }
+      }
+    },
+    "시스템 설정 따르기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow system setting"
+          }
+        }
+      }
+    },
+    "명조": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serif"
+          }
+        }
+      }
+    },
+    "고딕": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sans-serif"
+          }
+        }
+      }
+    },
+    "한국어": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korean"
+          }
+        }
+      }
+    },
+    "없음": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        }
+      }
+    },
+    "사용 중": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In use"
+          }
+        }
+      }
+    },
+    "사용자 지정 CSS": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom CSS"
+          }
+        }
+      }
+    },
+    "리더 모드 글 페이지에 그대로 주입됩니다. 비워 두면 적용되지 않습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Injected as-is into reader-mode post pages. Leave empty to disable."
+          }
+        }
+      }
+    },
+    "리더 모드 미리보기입니다. 글꼴과 크기, 줄간격이 글 본문에 이렇게 적용됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a reader-mode preview. Font, size, and line spacing apply to post bodies like this."
+          }
+        }
+      }
+    },
+    "지우기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        }
+      }
+    },
+    "AI 제공자 표시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI providers shown"
+          }
+        }
+      }
+    },
+    "AI 제공자 표시 설정": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI provider visibility settings"
+          }
+        }
+      }
+    },
+    "끄면 AI 분석 화면의 AI 선택 목록에서 숨겨집니다. 최소 하나는 켜져 있어야 합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned off, the provider is hidden from the AI picker on the analysis screen. At least one must stay on."
+          }
+        }
+      }
+    },
+    "아이콘 표시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show icons"
+          }
+        }
+      }
+    },
+    "즐겨찾기 별 표시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show favorite stars"
+          }
+        }
+      }
+    },
+    "표시 설정": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Display settings"
+          }
+        }
+      }
+    },
+    "검색 결과가 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No search results."
+          }
+        }
+      }
+    },
+    "복사했습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied"
+          }
+        }
+      }
+    },
+    "Reader 모드": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reader mode"
+          }
+        }
+      }
+    },
+    "켜짐": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On"
+          }
+        }
+      }
+    },
+    "꺼짐": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        }
+      }
+    },
+    "더 보기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More"
+          }
+        }
+      }
+    },
+    "Safari에서 열기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Safari"
+          }
+        }
+      }
+    },
+    "글": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post"
+          }
+        }
+      }
+    },
+    "AI 사이트 설정": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI site config"
+          }
+        }
+      }
+    },
+    "AI로 분석 / 설정 가져오기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyze with AI / Import config"
+          }
+        }
+      }
+    },
+    "AI가 사이트 구조를 분석해 게시판 설정을 만들거나, 받은 .commuse.json 파일·링크·JSON을 가져올 수 있습니다. 설정을 적용할 때 사이트가 추가되며, 분석만 하고 닫으면 추가되지 않습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI can analyze the site structure to build a board config, or you can import a received .commuse.json file, link, or JSON. The site is added when you apply the config; closing after analysis alone does not add it."
+          }
+        }
+      }
+    },
+    "AI 설정 적용 중": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI config applied"
+          }
+        }
+      }
+    },
+    "AI 선택": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose AI"
+          }
+        }
+      }
+    },
+    "API 키 (Keychain에 저장)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API key (stored in Keychain)"
+          }
+        }
+      }
+    },
+    "모델": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model"
+          }
+        }
+      }
+    },
+    "구조 요약 보기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show structure summary"
+          }
+        }
+      }
+    },
+    "구조를 분석하는 중…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyzing structure…"
+          }
+        }
+      }
+    },
+    "사이트 구조": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Site structure"
+          }
+        }
+      }
+    },
+    "설정 생성": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generate config"
+          }
+        }
+      }
+    },
+    "생성 중…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generating…"
+          }
+        }
+      }
+    },
+    "요청 전송 중…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending request…"
+          }
+        }
+      }
+    },
+    "응답 파싱 중…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parsing response…"
+          }
+        }
+      }
+    },
+    "미리보기 중…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previewing…"
+          }
+        }
+      }
+    },
+    "확인 중…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking…"
+          }
+        }
+      }
+    },
+    "Anthropic 응답 대기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Anthropic response"
+          }
+        }
+      }
+    },
+    "OpenAI 응답 대기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for OpenAI response"
+          }
+        }
+      }
+    },
+    "Apple Intelligence는 v1 정규식 설정만 생성합니다. SPA/스크립트(v2) 설정은 Muse, 구독 앱, API 키를 이용해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence only generates v1 regex configs. For SPA/script (v2) configs, use Muse, a subscription app, or an API key."
+          }
+        }
+      }
+    },
+    "Private Cloud Compute의 서버 모델(32K 컨텍스트)로 v1/v2 설정을 모두 생성합니다. 네트워크 연결이 필요하고 일일 사용 한도가 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generates both v1 and v2 configs with the Private Cloud Compute server model (32K context). Requires a network connection and has a daily usage limit."
+          }
+        }
+      }
+    },
+    "이 기기/버전에서 Apple Intelligence를 사용할 수 없습니다 (iOS/macOS 26+ 필요).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence is not available on this device/OS version (iOS/macOS 26+ required)."
+          }
+        }
+      }
+    },
+    "Muse에게 분석 요청 보내기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send analysis request to Muse"
+          }
+        }
+      }
+    },
+    "Muse가 .commuse.json 파일로 답하면 그 파일을 Commuse로 공유/열어 주세요. commuse://import 링크로 답하면 링크를 탭하면 미리보기가 열립니다. 스크립트(v2) 설정은 파일로만 받을 수 있습니다(링크 불가).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If Muse replies with a .commuse.json file, share/open that file in Commuse. If it replies with a commuse://import link, tap the link to open the preview. Script (v2) configs can only be received as files (no links)."
+          }
+        }
+      }
+    },
+    "구독 앱으로 분석 요청 보내기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send analysis request to a subscription app"
+          }
+        }
+      }
+    },
+    "공유 시트에서 구독 중인 앱(ChatGPT, Claude, Gemini 등)을 고르세요. 답이 .commuse.json 파일이면 그 파일을 Commuse로 공유/열어 주세요. commuse://import 링크로 답하면 링크를 탭하면 미리보기가 열리고, 링크를 복사해 돌아오면 클립보드 배너가 가져오기를 제안합니다. 스크립트(v2) 설정은 파일로 받아 Commuse로 공유/열어 주세요(링크 불가).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick your subscription app (ChatGPT, Claude, Gemini, etc.) in the share sheet. If the reply is a .commuse.json file, share/open it in Commuse. If it is a commuse://import link, tap it to open the preview, or copy the link and return — the clipboard banner will offer to import it. Receive script (v2) configs as files and share/open them in Commuse (no links)."
+          }
+        }
+      }
+    },
+    "구독은 제3자 앱 API를 제공하지 않아 자동 분석은 안 됩니다. 웹 링크는 브라우저로 열리며, 로그인된 구독 계정으로 직접 붙여넣어 보내야 합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscriptions provide no third-party API, so automatic analysis is not possible. Web links open in the browser; paste and send it yourself with your signed-in subscription account."
+          }
+        }
+      }
+    },
+    "앱 안 웹뷰로 ChatGPT를 열고 분석 요청을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 답에 설정 JSON이 나타나면 자동으로 감지해 미리보기를 제안합니다. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 이메일 로그인이나 프롬프트 복사를 이용해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens ChatGPT in an in-app web view and fills the composer with the analysis request. Tap send yourself. If a config JSON appears in the reply, it is detected automatically and a preview is offered. Your login session is kept. If Google sign-in is blocked, use email sign-in or copy the prompt."
+          }
+        }
+      }
+    },
+    "앱 안 웹뷰로 Gemini를 열고 분석 요청을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 답에 설정 JSON이나 파일 링크가 나타나면 자동으로 감지해 미리보기를 제안합니다. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 프롬프트를 복사해 Safari나 Gemini 앱에 붙여넣어 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens Gemini in an in-app web view and fills the composer with the analysis request. Tap send yourself. If a config JSON or file link appears in the reply, it is detected automatically and a preview is offered. Your login session is kept. If Google sign-in is blocked, copy the prompt and paste it into Safari or the Gemini app."
+          }
+        }
+      }
+    },
+    "분석 요청 복사": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy analysis request"
+          }
+        }
+      }
+    },
+    "설정 JSON": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Config JSON"
+          }
+        }
+      }
+    },
+    "JSON 붙여넣기/편집": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste/edit JSON"
+          }
+        }
+      }
+    },
+    "파일에서 가져오기 (.json)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from file (.json)"
+          }
+        }
+      }
+    },
+    "설정 파일 내보내기 (.commuse.json)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export config file (.commuse.json)"
+          }
+        }
+      }
+    },
+    "설정 링크 공유": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share config link"
+          }
+        }
+      }
+    },
+    "미리보기 (게시판/샘플 글 확인)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview (check boards/sample posts)"
+          }
+        }
+      }
+    },
+    "미리보기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview"
+          }
+        }
+      }
+    },
+    "미리보기 결과": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview result"
+          }
+        }
+      }
+    },
+    "가져온 설정": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported config"
+          }
+        }
+      }
+    },
+    "사이트 설정 가져오기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import site config"
+          }
+        }
+      }
+    },
+    "새 사이트": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New site"
+          }
+        }
+      }
+    },
+    "적용": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply"
+          }
+        }
+      }
+    },
+    "이 설정 적용": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply this config"
+          }
+        }
+      }
+    },
+    "가져오기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import"
+          }
+        }
+      }
+    },
+    "무시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignore"
+          }
+        }
+      }
+    },
+    "닫기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "스크립트 소스 보기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show script source"
+          }
+        }
+      }
+    },
+    "스크립트 포함 (v2)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes script (v2)"
+          }
+        }
+      }
+    },
+    "스크립트 포함 — 적용하면 이 스크립트가 게시판/글 목록을 만듭니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes a script — applying it lets this script build the board/post lists"
+          }
+        }
+      }
+    },
+    "AI에게 피드백 복사": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy feedback for the AI"
+          }
+        }
+      }
+    },
+    "AI에게 피드백 공유": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share feedback for the AI"
+          }
+        }
+      }
+    },
+    "실패 사유·계약·설정 전문·구조 요약을 담은 텍스트를 복사/공유합니다. 설정을 만든 AI 대화에 붙여넣으면 수정된 파일을 받을 수 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies/shares text with the failure reason, contract, full config, and structure summary. Paste it into the AI conversation that made the config to get a corrected file."
+          }
+        }
+      }
+    },
+    "현재 AI 설정 삭제": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete current AI config"
+          }
+        }
+      }
+    },
+    "클립보드에 사이트 설정이 있습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A site config is on the clipboard"
+          }
+        }
+      }
+    },
+    "설정을 가져오지 못했습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't import the config"
+          }
+        }
+      }
+    },
+    "설정을 적용하지 못했습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't apply the config"
+          }
+        }
+      }
+    },
+    "게시판을 찾지 못했습니다. 스크립트를 확인해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No boards found. Check the script."
+          }
+        }
+      }
+    },
+    "게시판을 찾지 못했습니다. 패턴을 확인해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No boards found. Check the patterns."
+          }
+        }
+      }
+    },
+    "구독 앱 (ChatGPT/Claude/Gemini)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscription apps (ChatGPT/Claude/Gemini)"
+          }
+        }
+      }
+    },
+    "ChatGPT (웹)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT (web)"
+          }
+        }
+      }
+    },
+    "Gemini (웹)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemini (web)"
+          }
+        }
+      }
+    },
+    "Apple Intelligence (클라우드)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence (cloud)"
+          }
+        }
+      }
+    },
+    "프롬프트 채우기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill prompt"
+          }
+        }
+      }
+    },
+    "프롬프트 복사": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy prompt"
+          }
+        }
+      }
+    },
+    "복사됨": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied"
+          }
+        }
+      }
+    },
+    "로그인 후 프롬프트가 자동으로 채워집니다. 전송은 직접 눌러 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The prompt is filled automatically after sign-in. Tap send yourself."
+          }
+        }
+      }
+    },
+    "프롬프트를 채웠습니다. 내용을 확인하고 전송을 눌러 주세요. 답에 설정 JSON이 나타나면 미리보기를 제안합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prompt filled. Review it and tap send. If a config JSON appears in the reply, a preview will be offered."
+          }
+        }
+      }
+    },
+    "입력란을 찾지 못했습니다. 로그인 상태인지 확인하거나, 프롬프트 복사로 붙여넣어 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't find the composer. Check that you're signed in, or copy the prompt and paste it."
+          }
+        }
+      }
+    },
+    "설정 JSON을 감지했습니다. 미리보기를 확인해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Config JSON detected. Please check the preview."
+          }
+        }
+      }
+    },
+    "설정 파일 링크를 감지했습니다. 파일을 다운로드해 Commuse로 열어 주세요. (JSON 본문이 보이면 자동 감지도 됩니다.)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Config file link detected. Download the file and open it in Commuse. (If the JSON body is visible, it is also detected automatically.)"
+          }
+        }
+      }
+    },
+    "Google 로그인이 임베디드 웹뷰에서 차단될 수 있습니다. 이메일 로그인이나 Safari에서 로그인한 뒤, 프롬프트 복사로 붙여넣어 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google sign-in may be blocked in the embedded web view. Sign in with email or in Safari, then copy and paste the prompt."
+          }
+        }
+      }
+    },
+    "Gemini는 Google 계정 로그인이 필요하고, 임베디드 웹뷰에서 차단될 수 있습니다. 차단되면 프롬프트를 복사해 Safari나 Gemini 앱에 붙여넣어 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemini requires a Google account sign-in, which may be blocked in the embedded web view. If blocked, copy the prompt and paste it into Safari or the Gemini app."
+          }
+        }
+      }
+    },
+    "Google 로그인이 차단된 것으로 보입니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google sign-in appears to be blocked."
+          }
+        }
+      }
+    },
+    "AI 설정을 삭제했습니다. 기본 파서로 돌아갑니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI config deleted. Back to the built-in parser."
+          }
+        }
+      }
+    },
+    "파일을 읽을 수 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the file."
+          }
+        }
+      }
+    },
+    "피드백을 복사했습니다. AI 대화에 붙여넣으세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedback copied. Paste it into the AI conversation."
+          }
+        }
+      }
+    },
+    "피드백 복사됨 — AI 대화에 붙여넣으세요": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedback copied — paste it into the AI conversation"
+          }
+        }
+      }
+    },
+    "분석 요청을 복사했습니다. 구독 앱/웹에 붙여넣어 보내세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analysis request copied. Paste it into the subscription app/web and send."
+          }
+        }
+      }
+    },
+    "생성을 취소했습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generation canceled."
+          }
+        }
+      }
+    },
+    "커뮤니티를 추가하지 못했습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't add the community."
+          }
+        }
+      }
+    },
+    "사이트를 추가하지 못했습니다. 이름/주소를 확인해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't add the site. Check the name/address."
+          }
+        }
+      }
+    },
+    "공유된 설정 파일을 해독할 수 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't decode the shared config file."
+          }
+        }
+      }
+    },
+    "Commuse에서 여는 중…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening in Commuse…"
+          }
+        }
+      }
+    },
+    "공유된 URL이나 설정 파일을 찾지 못했습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No shared URL or config file found."
+          }
+        }
+      }
+    },
+    "스크립트 설정은 version 2여야 합니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Script configs must be version 2"
+          }
+        }
+      }
+    },
+    "스크립트가 너무 큽니다 (최대 64KB)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Script is too large (max 64KB)"
+          }
+        }
+      }
+    },
+    "generatedBy가 너무 깁니다 (최대 100자)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "generatedBy is too long (max 100 characters)"
+          }
+        }
+      }
+    },
+    "baseURL이 올바른 주소가 아닙니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "baseURL is not a valid address"
+          }
+        }
+      }
+    },
+    "menuURL이 올바른 주소가 아닙니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "menuURL is not a valid address"
+          }
+        }
+      }
+    },
+    "JSON을 읽을 수 없습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the JSON"
+          }
+        }
+      }
+    },
+    "스크립트 실행 시간 초과": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Script execution timed out"
+          }
+        }
+      }
+    },
+    "JSContext를 만들 수 없습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't create a JSContext"
+          }
+        }
+      }
+    },
+    "알 수 없는 오류": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown error"
+          }
+        }
+      }
+    },
+    "호출 실패": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call failed"
+          }
+        }
+      }
+    },
+    "결과를 변환할 수 없습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't convert the result"
+          }
+        }
+      }
+    },
+    "Apple Intelligence는 iOS/macOS 26 이상이 필요합니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence requires iOS/macOS 26 or later"
+          }
+        }
+      }
+    },
+    "가져오기 링크가 비어 있거나 너무 큽니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import link is empty or too large"
+          }
+        }
+      }
+    },
+    "가져오기 링크를 해독할 수 없습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't decode the import link"
+          }
+        }
+      }
+    },
+    "스크립트 설정은 .commuse.json 파일로 가져와 주세요": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import script configs as a .commuse.json file"
+          }
+        }
+      }
+    },
+    "%lld초 경과": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld s elapsed"
+          }
+        }
+      }
+    },
+    "%@ 웹 열기 (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %@ web (%@)"
+          }
+        }
+      }
+    },
+    "%@ AI 분석": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ AI analysis"
+          }
+        }
+      }
+    },
+    "%lld자": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld characters"
+          }
+        }
+      }
+    },
+    "%lld개": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld"
+          }
+        }
+      }
+    },
+    "%@ 대화에 피드백 채우기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill feedback into the %@ conversation"
+          }
+        }
+      }
+    },
+    "%@ 열기 (프롬프트 자동 채움)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %@ (prompt auto-filled)"
+          }
+        }
+      }
+    },
+    "게시판 %lld개 · 그룹 %lld개": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld boards · %lld groups"
+          }
+        }
+      }
+    },
+    "게시판 패턴: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Board pattern: %@"
+          }
+        }
+      }
+    },
+    "글 패턴: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post pattern: %@"
+          }
+        }
+      }
+    },
+    "샘플 글 %lld개": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sample posts"
+          }
+        }
+      }
+    },
+    "생성 AI: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generated by: %@"
+          }
+        }
+      }
+    },
+    "요청 복사하고 %@ 열기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy request and open %@"
+          }
+        }
+      }
+    },
+    "피드백 보내고 %@로 다시 생성 (재시도 %lld회)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send feedback and regenerate with %@ (retry %lld)"
+          }
+        }
+      }
+    },
+    "JSON 보기/편집 (%lld자)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View/edit JSON (%lld characters)"
+          }
+        }
+      }
+    },
+    "JSON 오류: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON error: %@"
+          }
+        }
+      }
+    },
+    "%@ 답에서 설정 JSON을 감지했습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detected config JSON in the %@ reply."
+          }
+        }
+      }
+    },
+    "분석 요청을 복사했습니다. %@에 붙여넣어 보내세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analysis request copied. Paste it into %@ and send."
+          }
+        }
+      }
+    },
+    "생성 실패: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generation failed: %@"
+          }
+        }
+      }
+    },
+    "적용 실패: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply failed: %@"
+          }
+        }
+      }
+    },
+    "홈페이지를 불러오지 못했습니다: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the homepage: %@"
+          }
+        }
+      }
+    },
+    "페이지를 불러오지 못했습니다: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the page: %@"
+          }
+        }
+      }
+    },
+    "지원하지 않는 설정 버전입니다 (version %lld)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsupported config version (version %lld)"
+          }
+        }
+      }
+    },
+    "%@이 비어 있습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is empty"
+          }
+        }
+      }
+    },
+    "%@ 정규식이 잘못됐습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ regex is invalid"
+          }
+        }
+      }
+    },
+    "스크립트 오류: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Script error: %@"
+          }
+        }
+      }
+    },
+    "스크립트에 %@ 함수가 없습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Script has no %@ function"
+          }
+        }
+      }
+    },
+    "스크립트 결과 오류: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Script result error: %@"
+          }
+        }
+      }
+    },
+    "%@ 결과가 배열이 아닙니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ result is not an array"
+          }
+        }
+      }
+    },
+    "필드 %lld/13": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Field %lld/13"
+          }
+        }
+      }
+    },
+    "%lld자 수신": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Received %lld characters"
+          }
+        }
+      }
+    },
+    "오늘 사용 한도에 가까워지고 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approaching today's usage limit."
+          }
+        }
+      }
+    },
+    "이 기기에서는 Apple Intelligence (클라우드)를 사용할 수 없습니다. iPhone 15 Pro·16 이상 등 Apple Intelligence 지원 기기와 지원 언어·지역이 필요합니다. 다른 제공자를 이용해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence (cloud) is not available on this device. It requires an Apple Intelligence-capable device (iPhone 15 Pro, 16 or later) and a supported language/region. Please use another provider."
+          }
+        }
+      }
+    },
+    "Apple Intelligence (클라우드)가 아직 준비되지 않았습니다. 설정에서 Apple Intelligence가 켜져 있는지와 네트워크 연결을 확인하거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence (cloud) is not ready yet. Check that Apple Intelligence is turned on in Settings and that you're connected to a network, or use on-device Apple Intelligence (v1) or another provider."
+          }
+        }
+      }
+    },
+    "지금은 Apple Intelligence (클라우드)를 사용할 수 없습니다. 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence (cloud) is not available right now. Please use on-device Apple Intelligence (v1) or another provider."
+          }
+        }
+      }
+    },
+    "Apple Intelligence (클라우드)는 iOS/macOS 27 이상이 필요합니다. 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence (cloud) requires iOS/macOS 27 or later. Please use on-device Apple Intelligence (v1) or another provider."
+          }
+        }
+      }
+    },
+    "이 빌드에는 Private Cloud Compute 권한이 포함되지 않아 클라우드 모델을 사용할 수 없습니다. 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This build does not include the Private Cloud Compute entitlement, so the cloud model can't be used. Please use on-device Apple Intelligence (v1) or another provider."
+          }
+        }
+      }
+    },
+    "Apple Intelligence (클라우드)의 오늘 사용 한도에 도달했습니다. %@ 이후 다시 시도하거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You've reached today's Apple Intelligence (cloud) usage limit. Try again after %@, or use on-device Apple Intelligence (v1) or another provider."
+          }
+        }
+      }
+    },
+    "Apple Intelligence (클라우드)의 오늘 사용 한도에 도달했습니다. 한도가 초기화될 때까지 기다리거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You've reached today's Apple Intelligence (cloud) usage limit. Wait for the limit to reset, or use on-device Apple Intelligence (v1) or another provider."
+          }
+        }
+      }
+    },
+    "진단: PCC=%@, 온디바이스=%@, 기기=%@, OS=%@, 로케일=%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostic: PCC=%@, on-device=%@, device=%@, OS=%@, locale=%@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

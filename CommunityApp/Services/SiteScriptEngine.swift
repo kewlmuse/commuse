@@ -110,10 +110,10 @@ final class SiteScriptEngine {
 
         var errorDescription: String? {
             switch self {
-            case .timedOut: return "스크립트 실행 시간 초과"
-            case .threw(let message): return "스크립트 오류: \(message)"
-            case .missingFunction(let name): return "스크립트에 \(name) 함수가 없습니다"
-            case .badResult(let message): return "스크립트 결과 오류: \(message)"
+            case .timedOut: return String(localized: "스크립트 실행 시간 초과")
+            case .threw(let message): return String(localized: "스크립트 오류: \(message)")
+            case .missingFunction(let name): return String(localized: "스크립트에 \(name) 함수가 없습니다")
+            case .badResult(let message): return String(localized: "스크립트 결과 오류: \(message)")
             }
         }
     }
@@ -214,11 +214,11 @@ final class SiteScriptEngine {
     private static func evaluate(script: String, function: String,
                                  arguments: [Any], optional: Bool) -> Result<Any?, ScriptError> {
         guard let context = JSContext(virtualMachine: JSVirtualMachine()) else {
-            return .failure(.badResult("JSContext를 만들 수 없습니다"))
+            return .failure(.badResult(String(localized: "JSContext를 만들 수 없습니다")))
         }
         var thrown: String? = nil
         context.exceptionHandler = { _, exception in
-            thrown = exception?.toString() ?? "알 수 없는 오류"
+            thrown = exception?.toString() ?? String(localized: "알 수 없는 오류")
         }
         // No host objects. JavaScriptCore's bare context already
         // exposes nothing beyond standard JS; shadow `console`
@@ -233,12 +233,12 @@ final class SiteScriptEngine {
             return optional ? .success(nil) : .failure(.missingFunction(function))
         }
         guard let result = fn.call(withArguments: arguments) else {
-            return .failure(.threw(thrown ?? "호출 실패"))
+            return .failure(.threw(thrown ?? String(localized: "호출 실패")))
         }
         if let thrown { return .failure(.threw(thrown)) }
         if result.isUndefined || result.isNull { return .success(NSNull()) }
         guard let object = result.toObject() else {
-            return .failure(.badResult("결과를 변환할 수 없습니다"))
+            return .failure(.badResult(String(localized: "결과를 변환할 수 없습니다")))
         }
         return .success(object)
     }
@@ -248,7 +248,7 @@ final class SiteScriptEngine {
     private func rowObjects(_ raw: Any?, function: String) throws -> [[String: Any]] {
         guard let raw, !(raw is NSNull) else { return [] }
         guard let array = raw as? [Any] else {
-            throw ScriptError.badResult("\(function) 결과가 배열이 아닙니다")
+            throw ScriptError.badResult(String(localized: "\(function) 결과가 배열이 아닙니다"))
         }
         return array.compactMap { $0 as? [String: Any] }
     }

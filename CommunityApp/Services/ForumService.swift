@@ -3881,7 +3881,7 @@ extension ForumService {
                     .filter { $0 != nil }.count
                     + (partial.readerHideSelectors == nil ? 0 : 1)
                 onProgress?(SiteConfigGenerationProgress(
-                    phase: "생성 중…", detail: "필드 \(filled)/13"))
+                    phase: "생성 중…", detail: String(localized: "필드 \(filled)/13")))
                 generated = GeneratedSiteConfig(
                     name: partial.name ?? "", baseURL: partial.baseURL ?? "",
                     menuURL: partial.menuURL ?? "",
@@ -3901,7 +3901,7 @@ extension ForumService {
         }
         #endif
         throw NSError(domain: "SiteConfigAI", code: 3,
-                      userInfo: [NSLocalizedDescriptionKey: "Apple Intelligence는 iOS/macOS 26 이상이 필요합니다"])
+                      userInfo: [NSLocalizedDescriptionKey: String(localized: "Apple Intelligence는 iOS/macOS 26 이상이 필요합니다")])
     }
 
     /// Private Cloud Compute (server Apple Intelligence,
@@ -3945,7 +3945,7 @@ extension ForumService {
             $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) }
         }
         let os = ProcessInfo.processInfo.operatingSystemVersion
-        return "진단: PCC=\(pccReason), 온디바이스=\(systemReason), 기기=\(hardware), OS=\(os.majorVersion).\(os.minorVersion).\(os.patchVersion), 로케일=\(Locale.current.identifier)"
+        return String(localized: "진단: PCC=\(pccReason), 온디바이스=\(systemReason), 기기=\(hardware), OS=\("\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"), 로케일=\(Locale.current.identifier)")
     }
 
     func privateCloudComputeStatus() -> PrivateCloudComputeStatus {
@@ -3956,13 +3956,12 @@ extension ForumService {
             case .available:
                 let quota = model.quotaUsage
                 if quota.isLimitReached {
-                    var message = "Apple Intelligence (클라우드)의 오늘 사용 한도에 도달했습니다."
+                    let message: String
                     if let resetDate = quota.resetDate {
-                        message += " \(resetDate.formatted(date: .abbreviated, time: .shortened)) 이후 다시 시도하거나,"
+                        message = String(localized: "Apple Intelligence (클라우드)의 오늘 사용 한도에 도달했습니다. \(resetDate.formatted(date: .abbreviated, time: .shortened)) 이후 다시 시도하거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.")
                     } else {
-                        message += " 한도가 초기화될 때까지 기다리거나,"
+                        message = String(localized: "Apple Intelligence (클라우드)의 오늘 사용 한도에 도달했습니다. 한도가 초기화될 때까지 기다리거나, 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.")
                     }
-                    message += " 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요."
                     return PrivateCloudComputeStatus(isReady: false, message: message)
                 }
                 if case .belowLimit(let info) = quota.status, info.isApproachingLimit {
@@ -4028,7 +4027,7 @@ extension ForumService {
                 for try await snapshot in session.streamResponse(to: prompt) {
                     text = snapshot.content
                     onProgress?(SiteConfigGenerationProgress(
-                        phase: "생성 중…", detail: "\(text.count)자 수신"))
+                        phase: "생성 중…", detail: String(localized: "\(text.count)자 수신")))
                 }
                 try Task.checkCancellation()
                 return Self.extractJSONObject(from: text) ?? text
@@ -4207,7 +4206,7 @@ enum SiteConfigDeepLink {
         }
         guard !payload.isEmpty, payload.count <= maxPayloadBytes * 2 else {
             throw NSError(domain: "SiteConfigImport", code: 1,
-                          userInfo: [NSLocalizedDescriptionKey: "가져오기 링크가 비어 있거나 너무 큽니다"])
+                          userInfo: [NSLocalizedDescriptionKey: String(localized: "가져오기 링크가 비어 있거나 너무 큽니다")])
         }
         var base64 = payload
             .replacingOccurrences(of: "-", with: "+")
@@ -4216,7 +4215,7 @@ enum SiteConfigDeepLink {
         guard let data = Data(base64Encoded: base64), data.count <= maxPayloadBytes,
               let json = String(data: data, encoding: .utf8) else {
             throw NSError(domain: "SiteConfigImport", code: 2,
-                          userInfo: [NSLocalizedDescriptionKey: "가져오기 링크를 해독할 수 없습니다"])
+                          userInfo: [NSLocalizedDescriptionKey: String(localized: "가져오기 링크를 해독할 수 없습니다")])
         }
         let config = try SiteConfig.fromJSON(json)
         // A deep link must not smuggle executable code past the
@@ -4224,7 +4223,7 @@ enum SiteConfigDeepLink {
         // pasted JSON) through the same preview gate.
         guard !config.hasScript else {
             throw NSError(domain: "SiteConfigImport", code: 3,
-                          userInfo: [NSLocalizedDescriptionKey: "스크립트 설정은 .commuse.json 파일로 가져와 주세요"])
+                          userInfo: [NSLocalizedDescriptionKey: String(localized: "스크립트 설정은 .commuse.json 파일로 가져와 주세요")])
         }
         return config
     }
