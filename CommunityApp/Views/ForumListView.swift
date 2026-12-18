@@ -252,7 +252,7 @@ struct ForumListView: View {
         Menu {
             Toggle("아이콘 표시", isOn: $showIcon)
             Toggle("즐겨찾기 별 표시", isOn: $showStar)
-            Toggle("셰브론 표시", isOn: $showChevron)
+            Toggle("목록 꺾쇠 표시", isOn: $showChevron)
         } label: {
             Image(systemName: "slider.horizontal.3")
         }
@@ -413,7 +413,50 @@ struct ForumListView: View {
 enum ForumListDisplaySettings {
     static let showIconKey = "forumList.showIcon"
     static let showStarKey = "forumList.showStar"
+    static let showChevronKey = ListDisplaySettings.showChevronKey
+}
+
+/// List display settings shared by every list. The key keeps
+/// its original forum-list name so an existing choice carries
+/// over to the other lists.
+enum ListDisplaySettings {
     static let showChevronKey = "forumList.showChevron"
+}
+
+/// Navigation row whose trailing 목록 꺾쇠 follows the shared
+/// toggle. The link itself is hidden in the background, since
+/// a plain NavigationLink label always draws its own chevron.
+struct ListChevronNavigationLink<Destination: View,
+                                 Label: View>: View {
+    @AppStorage(ListDisplaySettings.showChevronKey)
+    private var showChevron = true
+    let destination: Destination
+    let label: Label
+
+    init(destination: Destination,
+         @ViewBuilder label: () -> Label) {
+        self.destination = destination
+        self.label = label()
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            label
+            Spacer(minLength: 8)
+            if showChevron {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .contentShape(Rectangle())
+        .background {
+            NavigationLink(destination: destination) {
+                EmptyView()
+            }
+            .opacity(0)
+        }
+    }
 }
 
 /// Login page in a sheet, using the shared web data store (via

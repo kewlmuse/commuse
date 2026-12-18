@@ -414,7 +414,8 @@ struct ContentView: View {
     private func communityRowContent(_ community: Community, navigate: Bool) -> some View {
         Group {
             if navigate {
-                NavigationLink(destination: ForumListView(community: community)) {
+                ListChevronNavigationLink(
+                    destination: ForumListView(community: community)) {
                     communityLabel(community)
                 }
             } else {
@@ -747,7 +748,7 @@ struct HistoryView: View {
                 } else {
                     List {
                         ForEach(visibleEntries) { entry in
-                            NavigationLink(destination: CommunityWebView(
+                            ListChevronNavigationLink(destination: CommunityWebView(
                                 title: entry.title, urlString: entry.url, readerMode: true)) {
                                 HStack(spacing: 10) {
                                 CommunityIconView(urlString: entry.url, fallbackIcon: "globe", size: 24)
@@ -841,7 +842,7 @@ struct FavoriteForumsView: View {
                         ForEach(sections, id: \.community.id) { section in
                             Section {
                                 ForEach(section.forums) { forum in
-                                    NavigationLink(destination: PostListView(forum: forum)) {
+                                    ListChevronNavigationLink(destination: PostListView(forum: forum)) {
                                         Label(forum.name, systemImage: "star.fill")
                                             .foregroundStyle(.primary)
                                     }
@@ -1065,6 +1066,8 @@ struct SettingsView: View {
     private var showSearch = true
     @AppStorage(CommunityListSettings.showNonFavoritesKey)
     private var showNonFavorites = true
+    @AppStorage(ListDisplaySettings.showChevronKey)
+    private var showListChevron = true
     @AppStorage(TabBarSettings.hiddenTabsKey)
     private var hiddenTabsRaw = ""
     @AppStorage(AIFeatureSettings.enabledKey)
@@ -1088,6 +1091,10 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("목록") {
+                    Toggle("목록 꺾쇠 표시",
+                           isOn: $showListChevron)
+                }
                 Section("커뮤니티 목록") {
                     Toggle("편집 버튼 표시", isOn: $showEditButton)
                     Toggle("추가 버튼 표시", isOn: $showAddButton)
@@ -1150,9 +1157,8 @@ struct SettingsView: View {
                         .lineSpacing(readerLineHeight > 0
                                      ? (readerLineHeight - 1.2) * 10 : 2)
                         .foregroundStyle(.secondary)
-                    NavigationLink {
-                        ReaderCustomCSSEditView()
-                    } label: {
+                    ListChevronNavigationLink(
+                        destination: ReaderCustomCSSEditView()) {
                         HStack {
                             Label("사용자 지정 CSS",
                                   systemImage: "curlybraces")
@@ -1168,9 +1174,8 @@ struct SettingsView: View {
                 Section("AI") {
                     Toggle("AI 기능 사용", isOn: $aiEnabled)
                     if aiEnabled {
-                    NavigationLink {
-                        AIProviderToggleListView()
-                    } label: {
+                    ListChevronNavigationLink(
+                        destination: AIProviderToggleListView()) {
                         HStack {
                             Label("AI 제공자 표시",
                                   systemImage: "sparkles")
@@ -1520,7 +1525,7 @@ struct SiteConfigPreviewView: View {
                         }
                     })) {
                     ForEach(group.forums) { forum in
-                        NavigationLink(destination: PostListView(forum: forum)) {
+                        ListChevronNavigationLink(destination: PostListView(forum: forum)) {
                             HStack {
                                 Text(forum.name)
                                 if let host = offHost(forum.url) {
@@ -1545,7 +1550,7 @@ struct SiteConfigPreviewView: View {
                  + (preview.sampleBoard.map { " · \($0.name)" } ?? ""))
                 .font(.subheadline.bold())
             ForEach(preview.samplePosts) { post in
-                NavigationLink(destination: CommunityWebView(
+                ListChevronNavigationLink(destination: CommunityWebView(
                     title: post.title, urlString: post.url, readerMode: true,
                     readerHideSelectors: config.readerHideSelectors)) {
                     VStack(alignment: .leading, spacing: 2) {

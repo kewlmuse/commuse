@@ -80,17 +80,13 @@ struct PostListView: View {
             } else {
                 List {
                     ForEach(visiblePosts) { post in
-                        // No disclosure chevron: it eats width the meta
-                        // line needs (usernames were eliding). The link
-                        // lives in the background, invisible.
-                        postRow(post)
-                            .opacity(visited.contains(post.url) ? 0.45 : 1)
-                            .background {
-                                NavigationLink(destination: CommunityWebView(title: post.title, urlString: post.url, readerMode: true, readerHideSelectors: forum.siteConfig?.readerHideSelectors ?? []).onAppear { markVisited(post) }) {
-                                    EmptyView()
-                                }
-                                .opacity(0)
-                            }
+                        // 목록 꺾쇠 follows the shared list toggle;
+                        // the link lives in the background so the
+                        // system chevron never draws on its own.
+                        ListChevronNavigationLink(destination: CommunityWebView(title: post.title, urlString: post.url, readerMode: true, readerHideSelectors: forum.siteConfig?.readerHideSelectors ?? []).onAppear { markVisited(post) }) {
+                            postRow(post)
+                        }
+                        .opacity(visited.contains(post.url) ? 0.45 : 1)
                         .onAppear {
                             // Last row coming on screen = user scrolled to
                             // the bottom: fetch the next page.
