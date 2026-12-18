@@ -2937,9 +2937,14 @@ final class ForumService {
                                                      options: .regularExpression)
             } else if path.range(of: "^/[A-Za-z][A-Za-z0-9_-]*/\\d+/?$",
                                   options: .regularExpression) != nil,
-                      ["다음", "이전", "next", "prev", "more"].contains(where: {
-                          link.title.lowercased().contains($0)
-                      }) || Int(link.title.trimmingCharacters(in: .whitespaces)) != nil {
+                      // Short nav labels only: a post title that
+                      // merely contains 다음/next is a post link
+                      // (/free/7937690), not a page pattern.
+                      (link.title.trimmingCharacters(in: .whitespaces).count <= 6
+                        && ["다음", "이전", "next", "prev", "more"].contains(where: {
+                            link.title.lowercased().contains($0)
+                        }))
+                      || Int(link.title.trimmingCharacters(in: .whitespaces)) != nil {
                 pattern = path.replacingOccurrences(of: "\\d+/?$", with: "{n}",
                                                      options: .regularExpression)
             }
@@ -2957,7 +2962,9 @@ final class ForumService {
             }
         }
         if html.range(of: "\"?pagination\"?\\s*[:=]\\s*\\{", options: .regularExpression) != nil {
-            lines.append("- 내장 pagination 객체 있음 (postsData 샘플/필드 목록 참고). 페이지 URL 규칙은 위 링크 패턴을 따르세요.")
+            lines.append(patterns.isEmpty
+                ? "- 내장 pagination 객체 있음 (postsData 샘플/필드 목록 참고). 관찰된 페이지 링크 패턴은 없음."
+                : "- 내장 pagination 객체 있음 (postsData 샘플/필드 목록 참고). 페이지 URL 규칙은 위 링크 패턴을 따르세요.")
         }
         return lines
     }
@@ -3287,7 +3294,12 @@ final class ForumService {
                         }
                         guard !keys.isEmpty else { continue }
                         let commentKeys = keys.filter {
-                            $0.lowercased().contains("comment") || $0.lowercased().contains("reply")
+                            let lower = $0.lowercased()
+                            // is_comments_disabled etc. are flags,
+                            // not counts.
+                            return (lower.contains("comment") || lower.contains("reply"))
+                                && !lower.hasPrefix("is_") && !lower.hasPrefix("has_")
+                                && !lower.contains("disabled") && !lower.contains("enabled")
                         }
                         hints.append("    \(name).\(field.key)[] 필드 전체: \(keys.joined(separator: ", "))"
                             + (commentKeys.isEmpty
