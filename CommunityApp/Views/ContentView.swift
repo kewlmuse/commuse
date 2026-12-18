@@ -138,11 +138,6 @@ struct ContentView: View {
                             }
                         }
                     }
-                    Section {
-                        Text("커뮤니티를 탭하면 게시판 목록이 먼저 나옵니다. 게시판을 탭하면 글을 네이티브 목록으로 보여주고, 글을 탭하면 웹으로 봅니다. 로그인은 각 사이트에서 직접 하면 되고, 로그인 상태는 유지됩니다.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
                 }
             }
             .communityListSearchable(isPresented: showSearch,
