@@ -24,6 +24,7 @@ struct CommunityApp: App {
             }
             .environmentObject(store)
             .environmentObject(forumStore)
+            .copyToast()
         }
     }
 }

@@ -1155,6 +1155,51 @@ func copyToPasteboard(_ text: String) {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(text, forType: .string)
     #endif
+    CopyToastCenter.shared.show()
+}
+
+/// Transient "복사했습니다" toast shown after any copy button,
+/// so the user gets visible confirmation (success feedback
+/// must be visible, or the button looks dead).
+@MainActor
+final class CopyToastCenter: ObservableObject {
+    static let shared = CopyToastCenter()
+    @Published var visible = false
+    private var hideTask: Task<Void, Never>?
+
+    func show() {
+        hideTask?.cancel()
+        withAnimation(.easeInOut(duration: 0.2)) { visible = true }
+        hideTask = Task {
+            try? await Task.sleep(for: .seconds(1.8))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.2)) { visible = false }
+        }
+    }
+}
+
+private struct CopyToastModifier: ViewModifier {
+    @ObservedObject private var center = CopyToastCenter.shared
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .bottom) {
+            if center.visible {
+                Label("복사했습니다", systemImage: "checkmark.circle.fill")
+                    .font(.subheadline.bold())
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+                    .shadow(radius: 6, y: 2)
+                    .padding(.bottom, 24)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+extension View {
+    /// Attach to root and to sheets containing copy buttons
+    /// (a root overlay does not show above a presented sheet).
+    func copyToast() -> some View { modifier(CopyToastModifier()) }
 }
 
 struct SiteConfigPreviewView: View {
@@ -1786,6 +1831,7 @@ struct SiteAnalysisView: View {
                 }
             }
             .navigationTitle("\(community.name) AI 분석")
+            .copyToast()
             .mediumLargeSheet()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -1908,12 +1954,7 @@ struct SiteAnalysisView: View {
     }
 
     private func copyPrompt() {
-        #if os(iOS)
-        UIPasteboard.general.string = prompt
-        #else
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(prompt, forType: .string)
-        #endif
+        copyToPasteboard(prompt)
     }
 
     private func loadSummary() async {
@@ -2084,6 +2125,7 @@ struct SiteConfigImportView: View {
                 }
             }
             .navigationTitle("사이트 설정 가져오기")
+            .copyToast()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("취소") { dismiss() }

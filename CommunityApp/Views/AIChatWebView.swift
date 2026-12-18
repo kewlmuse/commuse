@@ -51,6 +51,7 @@ struct AIChatWebView: View {
                 AIChatWebRepresentable(model: model, service: service)
             }
             .navigationTitle(service.title)
+            .copyToast()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("닫기") { dismiss() }
