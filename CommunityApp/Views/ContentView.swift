@@ -1597,8 +1597,13 @@ struct SiteAnalysisView: View {
                                     .font(.footnote.bold())
                                     .disabled(isGenerating)
                                 }
-                                ForEach([AIWebChatService.chatGPT, .gemini],
-                                        id: \.title) { service in
+                                // Only the selected web provider's
+                                // feedback button (not both).
+                                if provider == .chatGPTWeb
+                                    || provider == .geminiWeb {
+                                    let service: AIWebChatService =
+                                        provider == .geminiWeb
+                                        ? .gemini : .chatGPT
                                     Button {
                                         aiWebFill = AIWebFill(
                                             service: service,
