@@ -2859,6 +2859,8 @@ final class ForumService {
         if !embedded.isEmpty { lines += [""] + embedded }
         let pagination = paginationHints(html: html, baseURL: baseURL)
         if !pagination.isEmpty { lines += [""] + pagination }
+        let apiHints = apiURLHints(html: html)
+        if !apiHints.isEmpty { lines += [""] + apiHints }
         lines += ["", "링크 경로 패턴 (개수순):"]
         for (shape, entry) in shapes.sorted(by: { $0.value.count > $1.value.count }).prefix(40) {
             lines.append("- \(shape) ×\(entry.count)")
@@ -2965,6 +2967,49 @@ final class ForumService {
             lines.append(patterns.isEmpty
                 ? "- 내장 pagination 객체 있음 (postsData 샘플/필드 목록 참고). 관찰된 페이지 링크 패턴은 없음."
                 : "- 내장 pagination 객체 있음 (postsData 샘플/필드 목록 참고). 페이지 URL 규칙은 위 링크 패턴을 따르세요.")
+        }
+        return lines
+    }
+
+    /// API URL shapes observed in raw HTML (fetch/XHR strings,
+    /// not just anchors): quoted /api/... URLs with numeric
+    /// path segments generalized to {n} and query keys only
+    /// (values dropped, so no tokens/ids leak). Without this,
+    /// a board whose pages come from a JSON API showed no
+    /// page-link pattern, and AIs fell back to ?page=N on the
+    /// HTML URL — which such sites ignore.
+    private func apiURLHints(html: String) -> [String] {
+        guard let regex = try? NSRegularExpression(
+            pattern: "[\"'`](/api/[^\"'`\\s<>]+)[\"'`]") else { return [] }
+        var shapes: [String: Int] = [:]
+        for match in regex.matches(in: html,
+                                   range: NSRange(html.startIndex..., in: html)) {
+            guard let range = Range(match.range(at: 1), in: html) else { continue }
+            var raw = String(html[range])
+            // Template-literal interpolations and escapes are
+            // not part of the shape.
+            raw = raw.replacingOccurrences(of: "\\/", with: "/")
+            if let cut = raw.range(of: "${") { raw = String(raw[..<cut.lowerBound]) }
+            let parts = raw.split(separator: "?", maxSplits: 1)
+            var shape = String(parts[0])
+            shape = shape.replacingOccurrences(
+                of: "/\\d+(?=/|$)", with: "/{n}",
+                options: .regularExpression)
+            if parts.count > 1 {
+                let keys = parts[1].split(separator: "&").map {
+                    String($0.split(separator: "=").first ?? "")
+                }.filter { !$0.isEmpty }
+                if !keys.isEmpty {
+                    shape += "?" + keys.sorted().joined(separator: "&")
+                }
+            }
+            guard shape.count <= 120 else { continue }
+            shapes[shape, default: 0] += 1
+        }
+        guard !shapes.isEmpty else { return [] }
+        var lines = ["API URL 힌트 (HTML에서 관찰; fetchURL 근거):"]
+        for (shape, count) in shapes.sorted(by: { $0.value > $1.value }).prefix(6) {
+            lines.append("- \(shape) ×\(count)")
         }
         return lines
     }
@@ -3306,6 +3351,51 @@ final class ForumService {
                                 ? " (댓글수 필드 없음 — comments는 비워 두세요)"
                                 : " (댓글수 후보: \(commentKeys.joined(separator: ", ")))"))
                     }
+                    // Distinct slug-like values for board-ish
+                    // fields across the whole posts/notices
+                    // arrays: on a regular board source_board
+                    // is empty in the sample, so its slug
+                    // format (needed for aggregate-board post
+                    // URLs) never reached the AI. Keep-keys
+                    // only; author/token-like keys excluded
+                    // by construction.
+                    var slugValues: [String: [String: Int]] = [:]
+                    for field in top
+                    where ["posts", "notices"].contains(field.key.lowercased())
+                        && field.value.hasPrefix("[") {
+                        for object in splitTopLevelObjects(in: field.value) {
+                            for item in fields(in: object) {
+                                let lowerKey = item.key.lowercased()
+                                guard ["board", "category", "slug",
+                                       "type", "kind", "group"]
+                                    .contains(where: { lowerKey.contains($0) }),
+                                      !["author", "user", "member",
+                                        "token", "session", "password",
+                                        "secret", "cookie", "email"]
+                                        .contains(where: { lowerKey.contains($0) })
+                                else { continue }
+                                var value = item.value
+                                    .trimmingCharacters(in: .whitespaces)
+                                guard value.count >= 2,
+                                      let first = value.first,
+                                      first == "\"" || first == "'"
+                                else { continue }
+                                value = String(value.dropFirst().dropLast())
+                                guard value.range(
+                                    of: "^[A-Za-z0-9_-]{1,32}$",
+                                    options: .regularExpression) != nil
+                                else { continue }
+                                slugValues[item.key, default: [:]][value, default: 0] += 1
+                            }
+                        }
+                    }
+                    for (key, values) in slugValues.sorted(by: { $0.key < $1.key }).prefix(6) {
+                        let shown = values.sorted { $0.value > $1.value }
+                            .prefix(8)
+                            .map { "\($0.key)×\($0.value)" }
+                            .joined(separator: ", ")
+                        hints.append("    필드 값 예시 (슬러그형만): \(key) = \(shown)")
+                    }
                 }
                 if sampleBudget > 0 {
                     let samples = sampleLines(name: name, blob: blob, budget: sampleBudget)
@@ -3449,13 +3539,20 @@ final class ForumService {
           힌트가 ?page={n} 형태면 paginationParam도 그 파라미터
           이름으로 맞추세요. 페이지 2 이상에서 무조건 null을 반환하면
           1페이지 전용 설정이 되니, 근거가 있는데도 그렇게 하지
-          마세요. 힌트가 전혀 없을 때만 흔한 ?page=N을 paginationParam
-          으로 두고 fetchURL은 생략하세요.
+          마세요. "API URL 힌트"에 page 파라미터가 있는 API 형태가
+          있고 페이지 링크 패턴이 관찰되지 않았으면, ?page=N 폴백보다
+          그 API 형태를 fetchURL의 2페이지 이상 URL로 우선하세요
+          (게시판 슬러그는 board.url에서 뽑고, posts()가 JSON 응답
+          형태도 처리하게 하세요). 힌트가 전혀 없을 때만 흔한
+          ?page=N을 paginationParam으로 두고 fetchURL은 생략하세요.
         - 집계 게시판(새글/모아보기/공감글 등) 주의: 글 id만으로
           "게시판 URL/id"를 만들면 원래 게시판이 아닌 집계 경로로
           가서 404가 될 수 있습니다. 샘플에 글별 URL/게시판 경로
           필드(board, slug, url 등)가 있으면 그걸로 글 URL을 만들고,
-          없으면 그 한계를 감수하되 작성자는 비워 두세요.
+          없으면 그 한계를 감수하되 작성자는 비워 두세요. 요약의
+          "필드 값 예시 (슬러그형만)"에 source_board 같은 필드의
+          값이 게시판 슬러그로 보이면 그 값으로 글 URL을 만들어도
+          됩니다(글별 URL 필드가 있으면 그쪽을 우선).
         - 변환 전용입니다: fetch/XMLHttpRequest/WebSocket, window/document/
           DOM, localStorage, console, 타이머, 비동기, 호스트 객체를 쓰지
           마세요. 쿠키/세션/인증 헤더는 앱만 다루고 스크립트는 보지 못합니다.
