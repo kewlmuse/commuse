@@ -172,20 +172,31 @@ final class ShareViewController: UIViewController {
 
     // MARK: - Opening the host app
 
-    /// Share extensions cannot use UIApplication.shared; walk the
-    /// responder chain for the openURL: handler (the long-standing
-    /// way to hand off to the host app via its URL scheme).
+    /// Share extensions cannot use UIApplication.shared; find
+    /// the UIApplication instance in the responder chain and
+    /// call openURL:options:completionHandler: on it. (Calling
+    /// the legacy openURL: on the first responder that claims
+    /// to handle it silently did nothing on iOS 27 — the sheet
+    /// closed and the host app never opened.)
     private func openHostApp(_ url: URL) {
         var responder: UIResponder? = self
-        let selector = sel_registerName("openURL:")
         while let current = responder {
-            if current.responds(to: selector) {
-                current.perform(selector, with: url)
-                break
+            if NSStringFromClass(type(of: current)) == "UIApplication" {
+                let selector = sel_registerName("openURL:options:completionHandler:")
+                typealias OpenURL = @convention(c) (
+                    AnyObject, Selector, URL, [String: Any],
+                    ((Bool) -> Void)?) -> Void
+                let imp = current.method(for: selector)
+                let open = unsafeBitCast(imp, to: OpenURL.self)
+                open(current, selector, url, [:]) { [weak self] _ in
+                    self?.extensionContext?.completeRequest(returningItems: nil)
+                }
+                return
             }
             responder = current.next
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+        // No UIApplication in the chain: last resort.
+        extensionContext?.open(url) { [weak self] _ in
             self?.extensionContext?.completeRequest(returningItems: nil)
         }
     }
