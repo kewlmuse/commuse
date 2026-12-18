@@ -1,0 +1,13 @@
+// Shared build settings. Defaults keep the public source buildable as-is.
+//
+// For local signing (your own bundle ID / development team), create a
+// Local.xcconfig next to this file — it is gitignored and never committed:
+//
+//   PRODUCT_BUNDLE_IDENTIFIER = com.yourname.CommunityApp
+//   PRODUCT_BUNDLE_IDENTIFIER[sdk=macosx*] = com.yourname.CommunityApp.mac
+//   DEVELOPMENT_TEAM = YOURTEAMID
+//
+PRODUCT_BUNDLE_IDENTIFIER = com.example.CommunityApp
+PRODUCT_BUNDLE_IDENTIFIER[sdk=macosx*] = com.example.CommunityApp.mac
+
+#include? "Local.xcconfig"
