@@ -4,10 +4,14 @@
 // Local.xcconfig next to this file — it is gitignored and never committed:
 //
 //   PRODUCT_BUNDLE_IDENTIFIER = com.yourname.CommunityApp
-//   PRODUCT_BUNDLE_IDENTIFIER[sdk=macosx*] = com.yourname.CommunityApp.mac
 //   DEVELOPMENT_TEAM = YOURTEAMID
 //
+// Keep the macOS bundle ID the same as iOS (no .mac suffix): one
+// App ID then covers both platforms, so the Private Cloud Compute
+// capability enabled on that App ID signs the macOS build too. A
+// separate .mac bundle ID needs its own App ID with the PCC
+// capability enabled, or macOS signing fails at the profile step.
+//
 PRODUCT_BUNDLE_IDENTIFIER = com.example.CommunityApp
-PRODUCT_BUNDLE_IDENTIFIER[sdk=macosx*] = com.example.CommunityApp.mac
 
 #include? "Local.xcconfig"

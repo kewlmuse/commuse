@@ -3,9 +3,10 @@
 <!--
 	Private Cloud Compute (Apple Intelligence cloud model).
 	Managed entitlement: Apple must assign it to the team and
-	it must be enabled on each App ID (com.example.CommunityApp
-	and com.example.CommunityApp.mac) before device signing can
-	succeed; simulator builds sign ad-hoc either way.
+	it must be enabled on the App ID before device signing can
+	succeed; simulator builds sign ad-hoc either way. iOS and
+	macOS share one bundle ID (see Shared.xcconfig), so the one
+	App ID — whose platform list includes macOS — covers both.
 
 	Coupled with the PCC_ENTITLEMENT Swift compilation
 	condition in project.pbxproj: PCC code compiles only in

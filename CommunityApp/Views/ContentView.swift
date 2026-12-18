@@ -542,14 +542,23 @@ final class FaviconLoader {
 // MARK: - Platform helpers (iOS-only APIs guarded for macOS)
 
 extension View {
-    /// `.presentationDetents` is iOS-only at the macOS 14 deployment target;
-    /// on macOS sheets open at the default size.
+    /// `.presentationDetents` is iOS-only at the macOS 14 deployment target.
+    /// On macOS a sheet otherwise sizes to its full content: a long
+    /// form (the AI analysis preview lists 100+ boards) grows past
+    /// the screen and cannot scroll, so give macOS sheets a bounded
+    /// frame and let the form scroll inside it.
     #if os(iOS)
     func mediumSheet() -> some View { self.presentationDetents([.medium]) }
     func mediumLargeSheet() -> some View { self.presentationDetents([.medium, .large]) }
     #else
-    func mediumSheet() -> some View { self }
-    func mediumLargeSheet() -> some View { self }
+    func mediumSheet() -> some View {
+        self.frame(minWidth: 480, idealWidth: 560,
+                   minHeight: 440, idealHeight: 600)
+    }
+    func mediumLargeSheet() -> some View {
+        self.frame(minWidth: 540, idealWidth: 640,
+                   minHeight: 560, idealHeight: 760)
+    }
     #endif
 
     /// URL fields: URL keyboard, no autocapitalization / autocorrection on
@@ -1560,6 +1569,7 @@ struct SiteAnalysisView: View {
                 }
             }
             .navigationTitle("\(community.name) AI 분석")
+            .mediumLargeSheet()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("닫기") { dismiss() }
