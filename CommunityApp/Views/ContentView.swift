@@ -1075,6 +1075,8 @@ struct SettingsView: View {
     private var readerFontSize = 0.0
     @AppStorage(ReaderFontSettings.lineHeightKey)
     private var readerLineHeight = 0.0
+    @AppStorage(ReaderFontSettings.customCSSKey)
+    private var readerCustomCSS = ""
 
     var body: some View {
         NavigationStack {
@@ -1144,6 +1146,20 @@ struct SettingsView: View {
                         .lineSpacing(readerLineHeight > 0
                                      ? (readerLineHeight - 1.2) * 10 : 2)
                         .foregroundStyle(.secondary)
+                    NavigationLink {
+                        ReaderCustomCSSEditView()
+                    } label: {
+                        HStack {
+                            Label("사용자 지정 CSS",
+                                  systemImage: "curlybraces")
+                            Spacer()
+                            Text(readerCustomCSS
+                                .trimmingCharacters(
+                                    in: .whitespacesAndNewlines)
+                                .isEmpty ? "없음" : "사용 중")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 Section("AI") {
                     Toggle("AI 기능 사용", isOn: $aiEnabled)
@@ -1164,6 +1180,54 @@ struct SettingsView: View {
             }
             .navigationTitle("설정")
         }
+    }
+}
+
+/// Editor for user-authored reader-mode CSS. Bound straight
+/// to UserDefaults, so edits apply live to an open post
+/// (WebViewModel observes defaults changes). Empty = off.
+struct ReaderCustomCSSEditView: View {
+    @AppStorage(ReaderFontSettings.customCSSKey)
+    private var customCSS = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("리더 모드 글 페이지에 그대로 주입됩니다. 비워 두면 적용되지 않습니다.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $customCSS)
+                    .font(.system(.body, design: .monospaced))
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.secondary.opacity(0.3)))
+                if customCSS.isEmpty {
+                    Text("body { letter-spacing: -0.02em; }\np { margin-bottom: 1.2em; }")
+                        .font(.system(.body, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                        .padding(.top, 8)
+                        .padding(.leading, 5)
+                        .allowsHitTesting(false)
+                }
+            }
+            HStack {
+                Text("\(customCSS.count)자")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("지우기", role: .destructive) {
+                    customCSS = ""
+                }
+                .disabled(customCSS.isEmpty)
+            }
+        }
+        .padding()
+        .navigationTitle("사용자 지정 CSS")
+        .inlineTitleDisplayMode()
     }
 }
 

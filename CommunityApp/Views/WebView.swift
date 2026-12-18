@@ -43,6 +43,7 @@ enum ReaderFontSettings {
     static let fontKey = "reader.font"
     static let sizeKey = "reader.fontSize"
     static let lineHeightKey = "reader.lineHeight"
+    static let customCSSKey = "reader.customCSS"
 
     /// Picker choices: raw value stored, label shown.
     static let fonts: [(raw: String, label: String)] = [
@@ -89,6 +90,14 @@ enum ReaderFontSettings {
         if size > 0 {
             let px = Int(min(max(size, 12), 26).rounded())
             rules.append("body,p,li,td,th{font-size:\(px)px!important}")
+        }
+        // User-authored CSS, appended last so it wins over the
+        // font rules above. Injected as a style element's text
+        // (never parsed as HTML), reader mode only.
+        let custom = (defaults.string(forKey: customCSSKey) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !custom.isEmpty {
+            rules.append(String(custom.prefix(20_000)))
         }
         return rules.isEmpty ? nil : rules.joined()
     }
