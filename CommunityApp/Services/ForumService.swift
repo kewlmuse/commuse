@@ -2857,6 +2857,8 @@ final class ForumService {
         let embedded = embeddedDataHints(html: html, boardLinkCount: boardLikePaths.count)
         var lines = ["URL: \(urlString)"]
         if !embedded.isEmpty { lines += [""] + embedded }
+        let pagination = paginationHints(html: html, baseURL: baseURL)
+        if !pagination.isEmpty { lines += [""] + pagination }
         lines += ["", "링크 경로 패턴 (개수순):"]
         for (shape, entry) in shapes.sorted(by: { $0.value.count > $1.value.count }).prefix(40) {
             lines.append("- \(shape) ×\(entry.count)")
@@ -2911,6 +2913,55 @@ final class ForumService {
     /// stay, truncated; post titles, authors, member/post ids,
     /// body-like and credential-like fields become placeholders
     /// ("<string>", 123). Total sample text is capped.
+    /// Pagination evidence for AI analysis: page links/params in
+    /// anchors and any embedded `pagination` object keys. Without
+    /// this, AIs saw a `pagination` field in postsData but no URL
+    /// rule, refused to invent one, and shipped fetchURL that
+    /// returns null past page 1 — a page-1-only config.
+    private func paginationHints(html: String, baseURL: URL) -> [String] {
+        var patterns: [String: Int] = [:]
+        var examples: [String: String] = [:]
+        for link in parseRichLinks(html: html, baseURL: baseURL) {
+            guard let resolved = URL(string: link.url, relativeTo: baseURL)?.absoluteURL,
+                  isSameHost(resolved.absoluteString, as: baseURL) else { continue }
+            let path = resolved.path
+            let query = resolved.query ?? ""
+            var pattern: String? = nil
+            if let match = query.range(of: "(?:^|&)(page|p|pg|pageNo|page_no|offset|start)=(\\d+)",
+                                        options: .regularExpression) {
+                let param = String(query[match]).split(separator: "=").first?
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "&")) ?? "page"
+                pattern = "\(path)?\(param)={n}"
+            } else if path.range(of: "/page/\\d+/?$", options: .regularExpression) != nil {
+                pattern = path.replacingOccurrences(of: "\\d+/?$", with: "{n}",
+                                                     options: .regularExpression)
+            } else if path.range(of: "^/[A-Za-z][A-Za-z0-9_-]*/\\d+/?$",
+                                  options: .regularExpression) != nil,
+                      ["다음", "이전", "next", "prev", "more"].contains(where: {
+                          link.title.lowercased().contains($0)
+                      }) || Int(link.title.trimmingCharacters(in: .whitespaces)) != nil {
+                pattern = path.replacingOccurrences(of: "\\d+/?$", with: "{n}",
+                                                     options: .regularExpression)
+            }
+            guard let pattern else { continue }
+            patterns[pattern, default: 0] += 1
+            if examples[pattern] == nil {
+                examples[pattern] = "\(path)\(query.isEmpty ? "" : "?\(query)") — \(link.title.prefix(20))"
+            }
+        }
+        var lines: [String] = []
+        if !patterns.isEmpty {
+            lines.append("페이지네이션 힌트 (실제 링크에서 관찰; fetchURL/paginationParam 근거):")
+            for (pattern, count) in patterns.sorted(by: { $0.value > $1.value }).prefix(6) {
+                lines.append("- \(pattern) ×\(count)  예: \(examples[pattern] ?? "")")
+            }
+        }
+        if html.range(of: "\"?pagination\"?\\s*[:=]\\s*\\{", options: .regularExpression) != nil {
+            lines.append("- 내장 pagination 객체 있음 (postsData 샘플/필드 목록 참고). 페이지 URL 규칙은 위 링크 패턴을 따르세요.")
+        }
+        return lines
+    }
+
     private func embeddedDataHints(html: String, boardLinkCount: Int) -> [String] {
         func count(_ pattern: String, in text: String) -> Int {
             guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return 0 }
@@ -3218,6 +3269,32 @@ final class ForumService {
                 guard names >= 5 || urls >= 5 || isPostsData else { continue }
                 maxEmbeddedNames = max(maxEmbeddedNames, names)
                 hints.append("- \(name): 약 \(blob.count / 1024)KB 리터럴, name/title 키 \(names)개, URL/경로 후보 \(urls)개")
+                if isPostsData, blob.hasPrefix("{") {
+                    // Full field inventory: the sanitized sample is
+                    // capped at 14 fields, so a comment-count field
+                    // past the cap looked "unconfirmed" and AIs
+                    // left comments empty. List every key name
+                    // (names only, no values) so presence/absence
+                    // of e.g. a comment count is explicit.
+                    let top = fields(in: blob)
+                    hints.append("    \(name) 최상위 필드: \(top.map(\.key).joined(separator: ", "))")
+                    for field in top where field.value.hasPrefix("[") {
+                        var keys: [String] = []
+                        for object in splitTopLevelObjects(in: field.value).prefix(5) {
+                            for key in fields(in: object).map(\.key) where !keys.contains(key) {
+                                keys.append(key)
+                            }
+                        }
+                        guard !keys.isEmpty else { continue }
+                        let commentKeys = keys.filter {
+                            $0.lowercased().contains("comment") || $0.lowercased().contains("reply")
+                        }
+                        hints.append("    \(name).\(field.key)[] 필드 전체: \(keys.joined(separator: ", "))"
+                            + (commentKeys.isEmpty
+                                ? " (댓글수 필드 없음 — comments는 비워 두세요)"
+                                : " (댓글수 후보: \(commentKeys.joined(separator: ", ")))"))
+                    }
+                }
                 if sampleBudget > 0 {
                     let samples = sampleLines(name: name, blob: blob, budget: sampleBudget)
                     sampleBudget -= samples.reduce(0) { $0 + $1.count }
@@ -3354,6 +3431,19 @@ final class ForumService {
         - function fetchURL(url, page, board) -> 문자열 또는 null (선택).
           게시판 N페이지를 fetch할 URL. null이면 더 없음/해당 없음.
           없으면 앱이 게시판 URL + paginationParam으로 fetch합니다.
+          구조 요약의 "페이지네이션 힌트"가 실제 링크에서 관찰한
+          패턴(?page={n}, /board/{n} 등)이니, 그 패턴대로 fetchURL을
+          구현하세요 — 힌트에 근거한 규칙은 지어내기가 아닙니다.
+          힌트가 ?page={n} 형태면 paginationParam도 그 파라미터
+          이름으로 맞추세요. 페이지 2 이상에서 무조건 null을 반환하면
+          1페이지 전용 설정이 되니, 근거가 있는데도 그렇게 하지
+          마세요. 힌트가 전혀 없을 때만 흔한 ?page=N을 paginationParam
+          으로 두고 fetchURL은 생략하세요.
+        - 집계 게시판(새글/모아보기/공감글 등) 주의: 글 id만으로
+          "게시판 URL/id"를 만들면 원래 게시판이 아닌 집계 경로로
+          가서 404가 될 수 있습니다. 샘플에 글별 URL/게시판 경로
+          필드(board, slug, url 등)가 있으면 그걸로 글 URL을 만들고,
+          없으면 그 한계를 감수하되 작성자는 비워 두세요.
         - 변환 전용입니다: fetch/XMLHttpRequest/WebSocket, window/document/
           DOM, localStorage, console, 타이머, 비동기, 호스트 객체를 쓰지
           마세요. 쿠키/세션/인증 헤더는 앱만 다루고 스크립트는 보지 못합니다.
@@ -3371,7 +3461,11 @@ final class ForumService {
           타입은 이 샘플을 근거로 작성하세요. 예: menus 샘플에
           title/url/children이 있으면 children을 재귀 순회하고,
           postsData 샘플에 id/title/author가 있으면 글 id로 작성자를
-          대응시키세요. "<string>", "<string-id>", 123 같은 자리표시자는
+          대응시키세요. postsData에는 "필드 전체" 목록이 따로 있으니
+          댓글수 등 샘플에서 잘린 필드는 그 목록으로 확인하세요 —
+          목록에 댓글수 후보가 있으면 comments에 연결하고, "댓글수
+          필드 없음"이라고 적혀 있으면 비워 두세요.
+          "<string>", "<string-id>", 123 같은 자리표시자는
           실제 값이 아니니 하드코딩하지 말고, 샘플에 없는 필드는
           있다고 가정하지 마세요. 샘플이 근거를 주면 생성을 멈추지
           말고 그 형태대로 스크립트를 완성하세요.
@@ -3410,7 +3504,8 @@ final class ForumService {
                       comments: null, notice: false }];
           }
           function fetchURL(url, page, board) {
-            return page <= 1 ? url : null;
+            if (page <= 1) return url;
+            return url + (url.indexOf("?") === -1 ? "?" : "&") + "page=" + page;
           }
 
         확실하지 않은 필드는 null(스크립트 행에서는 null/생략)로 두세요.
