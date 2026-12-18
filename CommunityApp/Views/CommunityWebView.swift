@@ -302,10 +302,10 @@ struct CommunityWebView: View {
                         }
                     }
                     Picker("글자 크기 (최소)", selection: $readerFontSize) {
-                        Text("사이트 기본").tag(0.0)
-                        ForEach([14.0, 15.0, 16.0, 17.0, 18.0,
-                                 20.0, 22.0], id: \.self) { size in
-                            Text("\(Int(size))").tag(size)
+                            ForEach(ReaderFontSettings.sizeOptions,
+                                    id: \.value) { option in
+                                Text(option.label).tag(option.value)
+                            }
                         }
                     }
                     Picker("줄간격", selection: $readerLineHeight) {

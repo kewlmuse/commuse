@@ -1078,6 +1078,13 @@ struct SettingsView: View {
     @AppStorage(ReaderFontSettings.customCSSKey)
     private var readerCustomCSS = ""
 
+    /// Preview size for the chosen floor (Dynamic Type steps
+    /// included), capped so AX steps don't blow up Settings.
+    private var previewFontSize: Double {
+        Double(min(ReaderFontSettings.resolvedSize(readerFontSize)
+                   ?? 17, 34))
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -1122,10 +1129,10 @@ struct SettingsView: View {
                         }
                     }
                     Picker("글자 크기 (최소)", selection: $readerFontSize) {
-                        Text("사이트 기본").tag(0.0)
-                        ForEach([14.0, 15.0, 16.0, 17.0, 18.0,
-                                 20.0, 22.0], id: \.self) { size in
-                            Text("\(Int(size))").tag(size)
+                            ForEach(ReaderFontSettings.sizeOptions,
+                                    id: \.value) { option in
+                                Text(option.label).tag(option.value)
+                            }
                         }
                     }
                     Picker("줄간격", selection: $readerLineHeight) {
@@ -1138,11 +1145,9 @@ struct SettingsView: View {
                     }
                     Text("리더 모드 미리보기입니다. 글꼴과 크기, 줄간격이 글 본문에 이렇게 적용됩니다.")
                         .font(readerFont == "serif"
-                              ? .system(size: readerFontSize > 0
-                                        ? readerFontSize : 17,
+                              ? .system(size: previewFontSize,
                                         design: .serif)
-                              : .system(size: readerFontSize > 0
-                                        ? readerFontSize : 17))
+                              : .system(size: previewFontSize))
                         .lineSpacing(readerLineHeight > 0
                                      ? (readerLineHeight - 1.2) * 10 : 2)
                         .foregroundStyle(.secondary)

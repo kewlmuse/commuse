@@ -66,6 +66,73 @@ enum ReaderFontSettings {
         }
     }
 
+    /// Apple Dynamic Type steps with their body-text point
+    /// sizes, used as the minimum-size floor. Stored value
+    /// is -(index + 1); -100 means follow the system setting.
+    static let dynamicTypeSteps: [(label: String, px: Int)] = [
+        ("xSmall", 14), ("Small", 15), ("Medium", 16),
+        ("Large", 17), ("xLarge", 19), ("xxLarge", 21),
+        ("xxxLarge", 23), ("AX1", 28), ("AX2", 33),
+        ("AX3", 40), ("AX4", 47), ("AX5", 53),
+    ]
+    static let followSystemValue = -100.0
+
+    /// Size picker choices shared by Settings and the post
+    /// view's more menu: site default, follow system,
+    /// Dynamic Type steps, then plain px values.
+    static var sizeOptions: [(value: Double, label: String)] {
+        [(0.0, "사이트 기본"),
+         (followSystemValue, "시스템 설정 따르기")]
+            + dynamicTypeSteps.enumerated().map {
+                (Double(-($0.offset + 1)),
+                 "Dynamic Type \($0.element.label)")
+            }
+            + [14.0, 15.0, 16.0, 17.0, 18.0, 20.0, 22.0].map {
+                ($0, "\(Int($0))")
+            }
+    }
+
+    /// Resolve a stored size value to px, or nil for the
+    /// site default. Positive = px as-is, negative =
+    /// Dynamic Type step / follow system.
+    static func resolvedSize(_ value: Double) -> Int? {
+        if value > 0 {
+            return Int(min(max(value, 12), 60).rounded())
+        }
+        if value == followSystemValue {
+            return systemDynamicTypePx()
+        }
+        let index = Int(-value) - 1
+        guard dynamicTypeSteps.indices.contains(index) else {
+            return nil
+        }
+        return dynamicTypeSteps[index].px
+    }
+
+    /// The device's current Dynamic Type body size.
+    /// macOS has no Dynamic Type setting; Large (17) there.
+    private static func systemDynamicTypePx() -> Int {
+        #if os(iOS)
+        switch UIApplication.shared.preferredContentSizeCategory {
+        case .extraSmall: return 14
+        case .small: return 15
+        case .medium: return 16
+        case .large: return 17
+        case .extraLarge: return 19
+        case .extraExtraLarge: return 21
+        case .extraExtraExtraLarge: return 23
+        case .accessibilityMedium: return 28
+        case .accessibilityLarge: return 33
+        case .accessibilityExtraLarge: return 40
+        case .accessibilityExtraExtraLarge: return 47
+        case .accessibilityExtraExtraExtraLarge: return 53
+        default: return 17
+        }
+        #else
+        return 17
+        #endif
+    }
+
     /// Minimum font size in px, or nil at the site default.
     /// Applied by JS measurement (see WebViewModel), not CSS:
     /// a stylesheet cannot reference an element's original
@@ -74,9 +141,7 @@ enum ReaderFontSettings {
     /// computed sizes and only raising the ones below the
     /// floor keeps headings and large text untouched.
     static func minFontSize(defaults: UserDefaults = .standard) -> Int? {
-        let size = defaults.double(forKey: sizeKey)
-        guard size > 0 else { return nil }
-        return Int(min(max(size, 12), 26).rounded())
+        resolvedSize(defaults.double(forKey: sizeKey))
     }
 
     /// CSS for the current settings, or nil when every axis is
