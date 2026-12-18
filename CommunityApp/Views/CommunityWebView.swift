@@ -290,33 +290,63 @@ struct CommunityWebView: View {
             // the dots button and opens reliably.
             Menu {
                 // Quick reader typography, same values as
-                // Settings → 리더 모드. Pickers inside a Menu
-                // render as submenus with a checkmark on the
-                // current value; changes apply to the open
-                // post right away (defaults observer).
+                // Settings → 리더 모드, split into one submenu
+                // per axis (size / spacing / family) so the
+                // long size list does not flatten into this
+                // menu. Checkmark buttons, not Pickers: a
+                // Picker inside a Menu adds its own submenu
+                // level. Changes apply to the open post right
+                // away (defaults observer).
                 Menu {
-                    Picker("글꼴", selection: $readerFont) {
-                        ForEach(ReaderFontSettings.fonts,
-                                id: \.raw) { font in
-                            Text(font.label).tag(font.raw)
-                        }
-                    }
-                    Picker("글자 크기 (최소)", selection: $readerFontSize) {
-                        ForEach(ReaderFontSettings.sizeOptions,
-                                id: \.value) { option in
-                            Text(option.label).tag(option.value)
-                        }
-                    }
-                    Picker("줄간격", selection: $readerLineHeight) {
-                        Text("사이트 기본").tag(0.0)
-                        ForEach([1.4, 1.6, 1.8, 2.0],
-                                id: \.self) { height in
-                            Text(String(format: "%.1f", height))
-                                .tag(height)
+                    ForEach(ReaderFontSettings.sizeOptions,
+                            id: \.value) { option in
+                        Button(action: { readerFontSize = option.value }) {
+                            if readerFontSize == option.value {
+                                Label(option.label, systemImage: "checkmark")
+                            } else {
+                                Text(option.label)
+                            }
                         }
                     }
                 } label: {
-                    Label("글꼴 설정", systemImage: "textformat.size")
+                    Label("글자 크기 (최소)", systemImage: "textformat.size")
+                }
+                Menu {
+                    Button(action: { readerLineHeight = 0.0 }) {
+                        if readerLineHeight == 0.0 {
+                            Label("사이트 기본", systemImage: "checkmark")
+                        } else {
+                            Text("사이트 기본")
+                        }
+                    }
+                    ForEach([1.4, 1.6, 1.8, 2.0],
+                            id: \.self) { height in
+                        Button(action: { readerLineHeight = height }) {
+                            if readerLineHeight == height {
+                                Label(String(format: "%.1f", height),
+                                      systemImage: "checkmark")
+                            } else {
+                                Text(String(format: "%.1f", height))
+                            }
+                        }
+                    }
+                } label: {
+                    Label("줄간격",
+                          systemImage: "arrow.up.and.down.text.horizontal")
+                }
+                Menu {
+                    ForEach(ReaderFontSettings.fonts,
+                            id: \.raw) { font in
+                        Button(action: { readerFont = font.raw }) {
+                            if readerFont == font.raw {
+                                Label(font.label, systemImage: "checkmark")
+                            } else {
+                                Text(font.label)
+                            }
+                        }
+                    }
+                } label: {
+                    Label("글꼴", systemImage: "textformat")
                 }
                 ShareLink(item: model.currentURL,
                           subject: Text(shareTitle),
