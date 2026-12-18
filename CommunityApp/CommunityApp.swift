@@ -9,6 +9,14 @@ struct CommunityApp: App {
     private var hiddenTabsRaw = ""
     @AppStorage(LanguageSettings.key)
     private var language = "system"
+    @AppStorage(ThemeStore.selectedKey)
+    private var themeID = "system"
+    @AppStorage(ThemeStore.customKey)
+    private var customThemesJSON = "[]"
+    private var theme: AppTheme {
+        ThemeStore.current(selectedID: themeID,
+                           customJSON: customThemesJSON)
+    }
     init() { WebViewModel.warmUp() }
     var body: some Scene {
         WindowGroup {
@@ -49,6 +57,9 @@ struct CommunityApp: App {
                         .firstVisibleTab(hiddenTabsRaw)
                 }
             }
+            .tint(theme.accent)
+            .preferredColorScheme(theme.scheme)
+            .environment(\.appTheme, theme)
             .environment(\.locale,
                          LanguageSettings.locale(for: language))
             .environmentObject(store)

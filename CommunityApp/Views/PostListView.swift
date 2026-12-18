@@ -123,7 +123,8 @@ struct PostListView: View {
                 .refreshable { await load() }
             }
         }
-        .navigationTitle(forum.name)
+        .themedList()
+            .navigationTitle(forum.name)
         .inlineTitleDisplayMode()
         .toolbar {
             // "View as web" lives here now, not as a row in the list.

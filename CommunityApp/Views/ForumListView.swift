@@ -176,7 +176,8 @@ struct ForumListView: View {
                 .refreshable { await refresh() }
             }
         }
-        .navigationTitle(community.name)
+        .themedList()
+            .navigationTitle(community.name)
         .inlineTitleDisplayMode()
         .toolbar {
             // `.topBarLeading` / `.topBarTrailing` are iOS-only; on macOS

@@ -144,6 +144,7 @@ struct ContentView: View {
             }
             .communityListSearchable(isPresented: showSearch,
                                      text: $searchText)
+            .themedList()
             .navigationTitle("커뮤니티")
             .toolbar {
                 // `.topBarLeading` / `.topBarTrailing` are iOS-only; on macOS
@@ -466,6 +467,7 @@ struct CommunityIconView: View {
     let fallbackIcon: String
     var size: CGFloat = 28
     @State private var favicon: PlatformImage?
+    @Environment(\.appTheme) private var theme
 
     var body: some View {
         Group {
@@ -478,14 +480,14 @@ struct CommunityIconView: View {
             } else {
                 Image(systemName: fallbackIcon)
                     .font(.system(size: size * 0.55))
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(theme.accent ?? .blue)
             }
         }
         .frame(width: size, height: size)
-        .background(favicon != nil ? Color.white : Color.blue.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+        .background(favicon != nil ? Color.white : (theme.accent ?? Color.blue).opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: theme.cornerRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+            RoundedRectangle(cornerRadius: theme.cornerRadius, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08))
         )
         .task(id: urlString) {
@@ -775,6 +777,7 @@ struct HistoryView: View {
                     }
                 }
             }
+            .themedList()
             .navigationTitle("기록")
             #if os(iOS)
             .searchable(text: $searchText,
@@ -870,6 +873,7 @@ struct FavoriteForumsView: View {
                     }
                 }
             }
+            .themedList()
             .navigationTitle("즐겨찾기")
         }
     }
@@ -1141,6 +1145,12 @@ struct SettingsView: View {
                         LanguageSettings.apply(raw)
                     }
                 }
+                Section("테마") {
+                    ListChevronNavigationLink(
+                        destination: ThemeSettingsView()) {
+                        Label("테마", systemImage: "paintpalette")
+                    }
+                }
                 Section("목록") {
                     Toggle("목록 꺾쇠 표시",
                            isOn: $showListChevron)
@@ -1238,6 +1248,7 @@ struct SettingsView: View {
                     }
                 }
             }
+            .themedList()
             .navigationTitle("설정")
         }
     }
