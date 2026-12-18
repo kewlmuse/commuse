@@ -202,11 +202,13 @@ struct ThemeSettingsView: View {
                             Spacer()
                             if selectedID == theme.id {
                                 Image(systemName: "checkmark")
-                                    .foregroundStyle(.tint)
+                                    .fontWeight(.bold)
+                                    .foregroundStyle(theme.accent ?? Color.accentColor)
                             }
                         }
                     }
                     .buttonStyle(.plain)
+                    .contentShape(Rectangle())
                     .contextMenu {
                         Button("복제해서 편집") {
                             var copy = theme
