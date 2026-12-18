@@ -33,6 +33,67 @@ enum PostLinkDestination {
     case importConfig(URL)
 }
 
+/// Reader-mode typography override, set in the Settings tab
+/// and persisted in UserDefaults. Each axis defaults to the
+/// site's own styling ("site" font, 0 size, 0 line height),
+/// so nothing changes until the user picks something. The
+/// CSS is injected only while reader mode is on for the site;
+/// toggling reader mode off restores the original page.
+enum ReaderFontSettings {
+    static let fontKey = "reader.font"
+    static let sizeKey = "reader.fontSize"
+    static let lineHeightKey = "reader.lineHeight"
+
+    /// Picker choices: raw value stored, label shown.
+    static let fonts: [(raw: String, label: String)] = [
+        ("site", "사이트 기본"),
+        ("system", "시스템"),
+        ("serif", "명조"),
+        ("sans", "고딕"),
+    ]
+
+    private static func fontFamily(_ raw: String) -> String? {
+        switch raw {
+        case "system":
+            return "-apple-system,BlinkMacSystemFont,sans-serif"
+        case "serif":
+            return "\"AppleMyungjo\",\"Nanum Myeongjo\",Georgia,serif"
+        case "sans":
+            return "\"Apple SD Gothic Neo\",\"Malgun Gothic\",sans-serif"
+        default:
+            return nil
+        }
+    }
+
+    /// CSS for the current settings, or nil when every axis is
+    /// at the site default. Family and line height apply
+    /// broadly (icon fonts excluded); size applies to body
+    /// text elements only, so headings and meta keep their
+    /// relative scale.
+    static func css(defaults: UserDefaults = .standard) -> String? {
+        let family = fontFamily(defaults.string(forKey: fontKey) ?? "site")
+        let size = defaults.double(forKey: sizeKey)
+        let lineHeight = defaults.double(forKey: lineHeightKey)
+        var rules: [String] = []
+        if family != nil || lineHeight > 0 {
+            var decls: [String] = []
+            if let family { decls.append("font-family:\(family)!important") }
+            if lineHeight > 0 {
+                let lh = min(max(lineHeight, 1.2), 2.4)
+                decls.append("line-height:\(String(format: "%.2f", lh))!important")
+            }
+            rules.append("body,body *:not(i):not([class*=\"icon\"])"
+                + ":not([class*=\"fa-\"]){"
+                + decls.joined(separator: ";") + "}")
+        }
+        if size > 0 {
+            let px = Int(min(max(size, 12), 26).rounded())
+            rules.append("body,p,li,td,th{font-size:\(px)px!important}")
+        }
+        return rules.isEmpty ? nil : rules.joined()
+    }
+}
+
 final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
     let webView: WKWebView
     /// This view is a post page, so reader mode is available.
@@ -129,6 +190,19 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
                     forMainFrameOnly: true)
                 config.userContentController.addUserScript(hideScript)
             }
+            // Reader typography override, applied from the first
+            // paint so text doesn't reflow after reveal. Tagged
+            // so the toggle / settings change can swap it live.
+            if let css = ReaderFontSettings.css() {
+                let fontScript = WKUserScript(
+                    source: "(function(){if(window.__commuseReaderEnabled===false)return;"
+                        + "var st=document.createElement('style');st.id='commuse-reader-font';st.textContent="
+                        + Self.jsStringLiteral(css)
+                        + ";(document.head||document.documentElement).appendChild(st);})();",
+                    injectionTime: .atDocumentStart,
+                    forMainFrameOnly: true)
+                config.userContentController.addUserScript(fontScript)
+            }
             let script = WKUserScript(source: Self.readerScript,
                                       injectionTime: .atDocumentEnd,
                                       forMainFrameOnly: true)
@@ -157,6 +231,16 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
         super.init()
         webView.navigationDelegate = self
         observeWebViewState()
+        if readerMode {
+            // Typography settings changed (Settings tab, or the
+            // reader toggle writing its own key): re-apply live
+            // so an open post reflects the new font immediately.
+            NotificationCenter.default
+                .publisher(for: UserDefaults.didChangeNotification)
+                .receive(on: RunLoop.main)
+                .sink { [weak self] _ in self?.applyReaderFont() }
+                .store(in: &cancellables)
+        }
         if readerMode {
             webView.configuration.userContentController
                 .add(WeakScriptHandler(owner: self), name: "commuseLink")
@@ -227,6 +311,25 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
         return "'\(escaped)'"
     }
 
+    /// Swap the typography override style in place. Removed
+    /// entirely when reader mode is off or every axis is back
+    /// at the site default.
+    func applyReaderFont() {
+        guard readerMode else { return }
+        let css = readerEnabled ? ReaderFontSettings.css() : nil
+        let js: String
+        if let css {
+            js = "(function(){var st=document.getElementById('commuse-reader-font');"
+                + "if(!st){st=document.createElement('style');st.id='commuse-reader-font';"
+                + "(document.head||document.documentElement).appendChild(st);}"
+                + "st.textContent=" + Self.jsStringLiteral(css) + ";})();"
+        } else {
+            js = "(function(){var st=document.getElementById('commuse-reader-font');"
+                + "if(st)st.remove();})();"
+        }
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
     func goBack() { webView.goBack() }
     func goForward() { webView.goForward() }
     func reload() { webView.reload() }
@@ -250,6 +353,7 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
                     + "if(st)st.remove();})();"
         }
         webView.evaluateJavaScript(js, completionHandler: nil)
+        applyReaderFont()
     }
 
     /// Link routing in the post view: another post pushes a new
@@ -445,6 +549,10 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
                 "window.__commuseReaderEnabled=\(readerEnabled ? "true" : "false");"
                     + "if(window.__commuseSetReader)window.__commuseSetReader(\(readerEnabled ? "true" : "false"));",
                 completionHandler: nil)
+            // The documentStart font script seeds the initial
+            // settings; sync the current ones (they may have
+            // changed since this view was created).
+            applyReaderFont()
         }
         // Reveal once the DOM is parsed (reader script applied,
         // dark background painted) — didFinish waits for ads and

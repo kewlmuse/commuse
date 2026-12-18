@@ -1069,6 +1069,12 @@ struct SettingsView: View {
     private var hiddenTabsRaw = ""
     @AppStorage(AIFeatureSettings.enabledKey)
     private var aiEnabled = true
+    @AppStorage(ReaderFontSettings.fontKey)
+    private var readerFont = "site"
+    @AppStorage(ReaderFontSettings.sizeKey)
+    private var readerFontSize = 0.0
+    @AppStorage(ReaderFontSettings.lineHeightKey)
+    private var readerLineHeight = 0.0
 
     var body: some View {
         NavigationStack {
@@ -1104,6 +1110,39 @@ struct SettingsView: View {
                         }
                     }
                     Label("설정", systemImage: "gearshape")
+                        .foregroundStyle(.secondary)
+                }
+                Section("리더 모드") {
+                    Picker("글꼴", selection: $readerFont) {
+                        ForEach(ReaderFontSettings.fonts,
+                                id: \.raw) { font in
+                            Text(font.label).tag(font.raw)
+                        }
+                    }
+                    Picker("글자 크기", selection: $readerFontSize) {
+                        Text("사이트 기본").tag(0.0)
+                        ForEach([14.0, 15.0, 16.0, 17.0, 18.0,
+                                 20.0, 22.0], id: \.self) { size in
+                            Text("\(Int(size))").tag(size)
+                        }
+                    }
+                    Picker("줄간격", selection: $readerLineHeight) {
+                        Text("사이트 기본").tag(0.0)
+                        ForEach([1.4, 1.6, 1.8, 2.0],
+                                id: \.self) { height in
+                            Text(String(format: "%.1f", height))
+                                .tag(height)
+                        }
+                    }
+                    Text("리더 모드 미리보기입니다. 글꼴과 크기, 줄간격이 글 본문에 이렇게 적용됩니다.")
+                        .font(readerFont == "serif"
+                              ? .system(size: readerFontSize > 0
+                                        ? readerFontSize : 17,
+                                        design: .serif)
+                              : .system(size: readerFontSize > 0
+                                        ? readerFontSize : 17))
+                        .lineSpacing(readerLineHeight > 0
+                                     ? (readerLineHeight - 1.2) * 10 : 2)
                         .foregroundStyle(.secondary)
                 }
                 Section("AI") {
