@@ -9,8 +9,35 @@ import AppKit
 typealias PlatformImage = NSImage
 #endif
 
+/// A web URL shared to Commuse from another app. Reader mode
+/// for post-like URLs (deep path or an id-ish query), plain
+/// web view for a site/board front page; hide selectors come
+/// from the matching community's AI config when there is one.
+private struct SharedLink: Identifiable {
+    let url: URL
+    let readerMode: Bool
+    let hideSelectors: [String]
+    var id: String { url.absoluteString }
+
+    init(url: URL, communities: [Community]) {
+        self.url = url
+        let pathDepth = url.pathComponents.filter { $0 != "/" }.count
+        let query = url.query?.lowercased() ?? ""
+        let idQuery = ["id=", "no=", "idx=", "wr_id=", "document_srl="]
+            .contains { query.contains($0) }
+        self.readerMode = pathDepth >= 2 || idQuery
+        let host = url.host?.lowercased() ?? ""
+        self.hideSelectors = communities.first {
+            URL(string: $0.url)?.host?.lowercased() == host
+        }?.siteConfig?.readerHideSelectors ?? []
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject private var store: CommunityStore
+    /// Selected tab, so a shared URL/config arriving while
+    /// another tab is up switches back to this tab first.
+    @Binding var selectedTab: Int
     #if os(iOS)
     @Environment(\.editMode) private var editMode
     #else
@@ -31,6 +58,7 @@ struct ContentView: View {
     @State private var pendingAnalysis: Community?
     @State private var pendingAnalysisSource: Community?
     @State private var pendingImport: SiteConfig?
+    @State private var sharedLink: SharedLink?
     @State private var importError: String?
     @State private var clipboardCandidate: String?
     @State private var dismissedClipboard: String?
@@ -172,6 +200,18 @@ struct ContentView: View {
                 SiteConfigImportView(config: config)
                     .environmentObject(store)
             }
+            .navigationDestination(isPresented: Binding(
+                get: { sharedLink != nil },
+                set: { if !$0 { sharedLink = nil } }
+            )) {
+                if let link = sharedLink {
+                    CommunityWebView(title: link.url.host ?? "",
+                                     urlString: link.url.absoluteString,
+                                     readerMode: link.readerMode,
+                                     recordHistory: link.readerMode,
+                                     readerHideSelectors: link.hideSelectors)
+                }
+            }
             .alert("설정을 가져오지 못했습니다", isPresented: Binding(
                 get: { importError != nil },
                 set: { if !$0 { importError = nil } }
@@ -212,11 +252,34 @@ struct ContentView: View {
         }
     }
 
-    /// commuse://import deep link, or a .json config file opened
-    /// with Commuse. Preview opens; nothing applies automatically.
+    /// commuse://import deep link, a URL/config shared to
+    /// Commuse from another app's share sheet (forwarded by the
+    /// share extension as commuse://open / commuse://share), or
+    /// a .json config file opened with Commuse. Import preview
+    /// opens; nothing applies automatically.
     private func handleOpenURL(_ url: URL) {
+        selectedTab = 0
         if url.scheme == "commuse" {
-            handleImportText(url.absoluteString)
+            switch url.host {
+            case "open":
+                if let target = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first(where: { $0.name == "url" })?.value,
+                   let targetURL = URL(string: target),
+                   targetURL.scheme == "http" || targetURL.scheme == "https" {
+                    sharedLink = SharedLink(url: targetURL, communities: store.communities)
+                }
+            case "share":
+                // Config file forwarded by the share extension:
+                // base64url JSON, treated as a file import so
+                // v2 script configs keep working (preview gate
+                // still applies). Not the deep-link channel.
+                if let payload = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first(where: { $0.name == "file" })?.value {
+                    handleSharedFilePayload(payload)
+                }
+            default:
+                handleImportText(url.absoluteString)
+            }
             return
         }
         if url.isFileURL {
@@ -242,6 +305,21 @@ struct ContentView: View {
         } catch {
             importError = error.localizedDescription
         }
+    }
+
+    private func handleSharedFilePayload(_ payload: String) {
+        var base64 = payload
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        while base64.count % 4 != 0 { base64 += "=" }
+        guard payload.count <= 256 * 1024 * 2,
+              let data = Data(base64Encoded: base64),
+              data.count <= 256 * 1024,
+              let text = String(data: data, encoding: .utf8) else {
+            importError = "공유된 설정 파일을 해독할 수 없습니다."
+            return
+        }
+        handleImportText(text)
     }
 
     /// Clipboard fallback: if returning to the app with an import
@@ -782,7 +860,7 @@ struct FavoriteForumsView: View {
 /// without installing on a phone.
 #Preview("Communities (full app)") {
     TabView {
-        ContentView()
+        ContentView(selectedTab: .constant(0))
             .tabItem { Label("커뮤니티", systemImage: "person.3.fill") }
         FavoriteForumsView()
             .tabItem { Label("즐겨찾기", systemImage: "star.fill") }
