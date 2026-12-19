@@ -17,6 +17,7 @@ struct ForumListView: View {
     // URLs extraction finds too.
     @State private var usedFallback = false
     @State private var showLoginSheet = false
+    @State private var showCustomization = false
     @State private var showLogoutAlert = false
     @State private var signedIn = false
     @AppStorage(ForumListDisplaySettings.showIconKey)
@@ -240,6 +241,10 @@ struct ForumListView: View {
             }
             #endif
         }
+        .sheet(isPresented: $showCustomization) {
+            ForumListCustomizationSheet(urlString: community.url)
+                .customizationHalfSheet()
+        }
         .sheet(isPresented: $showLoginSheet, onDismiss: { Task { signedIn = await SiteAuth.isSignedIn(community: community) } }) {
             LoginSheetView(community: community)
         }
@@ -273,26 +278,13 @@ struct ForumListView: View {
         .task { await load() }
     }
 
-    /// Forum list display toggles: row icon, favorite star,
-    /// and disclosure chevron. Persisted via AppStorage.
+    /// Opens the customization half sheet over the live
+    /// board list, so display toggles preview in place.
     private var displayMenu: some View {
-        Menu {
-            // A theme-specified axis shows its effective value
-            // and is disabled here; edit it in the theme.
-            Toggle("아이콘 표시", isOn: Binding(
-                get: { effectiveShowIcon }, set: { showIcon = $0 }))
-                .disabled(theme.showForumIcon != nil)
-            Toggle("즐겨찾기 별 표시", isOn: Binding(
-                get: { effectiveShowStar }, set: { showStar = $0 }))
-                .disabled(theme.showFavoriteStar != nil)
-            Toggle("목록 꺾쇠 표시", isOn: Binding(
-                get: { effectiveShowChevron },
-                set: { showChevron = $0 }))
-                .disabled(theme.showListChevron != nil)
-        } label: {
+        Button { showCustomization = true } label: {
             Image(systemName: "slider.horizontal.3")
         }
-        .accessibilityLabel("표시 설정")
+        .accessibilityLabel("목록 커스터마이징")
     }
 
     /// Sign in / sign out menu (person.circle). Login opens the site's
@@ -532,5 +524,57 @@ private struct LoginSheetView: View {
                 }
         }
         .mediumLargeSheet()
+    }
+}
+
+/// Forum-list display toggles in a half sheet over the live
+/// board list. Same AppStorage keys the list reads, so the
+/// background updates as toggles change. A theme-specified
+/// axis shows its effective value and is disabled here;
+/// edit it in the theme.
+struct ForumListCustomizationSheet: View {
+    let urlString: String
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(ForumListDisplaySettings.showIconKey)
+    private var showIcon = true
+    @AppStorage(ForumListDisplaySettings.showStarKey)
+    private var showStar = true
+    @AppStorage(ForumListDisplaySettings.showChevronKey)
+    private var showChevron = true
+    @AppStorage(ThemeStore.selectedKey) private var themeID = "system"
+    @AppStorage(ThemeStore.customKey) private var themeCustomJSON = "[]"
+    @AppStorage(ThemeStore.siteOverridesKey)
+    private var themeOverridesJSON = "{}"
+    private var theme: AppTheme {
+        ThemeStore.effectiveFromDefaults(urlString: urlString)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("게시판 목록") {
+                    Toggle("아이콘 표시", isOn: Binding(
+                        get: { theme.showForumIcon ?? showIcon },
+                        set: { showIcon = $0 }))
+                        .disabled(theme.showForumIcon != nil)
+                    Toggle("즐겨찾기 별 표시", isOn: Binding(
+                        get: { theme.showFavoriteStar ?? showStar },
+                        set: { showStar = $0 }))
+                        .disabled(theme.showFavoriteStar != nil)
+                    Toggle("목록 꺾쇠 표시", isOn: Binding(
+                        get: { theme.showListChevron ?? showChevron },
+                        set: { showChevron = $0 }))
+                        .disabled(theme.showListChevron != nil)
+                }
+            }
+            .themedList()
+            .navigationTitle("목록 커스터마이징")
+            .inlineTitleDisplayMode()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("완료") { dismiss() }
+                }
+            }
+        }
     }
 }

@@ -80,6 +80,7 @@ struct CommunityWebView: View {
     @State private var safariLink: SafariLink?
     @State private var didRecordHistory = false
     @State private var showAskMuse = false
+    @State private var showCustomization = false
     @AppStorage(AIFeatureSettings.enabledKey)
     private var aiEnabled = true
     // Same keys as the Settings tab's reader-mode section, so
@@ -172,6 +173,14 @@ struct CommunityWebView: View {
         .toolbar(.hidden, for: .tabBar)
         #endif
         .inlineTitleDisplayMode()
+        .sheet(isPresented: $showCustomization) {
+            PostViewCustomizationSheet(
+                urlString: urlString,
+                readerEnabled: Binding(
+                    get: { model.readerEnabled },
+                    set: { model.setReaderEnabled($0) }))
+                .customizationHalfSheet()
+        }
         .sheet(isPresented: $showAskMuse) {
             AskMuseSheet(postTitle: shareTitle, postURL: model.currentURL)
         }
@@ -290,6 +299,10 @@ struct CommunityWebView: View {
             // (simulator + phone, iOS 27). An explicit Menu is
             // the dots button and opens reliably.
             Menu {
+                Button { showCustomization = true } label: {
+                    Label("글 보기 커스터마이징",
+                          systemImage: "slider.horizontal.3")
+                }
                 // Quick reader typography, same values as
                 // Settings → 리더 모드, split into one submenu
                 // per axis (size / spacing / family) so the
@@ -491,3 +504,93 @@ extension CommunityWebView {
     .environmentObject(CommunityStore())
 }
 #endif
+
+/// Post-view customization in a half sheet over the live
+/// post: reader mode and typography. Font/size/spacing
+/// write the same defaults the open post observes, so the
+/// background post re-renders as they change. A
+/// theme-specified axis shows its effective value and is
+/// disabled here.
+struct PostViewCustomizationSheet: View {
+    let urlString: String
+    @Binding var readerEnabled: Bool
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(ReaderFontSettings.fontKey)
+    private var readerFont = "site"
+    @AppStorage(ReaderFontSettings.sizeKey)
+    private var readerFontSize = 0.0
+    @AppStorage(ReaderFontSettings.lineHeightKey)
+    private var readerLineHeight = 0.0
+    @AppStorage(ReaderFontSettings.customCSSKey)
+    private var readerCustomCSS = ""
+    @AppStorage(ThemeStore.selectedKey) private var themeID = "system"
+    @AppStorage(ThemeStore.customKey) private var themeCustomJSON = "[]"
+    @AppStorage(ThemeStore.siteOverridesKey)
+    private var themeOverridesJSON = "{}"
+    private var theme: AppTheme {
+        ThemeStore.effectiveFromDefaults(urlString: urlString)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("글 보기") {
+                    Toggle("Reader 모드", isOn: $readerEnabled)
+                    Picker("글꼴", selection: Binding(
+                        get: { theme.readerFont ?? readerFont },
+                        set: { readerFont = $0 })) {
+                        ForEach(ReaderFontSettings.fonts,
+                                id: \.raw) { font in
+                            Text(LocalizedStringKey(font.label))
+                                .tag(font.raw)
+                        }
+                    }
+                    .disabled(theme.readerFont != nil)
+                    Picker("글자 크기 (최소)", selection: Binding(
+                        get: { theme.readerFontSize ?? readerFontSize },
+                        set: { readerFontSize = $0 })) {
+                        ForEach(ReaderFontSettings.sizeOptions,
+                                id: \.value) { option in
+                            Text(LocalizedStringKey(option.label))
+                                .tag(option.value)
+                        }
+                    }
+                    .disabled(theme.readerFontSize != nil)
+                    Picker("줄간격", selection: Binding(
+                        get: { theme.readerLineHeight ?? readerLineHeight },
+                        set: { readerLineHeight = $0 })) {
+                        Text("사이트 기본").tag(0.0)
+                        ForEach([1.4, 1.6, 1.8, 2.0], id: \.self) { height in
+                            Text(String(format: "%.1f", height))
+                                .tag(height)
+                        }
+                    }
+                    .disabled(theme.readerLineHeight != nil)
+                    ListChevronNavigationLink(
+                        destination: ReaderCustomCSSEditView()) {
+                        HStack {
+                            Label("사용자 지정 CSS",
+                                  systemImage: "curlybraces")
+                            Spacer()
+                            Text(readerCustomCSS
+                                .trimmingCharacters(
+                                    in: .whitespacesAndNewlines)
+                                .isEmpty
+                                 ? LocalizedStringKey("없음")
+                                 : LocalizedStringKey("사용 중"))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .themedList()
+            .navigationTitle("글 보기 커스터마이징")
+            .inlineTitleDisplayMode()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("완료") { dismiss() }
+                }
+            }
+        }
+    }
+}

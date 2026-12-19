@@ -22,6 +22,10 @@ struct PostListView: View {
     @AppStorage("postList.showViews") private var showViews = true
     @AppStorage("postList.showLikes") private var showLikes = true
     @AppStorage("postList.showComments") private var showComments = true
+    @AppStorage("postList.showAvatar") private var showAvatar = true
+    @AppStorage("postList.showAuthor") private var showAuthor = true
+    @AppStorage("postList.showDate") private var showDate = true
+    @State private var showCustomization = false
     @AppStorage(ThemeStore.selectedKey) private var themeID = "system"
     @AppStorage(ThemeStore.customKey) private var themeCustomJSON = "[]"
     @AppStorage(ThemeStore.siteOverridesKey)
@@ -147,27 +151,15 @@ struct PostListView: View {
                 }
             }
             ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Toggle("공지 숨기기", isOn: Binding(
-                        get: { theme.hideNotices ?? hideNotices },
-                        set: { hideNotices = $0 }))
-                        .disabled(theme.hideNotices != nil)
-                    Toggle("조회수", isOn: Binding(
-                        get: { theme.showPostViews ?? showViews },
-                        set: { showViews = $0 }))
-                        .disabled(theme.showPostViews != nil)
-                    Toggle("공감수", isOn: Binding(
-                        get: { theme.showPostLikes ?? showLikes },
-                        set: { showLikes = $0 }))
-                        .disabled(theme.showPostLikes != nil)
-                    Toggle("댓글수", isOn: Binding(
-                        get: { theme.showPostComments ?? showComments },
-                        set: { showComments = $0 }))
-                        .disabled(theme.showPostComments != nil)
-                } label: {
-                    Label("설정", systemImage: "ellipsis.circle")
+                Button { showCustomization = true } label: {
+                    Image(systemName: "slider.horizontal.3")
                 }
+                .accessibilityLabel("목록 커스터마이징")
             }
+        }
+        .sheet(isPresented: $showCustomization) {
+            PostListCustomizationSheet(urlString: forum.url)
+                .customizationHalfSheet()
         }
         .task {
             // Previews show their sample rows as-is; only the app fetches.
@@ -437,9 +429,9 @@ struct PostListView: View {
                     showViews: theme.showPostViews ?? showViews,
                     showLikes: theme.showPostLikes ?? showLikes,
                     showComments: theme.showPostComments ?? showComments,
-                    showAvatar: theme.showPostAvatar ?? true,
-                    showAuthor: theme.showPostAuthor ?? true,
-                    showDate: theme.showPostDate ?? true)
+                    showAvatar: theme.showPostAvatar ?? showAvatar,
+                    showAuthor: theme.showPostAuthor ?? showAuthor,
+                    showDate: theme.showPostDate ?? showDate)
     }
 }
 
@@ -847,5 +839,79 @@ struct ForumSkeletonList: View {
         .modifier(SkeletonPulse())
         .allowsHitTesting(false)
         .accessibilityLabel("게시판을 불러오는 중")
+    }
+}
+
+/// Post-list display toggles in a half sheet over the live
+/// post list. Same AppStorage keys the list reads; a
+/// theme-specified axis shows its effective value and is
+/// disabled here.
+struct PostListCustomizationSheet: View {
+    let urlString: String
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("postList.hideNotices") private var hideNotices = false
+    @AppStorage("postList.showViews") private var showViews = true
+    @AppStorage("postList.showLikes") private var showLikes = true
+    @AppStorage("postList.showComments") private var showComments = true
+    @AppStorage("postList.showAvatar") private var showAvatar = true
+    @AppStorage("postList.showAuthor") private var showAuthor = true
+    @AppStorage("postList.showDate") private var showDate = true
+    @AppStorage(ListDisplaySettings.showChevronKey)
+    private var showChevron = true
+    @AppStorage(ThemeStore.selectedKey) private var themeID = "system"
+    @AppStorage(ThemeStore.customKey) private var themeCustomJSON = "[]"
+    @AppStorage(ThemeStore.siteOverridesKey)
+    private var themeOverridesJSON = "{}"
+    private var theme: AppTheme {
+        ThemeStore.effectiveFromDefaults(urlString: urlString)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("글 목록") {
+                    Toggle("공지 숨기기", isOn: Binding(
+                        get: { theme.hideNotices ?? hideNotices },
+                        set: { hideNotices = $0 }))
+                        .disabled(theme.hideNotices != nil)
+                    Toggle("아바타 표시", isOn: Binding(
+                        get: { theme.showPostAvatar ?? showAvatar },
+                        set: { showAvatar = $0 }))
+                        .disabled(theme.showPostAvatar != nil)
+                    Toggle("작성자 표시", isOn: Binding(
+                        get: { theme.showPostAuthor ?? showAuthor },
+                        set: { showAuthor = $0 }))
+                        .disabled(theme.showPostAuthor != nil)
+                    Toggle("날짜 표시", isOn: Binding(
+                        get: { theme.showPostDate ?? showDate },
+                        set: { showDate = $0 }))
+                        .disabled(theme.showPostDate != nil)
+                    Toggle("조회수", isOn: Binding(
+                        get: { theme.showPostViews ?? showViews },
+                        set: { showViews = $0 }))
+                        .disabled(theme.showPostViews != nil)
+                    Toggle("공감수", isOn: Binding(
+                        get: { theme.showPostLikes ?? showLikes },
+                        set: { showLikes = $0 }))
+                        .disabled(theme.showPostLikes != nil)
+                    Toggle("댓글수", isOn: Binding(
+                        get: { theme.showPostComments ?? showComments },
+                        set: { showComments = $0 }))
+                        .disabled(theme.showPostComments != nil)
+                    Toggle("목록 꺾쇠 표시", isOn: Binding(
+                        get: { theme.showListChevron ?? showChevron },
+                        set: { showChevron = $0 }))
+                        .disabled(theme.showListChevron != nil)
+                }
+            }
+            .themedList()
+            .navigationTitle("목록 커스터마이징")
+            .inlineTitleDisplayMode()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("완료") { dismiss() }
+                }
+            }
+        }
     }
 }

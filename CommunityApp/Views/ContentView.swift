@@ -212,7 +212,7 @@ struct ContentView: View {
                 // list reads, so the background preview
                 // updates as they change.
                 CommunityListCustomizationSheet()
-                    .communityListCustomizationSheet()
+                    .customizationHalfSheet()
             }
             .sheet(isPresented: $showAdd, onDismiss: presentPendingAnalysis) {
                 AddSiteView(
@@ -736,37 +736,41 @@ extension View {
     }
     #endif
 
-    /// Community-list customization: a half sheet over the
-    /// live list behind it. The background stays visible
+    /// Screen customization: a half sheet over the live
+    /// screen behind it. The background stays visible
     /// (and interactive at the medium detent) so toggle
     /// changes preview in place; drag up for the large
     /// detent when more room is needed.
     #if os(iOS)
-    func communityListCustomizationSheet() -> some View {
+    func customizationHalfSheet() -> some View {
         self.presentationDetents([.medium, .large])
             .presentationBackgroundInteraction(
                 .enabled(upThrough: .medium))
             .presentationDragIndicator(.visible)
     }
     #else
-    func communityListCustomizationSheet() -> some View {
+    func customizationHalfSheet() -> some View {
         self.frame(minWidth: 420, idealWidth: 520,
                    minHeight: 360, idealHeight: 480)
     }
     #endif
 
     /// From Settings, customization first puts the actual
-    /// community list on screen as the preview background,
-    /// then slides the half sheet up over it.
-    func communityListCustomizationPreview(
-        isPresented: Binding<Bool>) -> some View {
+    /// screen on screen as the preview background, then
+    /// slides the half sheet up over it.
+    func customizationPreview<Content: View, Sheet: View>(
+        isPresented: Binding<Bool>,
+        @ViewBuilder content: @escaping () -> Content,
+        @ViewBuilder sheet: @escaping () -> Sheet) -> some View {
         #if os(iOS)
         fullScreenCover(isPresented: isPresented) {
-            CommunityListCustomizationPreview()
+            HalfSheetCustomizationPreview(content: content,
+                                          sheet: sheet)
         }
         #else
         sheet(isPresented: isPresented) {
-            CommunityListCustomizationPreview()
+            HalfSheetCustomizationPreview(content: content,
+                                          sheet: sheet)
                 .frame(minWidth: 640, idealWidth: 760,
                        minHeight: 560, idealHeight: 720)
         }
@@ -825,10 +829,32 @@ struct HistoryEntry: Codable, Identifiable {
     }
 }
 
+/// Favorites display toggles (customization half sheet),
+/// persisted in UserDefaults; all default to shown.
+enum FavoritesDisplaySettings {
+    static let showStarKey = "favorites.showStar"
+    static let showCommunityIconKey = "favorites.showCommunityIcon"
+    static let showSearchKey = "favorites.showSearch"
+}
+
+/// History display toggles, same pattern as favorites.
+enum HistoryDisplaySettings {
+    static let showIconKey = "history.showIcon"
+    static let showMetaKey = "history.showMeta"
+    static let showSearchKey = "history.showSearch"
+}
+
 struct HistoryView: View {
     @State private var entries: [HistoryEntry]
     @State private var searchText = ""
     @State private var communityFilter: String? = nil
+    @State private var showCustomization = false
+    @AppStorage(HistoryDisplaySettings.showIconKey)
+    private var showIcon = true
+    @AppStorage(HistoryDisplaySettings.showMetaKey)
+    private var showMeta = true
+    @AppStorage(HistoryDisplaySettings.showSearchKey)
+    private var showSearch = true
     private let previewEntries: [HistoryEntry]?
 
     private var communities: [String] {
@@ -866,7 +892,8 @@ struct HistoryView: View {
                         ForEach(visibleEntries) { entry in
                             ListChevronNavigationLink(destination: CommunityWebView(
                                 title: entry.title, urlString: entry.url, readerMode: true)) {
-                                HistoryRowLabel(entry: entry)
+                                HistoryRowLabel(entry: entry, showIcon: showIcon,
+                                            showMeta: showMeta)
                             }
                             .themedListRow()
                         }
@@ -880,14 +907,15 @@ struct HistoryView: View {
             }
             .themedList()
             .navigationTitle("기록")
-            #if os(iOS)
-            .searchable(text: $searchText,
-                        placement: .navigationBarDrawer(displayMode: .always),
-                        prompt: "기록 검색")
-            #else
-            .searchable(text: $searchText, prompt: "기록 검색")
-            #endif
+            .historySearchable(isPresented: showSearch,
+                               text: $searchText)
             .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showCustomization = true } label: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                    .accessibilityLabel("목록 커스터마이징")
+                }
                 if !entries.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
@@ -916,6 +944,120 @@ struct HistoryView: View {
                 }
             }
             .onAppear { if previewEntries == nil { entries = HistoryEntry.load() } }
+            .onChange(of: showSearch) { _, shown in
+                if !shown { searchText = "" }
+            }
+            .sheet(isPresented: $showCustomization) {
+                HistoryCustomizationSheet()
+                    .customizationHalfSheet()
+            }
+        }
+    }
+}
+
+extension View {
+    /// `.searchable` only while the history search toggle is
+    /// on, mirroring the community list.
+    @ViewBuilder
+    func historySearchable(isPresented: Bool,
+                           text: Binding<String>) -> some View {
+        if isPresented {
+            #if os(iOS)
+            searchable(text: text,
+                       placement: .navigationBarDrawer(displayMode: .always),
+                       prompt: "기록 검색")
+            #else
+            searchable(text: text, prompt: "기록 검색")
+            #endif
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func favoritesSearchable(isPresented: Bool,
+                             text: Binding<String>) -> some View {
+        if isPresented {
+            #if os(iOS)
+            searchable(text: text,
+                       placement: .navigationBarDrawer(displayMode: .always),
+                       prompt: "즐겨찾기 검색")
+            #else
+            searchable(text: text, prompt: "즐겨찾기 검색")
+            #endif
+        } else {
+            self
+        }
+    }
+}
+
+/// History display toggles in a half sheet over the live
+/// history list; same AppStorage keys the list reads.
+struct HistoryCustomizationSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(HistoryDisplaySettings.showIconKey)
+    private var showIcon = true
+    @AppStorage(HistoryDisplaySettings.showMetaKey)
+    private var showMeta = true
+    @AppStorage(HistoryDisplaySettings.showSearchKey)
+    private var showSearch = true
+    @AppStorage(ListDisplaySettings.showChevronKey)
+    private var showChevron = true
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("기록") {
+                    Toggle("아이콘 표시", isOn: $showIcon)
+                    Toggle("커뮤니티 · 게시판 · 날짜 표시",
+                           isOn: $showMeta)
+                    Toggle("검색 표시", isOn: $showSearch)
+                    Toggle("목록 꺾쇠 표시", isOn: $showChevron)
+                }
+            }
+            .themedList()
+            .navigationTitle("목록 커스터마이징")
+            .inlineTitleDisplayMode()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("완료") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+/// Favorites display toggles, same half-sheet pattern.
+struct FavoritesCustomizationSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(FavoritesDisplaySettings.showStarKey)
+    private var showStar = true
+    @AppStorage(FavoritesDisplaySettings.showCommunityIconKey)
+    private var showCommunityIcon = true
+    @AppStorage(FavoritesDisplaySettings.showSearchKey)
+    private var showSearch = true
+    @AppStorage(ListDisplaySettings.showChevronKey)
+    private var showChevron = true
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("즐겨찾기") {
+                    Toggle("즐겨찾기 별 표시", isOn: $showStar)
+                    Toggle("커뮤니티 아이콘 표시",
+                           isOn: $showCommunityIcon)
+                    Toggle("검색 표시", isOn: $showSearch)
+                    Toggle("목록 꺾쇠 표시", isOn: $showChevron)
+                }
+            }
+            .themedList()
+            .navigationTitle("목록 커스터마이징")
+            .inlineTitleDisplayMode()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("완료") { dismiss() }
+                }
+            }
         }
     }
 }
@@ -923,11 +1065,13 @@ struct HistoryView: View {
 
 private struct HistoryRowLabel: View {
     let entry: HistoryEntry
+    var showIcon = true
+    var showMeta = true
     @Environment(\.appTheme) private var theme
     var body: some View {
         HStack(alignment: theme.rowAlignment == "center"
                ? .center : .top, spacing: theme.widgetSpacing) {
-            if theme.communityIconPosition != "trailing" {
+            if showIcon, theme.communityIconPosition != "trailing" {
                 CommunityIconView(urlString: entry.url,
                                   fallbackIcon: "globe", size: 24)
             }
@@ -935,11 +1079,13 @@ private struct HistoryRowLabel: View {
                 Text(entry.title)
                     .font(theme.titleFont)
                     .lineLimit(theme.titleLineLimit ?? 2)
-                Text("\(entry.community.map { $0 + " · " } ?? "")\(entry.forum) · \(entry.visitedAt.formatted(date: .abbreviated, time: .shortened))")
-                    .font(theme.metaFont)
-                    .foregroundStyle(.secondary)
+                if showMeta {
+                    Text("\(entry.community.map { $0 + " · " } ?? "")\(entry.forum) · \(entry.visitedAt.formatted(date: .abbreviated, time: .shortened))")
+                        .font(theme.metaFont)
+                        .foregroundStyle(.secondary)
+                }
             }
-            if theme.communityIconPosition == "trailing" {
+            if showIcon, theme.communityIconPosition == "trailing" {
                 Spacer(minLength: 8)
                 CommunityIconView(urlString: entry.url,
                                   fallbackIcon: "globe", size: 24)
@@ -953,18 +1099,39 @@ private struct HistoryRowLabel: View {
 struct FavoriteForumsView: View {
     @EnvironmentObject private var store: CommunityStore
     @EnvironmentObject private var forumStore: ForumStore
+    @State private var searchText = ""
+    @State private var showCustomization = false
+    @AppStorage(FavoritesDisplaySettings.showStarKey)
+    private var showStar = true
+    @AppStorage(FavoritesDisplaySettings.showCommunityIconKey)
+    private var showCommunityIcon = true
+    @AppStorage(FavoritesDisplaySettings.showSearchKey)
+    private var showSearch = true
 
     private var sections: [(community: Community, forums: [Forum])] {
-        store.communities.compactMap { community in
-            let forums = forumStore.favoriteForums(for: community)
+        let query = searchText.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return store.communities.compactMap { community in
+            var forums = forumStore.favoriteForums(for: community)
+            if !query.isEmpty,
+               !community.name.localizedCaseInsensitiveContains(query) {
+                forums = forums.filter {
+                    $0.name.localizedCaseInsensitiveContains(query)
+                }
+            }
             return forums.isEmpty ? nil : (community, forums)
+        }
+    }
+    private var hasFavorites: Bool {
+        store.communities.contains {
+            !forumStore.favoriteForums(for: $0).isEmpty
         }
     }
 
     var body: some View {
         NavigationStack {
             Group {
-                if sections.isEmpty {
+                if !hasFavorites {
                     VStack(spacing: 12) {
                         Image(systemName: "star")
                             .font(.largeTitle)
@@ -972,14 +1139,22 @@ struct FavoriteForumsView: View {
                         Text("즐겨찾기한 게시판이 없습니다")
                             .foregroundStyle(.secondary)
                     }
+                } else if sections.isEmpty {
+                    Text("검색 결과가 없습니다.")
+                        .foregroundStyle(.secondary)
                 } else {
                     List {
                         ForEach(sections, id: \.community.id) { section in
                             Section {
                                 ForEach(section.forums) { forum in
                                     ListChevronNavigationLink(destination: PostListView(forum: forum)) {
-                                        Label(forum.name, systemImage: "star.fill")
-                                            .foregroundStyle(.primary)
+                                        if showStar {
+                                            Label(forum.name, systemImage: "star.fill")
+                                                .foregroundStyle(.primary)
+                                        } else {
+                                            Text(forum.name)
+                                                .foregroundStyle(.primary)
+                                        }
                                     }
                                     .themedListRow()
                                     .swipeActions(edge: .trailing) {
@@ -992,9 +1167,11 @@ struct FavoriteForumsView: View {
                                 }
                             } header: {
                                 HStack(spacing: 6) {
-                                    CommunityIconView(urlString: section.community.url,
-                                                      fallbackIcon: section.community.icon,
-                                                      size: 18)
+                                    if showCommunityIcon {
+                                        CommunityIconView(urlString: section.community.url,
+                                                          fallbackIcon: section.community.icon,
+                                                          size: 18)
+                                    }
                                     ThemedSectionHeader(
                                         title: section.community.name)
                                 }
@@ -1005,6 +1182,23 @@ struct FavoriteForumsView: View {
             }
             .themedList()
             .navigationTitle("즐겨찾기")
+            .favoritesSearchable(isPresented: showSearch,
+                                 text: $searchText)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showCustomization = true } label: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                    .accessibilityLabel("목록 커스터마이징")
+                }
+            }
+            .onChange(of: showSearch) { _, shown in
+                if !shown { searchText = "" }
+            }
+            .sheet(isPresented: $showCustomization) {
+                FavoritesCustomizationSheet()
+                    .customizationHalfSheet()
+            }
         }
     }
 }
@@ -1253,6 +1447,8 @@ struct SettingsView: View {
     @AppStorage(ReaderFontSettings.customCSSKey)
     private var readerCustomCSS = ""
     @State private var showCommunityListCustomization = false
+    @State private var showFavoritesCustomization = false
+    @State private var showHistoryCustomization = false
 
     /// Preview size for the chosen floor (Dynamic Type steps
     /// included), capped so AX steps don't blow up Settings.
@@ -1299,6 +1495,20 @@ struct SettingsView: View {
                     Toggle("즐겨찾기 아닌 목록 표시",
                            isOn: $showNonFavorites)
                     Toggle("설명 표시", isOn: $showDescription)
+                }
+                Section("즐겨찾기 · 기록") {
+                    Button {
+                        showFavoritesCustomization = true
+                    } label: {
+                        Label("즐겨찾기 미리보기로 조정",
+                              systemImage: "star")
+                    }
+                    Button {
+                        showHistoryCustomization = true
+                    } label: {
+                        Label("기록 미리보기로 조정",
+                              systemImage: "clock.arrow.circlepath")
+                    }
                 }
                 Section("탭 바") {
                     ForEach(TabBarSettings.hideableTabs,
@@ -1387,8 +1597,25 @@ struct SettingsView: View {
             }
             .themedList()
             .navigationTitle("설정")
-            .communityListCustomizationPreview(
-                isPresented: $showCommunityListCustomization)
+            .customizationPreview(
+                isPresented: $showCommunityListCustomization) {
+                ContentView(selectedTab: .constant(0),
+                            previewOnly: true)
+            } sheet: {
+                CommunityListCustomizationSheet()
+            }
+            .customizationPreview(
+                isPresented: $showFavoritesCustomization) {
+                FavoriteForumsView()
+            } sheet: {
+                FavoritesCustomizationSheet()
+            }
+            .customizationPreview(
+                isPresented: $showHistoryCustomization) {
+                HistoryView()
+            } sheet: {
+                HistoryCustomizationSheet()
+            }
         }
     }
 }
@@ -1433,16 +1660,19 @@ struct CommunityListCustomizationSheet: View {
     }
 }
 
-/// Settings entry point: the real community list fills the
-/// screen as a live preview background, then the
-/// customization half sheet slides up over it. Dismissing
-/// the sheet leaves the preview too.
-struct CommunityListCustomizationPreview: View {
+/// Settings entry point: the real screen fills the screen
+/// as a live preview background, then the customization
+/// half sheet slides up over it. Dismissing the sheet
+/// leaves the preview too.
+struct HalfSheetCustomizationPreview<Content: View,
+                                     Sheet: View>: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showSheet = false
+    let content: () -> Content
+    let sheet: () -> Sheet
 
     var body: some View {
-        ContentView(selectedTab: .constant(0), previewOnly: true)
+        content()
             .allowsHitTesting(false)
             .task {
                 // Let the preview land first, then slide the
@@ -1452,8 +1682,8 @@ struct CommunityListCustomizationPreview: View {
             }
             .sheet(isPresented: $showSheet,
                    onDismiss: { dismiss() }) {
-                CommunityListCustomizationSheet()
-                    .communityListCustomizationSheet()
+                sheet()
+                    .customizationHalfSheet()
             }
     }
 }
