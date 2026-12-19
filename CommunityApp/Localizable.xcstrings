@@ -4806,6 +4806,17 @@
           }
         }
       }
+    },
+    "미리보기 종료": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End Preview"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

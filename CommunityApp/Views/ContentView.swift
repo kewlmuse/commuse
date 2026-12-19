@@ -41,6 +41,12 @@ struct ContentView: View {
     /// Non-interactive copy shown behind the customization
     /// half sheet; skips clipboard import checks.
     var previewOnly = false
+    /// Set only for the theme import preview: shows a
+    /// 미리보기 종료 toolbar button instead of the
+    /// edit/add/menu items, and disables row swipe/delete
+    /// so previewing cannot mutate the community list.
+    /// Navigation and search stay working.
+    var onEndThemePreview: (() -> Void)? = nil
     #if os(iOS)
     @Environment(\.editMode) private var editMode
     #else
@@ -147,6 +153,7 @@ struct ContentView: View {
                                 let targets = offsets.map { others[$0] }
                                 for target in targets { store.remove(target) }
                             }
+                            .deleteDisabled(onEndThemePreview != nil)
                         } header: {
                             ThemedSectionHeader(title: "커뮤니티")
                         }
@@ -161,48 +168,64 @@ struct ContentView: View {
                 // `.topBarLeading` / `.topBarTrailing` are iOS-only; on macOS
                 // the same items use `.navigation` / `.primaryAction`.
                 #if os(iOS)
-                if showEditButton {
+                if let onEndThemePreview {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("미리보기 종료") {
+                            onEndThemePreview()
+                        }
+                    }
+                } else if showEditButton {
                     ToolbarItem(placement: .topBarLeading) {
                         EditButton()
                     }
                 }
-                if showAddButton {
+                if showAddButton && onEndThemePreview == nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: { showAdd = true }) { Image(systemName: "plus") }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            showListCustomization = true
-                        } label: {
-                            Label("목록 커스터마이징",
-                                  systemImage: "slider.horizontal.3")
-                        }
-                        Button("기본 목록으로 초기화", role: .destructive) { store.reset() }
-                    } label: { Image(systemName: "ellipsis.circle") }
+                if onEndThemePreview == nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button {
+                                showListCustomization = true
+                            } label: {
+                                Label("목록 커스터마이징",
+                                      systemImage: "slider.horizontal.3")
+                            }
+                            Button("기본 목록으로 초기화", role: .destructive) { store.reset() }
+                        } label: { Image(systemName: "ellipsis.circle") }
+                    }
                 }
                 #else
-                if showEditButton {
+                if let onEndThemePreview {
+                    ToolbarItem(placement: .navigation) {
+                        Button("미리보기 종료") {
+                            onEndThemePreview()
+                        }
+                    }
+                } else if showEditButton {
                     ToolbarItem(placement: .navigation) {
                         Button(macEditing ? LocalizedStringKey("완료") : LocalizedStringKey("편집")) { macEditing.toggle() }
                     }
                 }
-                if showAddButton {
+                if showAddButton && onEndThemePreview == nil {
                     ToolbarItem(placement: .primaryAction) {
                         Button(action: { showAdd = true }) { Image(systemName: "plus") }
                     }
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button {
-                            showListCustomization = true
-                        } label: {
-                            Label("목록 커스터마이징",
-                                  systemImage: "slider.horizontal.3")
-                        }
-                        Button("기본 목록으로 초기화", role: .destructive) { store.reset() }
-                    } label: { Image(systemName: "ellipsis.circle") }
+                if onEndThemePreview == nil {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu {
+                            Button {
+                                showListCustomization = true
+                            } label: {
+                                Label("목록 커스터마이징",
+                                      systemImage: "slider.horizontal.3")
+                            }
+                            Button("기본 목록으로 초기화", role: .destructive) { store.reset() }
+                        } label: { Image(systemName: "ellipsis.circle") }
+                    }
                 }
                 #endif
             }
@@ -472,16 +495,20 @@ struct ContentView: View {
         }
         .themedListRow()
         .swipeActions(edge: .leading) {
-            Button(action: { store.toggleFavorite(community) }) {
-                Label(community.isFavorite ? LocalizedStringKey("즐겨찾기 해제") : LocalizedStringKey("즐겨찾기"), systemImage: "star")
-            }.tint(.yellow)
+            if onEndThemePreview == nil {
+                Button(action: { store.toggleFavorite(community) }) {
+                    Label(community.isFavorite ? LocalizedStringKey("즐겨찾기 해제") : LocalizedStringKey("즐겨찾기"), systemImage: "star")
+                }.tint(.yellow)
+            }
         }
         .swipeActions(edge: .trailing) {
-            Button(action: { editingCommunity = community }) {
-                Label("편집", systemImage: "pencil")
-            }.tint(.blue)
-            Button(role: .destructive, action: { store.remove(community) }) {
-                Label("삭제", systemImage: "trash")
+            if onEndThemePreview == nil {
+                Button(action: { editingCommunity = community }) {
+                    Label("편집", systemImage: "pencil")
+                }.tint(.blue)
+                Button(role: .destructive, action: { store.remove(community) }) {
+                    Label("삭제", systemImage: "trash")
+                }
             }
         }
     }

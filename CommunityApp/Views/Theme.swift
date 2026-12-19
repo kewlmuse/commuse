@@ -697,6 +697,21 @@ struct GlobalListStyleSettings: Codable, Equatable {
 enum ThemeStore {
     static let selectedKey = "theme.selectedID"
     static let customKey = "theme.customJSON"
+    /// Imported theme being previewed before it is saved.
+    /// While set, current/effective resolve to it everywhere
+    /// (root list, site views, reader, customization sheets),
+    /// so the import preview is the real app wearing the
+    /// theme. Cleared when the preview ends or the import
+    /// sheet dismisses; never persisted. Setting it posts
+    /// a notification so the root view re-renders with (or
+    /// without) the preview theme — a plain static would
+    /// leave the list behind the sheet stale on cancel.
+    static var previewOverride: AppTheme? {
+        didSet {
+            NotificationCenter.default.post(
+                name: .themePreviewOverrideChanged, object: nil)
+        }
+    }
 
     static let builtIns: [AppTheme] = [
         AppTheme(id: "system", name: "기본", isBuiltIn: true),
@@ -915,7 +930,14 @@ enum ThemeStore {
                         globalJSON: String? = nil,
                         listStyleJSON: String? = nil,
                         textOrderJSON: String? = nil) -> AppTheme {
-        attachingGlobals(
+        if let previewOverride {
+            return attachingGlobals(
+                to: previewOverride,
+                globalJSON: globalJSON,
+                listStyleJSON: listStyleJSON,
+                textOrderJSON: textOrderJSON)
+        }
+        return attachingGlobals(
             to: all(customJSON: customJSON)
                 .first { $0.id == selectedID } ?? builtIns[0],
             globalJSON: globalJSON,
@@ -1107,6 +1129,11 @@ enum ThemeStore {
             textOrderJSON: defaults.string(
                 forKey: GlobalTextOrderSettings.key) ?? "[]")
     }
+}
+
+extension Notification.Name {
+    static let themePreviewOverrideChanged =
+        Notification.Name("theme.previewOverrideChanged")
 }
 
 private struct AppThemeKey: EnvironmentKey {
@@ -2468,6 +2495,15 @@ extension ThemeStore {
                           globalJSON: String? = nil,
                           listStyleJSON: String? = nil,
                           textOrderJSON: String? = nil) -> AppTheme {
+        // A theme import preview wins over site overrides:
+        // the point is seeing the imported theme everywhere.
+        if previewOverride != nil {
+            return current(selectedID: selectedID,
+                           customJSON: customJSON,
+                           globalJSON: globalJSON,
+                           listStyleJSON: listStyleJSON,
+                           textOrderJSON: textOrderJSON)
+        }
         if let key = hostKey(for: urlString),
            let overrideID = overrides(from: overridesJSON)[key],
            let theme = all(customJSON: customJSON)
@@ -2764,14 +2800,62 @@ extension View {
 }
 
 /// Import preview for a theme arriving by link, file, or
-/// clipboard. Nothing saves until the user confirms.
+/// clipboard. Opens as a working preview: the real root
+/// view (community list, navigable into forums/posts)
+/// wearing the imported theme. The toolbar 미리보기 종료
+/// button ends the preview and reveals the summary with
+/// the import actions. Nothing saves until the user
+/// confirms there.
 struct ThemeImportView: View {
     let theme: AppTheme
     @AppStorage(ThemeStore.selectedKey) private var selectedID = "system"
     @AppStorage(ThemeStore.customKey) private var customJSON = "[]"
+    @AppStorage(GlobalTextStyleSettings.key)
+    private var globalTextStylesJSON = "{}"
+    @AppStorage(GlobalListStyleSettings.key)
+    private var globalListStyleJSON = "{}"
+    @AppStorage(GlobalTextOrderSettings.key)
+    private var globalTextOrderJSON = "[]"
     @Environment(\.dismiss) private var dismiss
+    @State private var previewing = true
+
+    private var previewTheme: AppTheme {
+        ThemeStore.attachingGlobals(
+            to: theme, globalJSON: globalTextStylesJSON,
+            listStyleJSON: globalListStyleJSON,
+            textOrderJSON: globalTextOrderJSON)
+    }
 
     var body: some View {
+        Group {
+            if previewing {
+                ContentView(selectedTab: .constant(0),
+                            previewOnly: true,
+                            onEndThemePreview: endPreview)
+                    .environment(\.appTheme, previewTheme)
+                    .tint(previewTheme.accent)
+                    .preferredColorScheme(previewTheme.scheme)
+            } else {
+                summary
+            }
+        }
+        .onAppear {
+            if previewing { ThemeStore.previewOverride = theme }
+        }
+        .onDisappear { ThemeStore.previewOverride = nil }
+    }
+
+    private func startPreview() {
+        ThemeStore.previewOverride = theme
+        previewing = true
+    }
+
+    private func endPreview() {
+        ThemeStore.previewOverride = nil
+        previewing = false
+    }
+
+    private var summary: some View {
         NavigationStack {
             List {
                 Section("테마 가져오기") {
@@ -2821,6 +2905,11 @@ struct ThemeImportView: View {
                     }
                 }
                 Section {
+                    Button {
+                        startPreview()
+                    } label: {
+                        Label("미리보기", systemImage: "eye")
+                    }
                     Button("가져와서 적용") { save(select: true) }
                     Button("가져오기만") { save(select: false) }
                 }
@@ -2881,6 +2970,7 @@ struct ThemeImportView: View {
         custom.append(imported)
         customJSON = ThemeStore.encode(custom)
         if select { selectedID = imported.id }
+        ThemeStore.previewOverride = nil
         dismiss()
     }
 }

@@ -21,8 +21,10 @@ struct CommunityApp: App {
     private var globalListStyleJSON = "{}"
     @AppStorage(GlobalTextOrderSettings.key)
     private var globalTextOrderJSON = "[]"
+    @State private var themePreviewTick = 0
     private var theme: AppTheme {
-        ThemeStore.current(selectedID: themeID,
+        _ = themePreviewTick
+        return ThemeStore.current(selectedID: themeID,
                            customJSON: customThemesJSON,
                            globalJSON: globalTextStylesJSON,
                            listStyleJSON: globalListStyleJSON,
@@ -67,6 +69,10 @@ struct CommunityApp: App {
                     selectedTab = TabBarSettings
                         .firstVisibleTab(hiddenTabsRaw)
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(
+                for: .themePreviewOverrideChanged)) { _ in
+                themePreviewTick += 1
             }
             .tint(theme.accent)
             .preferredColorScheme(theme.scheme)
