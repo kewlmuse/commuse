@@ -573,7 +573,7 @@ struct ThemeSettingsView: View {
                         Button("복제해서 편집") {
                             var copy = theme
                             copy.id = UUID().uuidString
-                            copy.name = theme.name + " 복사본"
+                            copy.name = String(localized: "\(theme.name) 복사본")
                             copy.isBuiltIn = false
                             editing = copy
                         }

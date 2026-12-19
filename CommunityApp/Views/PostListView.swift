@@ -677,7 +677,7 @@ struct PostRowView: View {
             Text(item.text)
         }
         .lineLimit(1)
-        .truncationMode(item.kind == "author" ? .tail : .clip)
+        .truncationMode(.tail)
         .fixedSize(horizontal: item.kind != "author",
                    vertical: false)
     }
