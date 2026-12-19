@@ -500,11 +500,15 @@ struct ContentView: View {
             if theme.communityLayout == "oneLine" {
                 Text(community.name)
                     .font(theme.titleFont)
+                    .themedText("communityName",
+                                base: theme.titleBaseStyle)
                     .lineLimit(1)
                 if showDesc {
                     Text(LocalizedStringKey(community.description))
                         .font(theme.metaFont)
                         .foregroundStyle(.secondary)
+                        .themedText("communityDescription",
+                                    base: theme.metaBaseStyle)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -512,10 +516,14 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(community.name)
                         .font(theme.titleFont)
+                        .themedText("communityName",
+                                    base: theme.titleBaseStyle)
                     if showDesc {
                         Text(LocalizedStringKey(community.description))
                             .font(theme.metaFont)
                             .foregroundStyle(.secondary)
+                            .themedText("communityDescription",
+                                        base: theme.metaBaseStyle)
                     }
                 }
             }
@@ -1078,11 +1086,13 @@ private struct HistoryRowLabel: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title)
                     .font(theme.titleFont)
+                    .themedText("title", base: theme.titleBaseStyle)
                     .lineLimit(theme.titleLineLimit ?? 2)
                 if showMeta {
                     Text("\(entry.community.map { $0 + " · " } ?? "")\(entry.forum) · \(entry.visitedAt.formatted(date: .abbreviated, time: .shortened))")
                         .font(theme.metaFont)
                         .foregroundStyle(.secondary)
+                        .themedText("meta", base: theme.metaBaseStyle)
                 }
             }
             if showIcon, theme.communityIconPosition == "trailing" {
@@ -1097,6 +1107,7 @@ private struct HistoryRowLabel: View {
 // MARK: - Favorite forums
 
 struct FavoriteForumsView: View {
+    @Environment(\.appTheme) private var theme
     @EnvironmentObject private var store: CommunityStore
     @EnvironmentObject private var forumStore: ForumStore
     @State private var searchText = ""
@@ -1151,9 +1162,11 @@ struct FavoriteForumsView: View {
                                         if showStar {
                                             Label(forum.name, systemImage: "star.fill")
                                                 .foregroundStyle(.primary)
+                                                .themedText("forumName", base: .body)
                                         } else {
                                             Text(forum.name)
                                                 .foregroundStyle(.primary)
+                                                .themedText("forumName", base: .body)
                                         }
                                     }
                                     .themedListRow()

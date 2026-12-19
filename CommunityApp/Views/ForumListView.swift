@@ -318,6 +318,7 @@ struct ForumListView: View {
             }
             Text(forum.name)
                 .font(theme.titleFont)
+                .themedText("forumName", base: theme.titleBaseStyle)
             if effectiveShowIcon, theme.forumIconPosition == "trailing" {
                 Image(systemName: "list.bullet")
                     .foregroundStyle(theme.accent ?? Color.accentColor)

@@ -505,6 +505,8 @@ struct PostRowView: View {
             Text(post.title)
                 .font(theme.titleFont)
                 .fontWeight(.semibold)
+                .themedText("title", base: theme.titleBaseStyle,
+                            baseWeight: .semibold)
                 .lineLimit(lineLimit)
             if post.isNotice,
                theme.noticeBadgePosition == "afterTitle" {
@@ -668,6 +670,8 @@ struct PostRowView: View {
             }
             Text(item.text)
         }
+        .themedText(metaElement(for: item.kind),
+                    base: theme.metaBaseStyle)
         .lineLimit(1)
         .truncationMode(.tail)
         .fixedSize(horizontal: item.kind != "author",
@@ -681,6 +685,7 @@ struct PostRowView: View {
             ForEach(items.indices, id: \.self) { index in
                 if index > 0, let separator = metaSeparatorText {
                     Text(separator)
+                        .themedText("meta", base: theme.metaBaseStyle)
                 }
                 metaWidget(items[index])
             }
@@ -698,6 +703,17 @@ struct PostRowView: View {
         }
         .font(theme.metaFont)
         .foregroundStyle(.secondary)
+    }
+
+    /// Text element for a meta widget kind: author/date keep
+    /// their own, counts share "count", memo is general meta.
+    private func metaElement(for kind: String) -> String {
+        switch kind {
+        case "author": return "author"
+        case "date": return "date"
+        case "views", "likes", "comments": return "count"
+        default: return "meta"
+        }
     }
 
     private var metaSeparatorText: String? {

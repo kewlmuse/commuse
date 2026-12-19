@@ -2,6 +2,32 @@ import SwiftUI
 import CoreTransferable
 import UniformTypeIdentifiers
 
+/// Per-element text customization for one row text widget
+/// (title, meta, author, date, counts, community/forum name,
+/// section header, ...). Every field is optional: nil follows
+/// the theme's global font design / size style / weight /
+/// color, so an empty style changes nothing.
+struct ThemeTextStyle: Codable, Equatable {
+    /// default / serif / rounded / monospaced
+    var design: String?
+    /// Point offset from the element's base text style size.
+    var sizeOffset: Double?
+    /// light / regular / medium / semibold / bold / heavy
+    var weight: String?
+    /// text / secondary / tertiary / accent / custom
+    var color: String?
+    /// Hex used when color == "custom".
+    var colorHex: String?
+
+    var isEmpty: Bool {
+        design == nil && sizeOffset == nil && weight == nil
+            && color == nil && colorHex == nil
+    }
+    var hasFont: Bool {
+        design != nil || sizeOffset != nil || weight != nil
+    }
+}
+
 /// A user-selectable app theme: colors, font design, and
 /// layout density/corner radius. Built-in samples ship with
 /// the app; user themes are stored as JSON in UserDefaults.
@@ -94,6 +120,14 @@ struct AppTheme: Codable, Identifiable, Equatable {
     /// standard (description below) / oneLine (trailing)
     var communityLayout: String?
     var showCommunityDescription: Bool?
+    /// Text widget styles by element key: title, meta,
+    /// author, date, count, communityName,
+    /// communityDescription, forumName, sectionHeader.
+    /// Missing element/field = existing behavior. author,
+    /// date and count fall back to meta; communityName and
+    /// forumName fall back to title; communityDescription
+    /// falls back to meta (their previous shared fonts).
+    var textStyles: [String: ThemeTextStyle]?
 
     enum CodingKeys: String, CodingKey {
         case id, name, accentHex, backgroundHex, textHex
@@ -113,7 +147,7 @@ struct AppTheme: Codable, Identifiable, Equatable {
         case badgeStyle, badgeHex, forumStarPosition
         case forumIconPosition, communityIconPosition
         case communityIconSize, communityLayout
-        case showCommunityDescription
+        case showCommunityDescription, textStyles
     }
 
     var accent: Color? { Color(hex: accentHex) }
@@ -146,26 +180,8 @@ struct AppTheme: Codable, Identifiable, Equatable {
     var badgeColor: Color? { Color(hex: badgeHex ?? "") }
     var isCardRow: Bool { rowStyle == "card" }
     var widgetSpacing: CGFloat { CGFloat(rowSpacing ?? 12) }
-    var titleFont: Font {
-        let style: Font.TextStyle
-        switch titleTextStyle {
-        case "caption": style = .caption
-        case "body": style = .body
-        case "headline": style = .headline
-        default: style = .subheadline
-        }
-        return .system(style, design: design)
-    }
-    var metaFont: Font {
-        let style: Font.TextStyle
-        switch metaTextStyle {
-        case "caption2": style = .caption2
-        case "footnote": style = .footnote
-        case "subheadline": style = .subheadline
-        default: style = .caption
-        }
-        return .system(style, design: design)
-    }
+    var titleFont: Font { .system(titleBaseStyle, design: design) }
+    var metaFont: Font { .system(metaBaseStyle, design: design) }
     static let defaultMetaOrder = ["author", "memo", "date",
                                    "views", "likes", "comments"]
     /// Stored order first (known kinds, de-duplicated), then
@@ -181,6 +197,135 @@ struct AppTheme: Codable, Identifiable, Equatable {
             order.append(kind)
         }
         return order
+    }
+
+    /// Text element keys, in editor order.
+    static let textElements = ["title", "meta", "author",
+        "date", "count", "communityName",
+        "communityDescription", "forumName", "sectionHeader"]
+
+    /// Element style merged over its fallback element, field
+    /// by field (author/date/count over meta, community and
+    /// forum names over title, description over meta).
+    func textStyle(for element: String) -> ThemeTextStyle {
+        let fallback: String?
+        switch element {
+        case "author", "date", "count", "communityDescription":
+            fallback = "meta"
+        case "communityName", "forumName":
+            fallback = "title"
+        default:
+            fallback = nil
+        }
+        let own = textStyles?[element] ?? ThemeTextStyle()
+        guard let fallback,
+              let base = textStyles?[fallback] else { return own }
+        return ThemeTextStyle(
+            design: own.design ?? base.design,
+            sizeOffset: own.sizeOffset ?? base.sizeOffset,
+            weight: own.weight ?? base.weight,
+            color: own.color ?? base.color,
+            colorHex: own.colorHex ?? base.colorHex)
+    }
+
+    var hasTextStyles: Bool {
+        textStyles?.values.contains { !$0.isEmpty } ?? false
+    }
+
+    /// Base point size of a text style, for size offsets.
+    static func baseSize(_ style: Font.TextStyle) -> CGFloat {
+        switch style {
+        case .caption2: return 11
+        case .caption: return 12
+        case .footnote: return 13
+        case .subheadline: return 15
+        case .callout: return 16
+        case .body, .headline: return 17
+        case .title3: return 20
+        case .title2: return 22
+        case .title: return 28
+        case .largeTitle: return 34
+        @unknown default: return 17
+        }
+    }
+
+    static func weightValue(_ raw: String?) -> Font.Weight? {
+        switch raw {
+        case "light": return .light
+        case "regular": return .regular
+        case "medium": return .medium
+        case "semibold": return .semibold
+        case "bold": return .bold
+        case "heavy": return .heavy
+        default: return nil
+        }
+    }
+
+    func designValue(_ raw: String?) -> Font.Design? {
+        switch raw {
+        case "default": return .default
+        case "serif": return .serif
+        case "rounded": return .rounded
+        case "monospaced": return .monospaced
+        default: return nil
+        }
+    }
+
+    /// Font for an element over its base text style. Nil when
+    /// the element specifies no font field, so callers keep
+    /// their exact existing font (and Dynamic Type).
+    func textFont(for element: String,
+                  base: Font.TextStyle,
+                  baseWeight: Font.Weight = .regular) -> Font? {
+        let style = textStyle(for: element)
+        guard style.hasFont else { return nil }
+        let design = designValue(style.design) ?? design
+        let weight = Self.weightValue(style.weight) ?? baseWeight
+        if let offset = style.sizeOffset {
+            return .system(size: max(8, Self.baseSize(base)
+                                     + CGFloat(offset)),
+                           weight: weight, design: design)
+        }
+        return .system(base, design: design).weight(weight)
+    }
+
+    /// Color for an element. Nil when unspecified, so the
+    /// caller keeps its existing/inherited color.
+    func textColor(for element: String) -> Color? {
+        let style = textStyle(for: element)
+        switch style.color {
+        case "text": return text ?? Color.primary
+        case "secondary": return Color.secondary
+        case "tertiary":
+            #if os(iOS)
+            return Color(uiColor: .tertiaryLabel)
+            #else
+            return Color(nsColor: .tertiaryLabelColor)
+            #endif
+        case "accent": return accent ?? Color.accentColor
+        case "custom": return Color(hex: style.colorHex ?? "")
+        default: return nil
+        }
+    }
+
+    /// Base text style the title/meta size settings resolve
+    /// to, for elements that previously used titleFont /
+    /// metaFont.
+    var titleBaseStyle: Font.TextStyle {
+        switch titleTextStyle {
+        case "caption": return .caption
+        case "body": return .body
+        case "headline": return .headline
+        default: return .subheadline
+        }
+    }
+    var metaBaseStyle: Font.TextStyle {
+        switch metaTextStyle {
+        case "caption2": return .caption2
+        case "footnote": return .footnote
+        case "subheadline": return .subheadline
+        default: return .caption
+        }
     }
 }
 
@@ -244,6 +389,7 @@ init(from decoder: Decoder) throws {
     communityIconSize = try c.decodeIfPresent(Double.self, forKey: .communityIconSize)
     communityLayout = try c.decodeIfPresent(String.self, forKey: .communityLayout)
     showCommunityDescription = try c.decodeIfPresent(Bool.self, forKey: .showCommunityDescription)
+    textStyles = try c.decodeIfPresent([String: ThemeTextStyle].self, forKey: .textStyles)
 }
 
 }
@@ -268,7 +414,18 @@ enum ThemeStore {
                  sectionHeaderStyle: "accent",
                  metaSeparator: "dot", avatarSize: 40,
                  avatarShape: "rounded", badgeStyle: "rounded",
-                 badgeHex: "#B03A2E"),
+                 badgeHex: "#B03A2E",
+                 textStyles: [
+                    "title": ThemeTextStyle(sizeOffset: 2,
+                                            weight: "bold"),
+                    "author": ThemeTextStyle(weight: "semibold",
+                                             color: "custom",
+                                             colorHex: "#8C4A2F"),
+                    "count": ThemeTextStyle(weight: "bold",
+                                            color: "accent"),
+                    "sectionHeader": ThemeTextStyle(
+                        sizeOffset: 1, weight: "bold"),
+                 ]),
         AppTheme(id: "ink", name: "다크 잉크", accentHex: "#E0B34C",
                  backgroundHex: "#101014", textHex: "#EDEAE2",
                  fontDesign: "serif", density: "regular",
@@ -282,7 +439,16 @@ enum ThemeStore {
                  postLayout: "metaAbove", metaSeparator: "bar",
                  metaIconStyle: "text",
                  postMetaOrder: ["comments", "likes", "author",
-                                 "date", "views", "memo"]),
+                                 "date", "views", "memo"],
+                 textStyles: [
+                    "title": ThemeTextStyle(sizeOffset: 1),
+                    "author": ThemeTextStyle(weight: "medium",
+                                             color: "text"),
+                    "date": ThemeTextStyle(design: "monospaced"),
+                    "count": ThemeTextStyle(design: "monospaced",
+                                            weight: "bold",
+                                            color: "accent"),
+                 ]),
         AppTheme(id: "pastel", name: "파스텔", accentHex: "#E07AA5",
                  backgroundHex: "#FDF2F7", textHex: "#4A3542",
                  fontDesign: "rounded", density: "roomy",
@@ -296,7 +462,19 @@ enum ThemeStore {
                  rowVerticalPadding: 10, rowHorizontalPadding: 16,
                  rowSpacing: 14, metaSeparator: "dot",
                  avatarShape: "rounded", badgeHex: "#E07AA5",
-                 communityLayout: "oneLine"),
+                 communityLayout: "oneLine",
+                 textStyles: [
+                    "title": ThemeTextStyle(sizeOffset: 2,
+                                            weight: "bold",
+                                            color: "custom",
+                                            colorHex: "#8E3A63"),
+                    "communityName": ThemeTextStyle(
+                        sizeOffset: 2, weight: "bold"),
+                    "count": ThemeTextStyle(weight: "bold",
+                                            color: "accent"),
+                    "sectionHeader": ThemeTextStyle(
+                        weight: "bold", color: "accent"),
+                 ]),
         AppTheme(id: "contrast", name: "고대비", accentHex: "#0033CC",
                  backgroundHex: "#FFFFFF", textHex: "#000000",
                  fontDesign: "default", density: "compact",
@@ -313,7 +491,18 @@ enum ThemeStore {
                  metaTextStyle: "footnote", titleLineLimit: 1,
                  postLayout: "oneLine", metaIconStyle: "text",
                  avatarShape: "square", badgeStyle: "plain",
-                 badgeHex: "#0033CC"),
+                 badgeHex: "#0033CC",
+                 textStyles: [
+                    "title": ThemeTextStyle(sizeOffset: 2,
+                                            weight: "bold",
+                                            color: "text"),
+                    "author": ThemeTextStyle(weight: "bold",
+                                             color: "text"),
+                    "count": ThemeTextStyle(sizeOffset: 1,
+                                            weight: "bold",
+                                            color: "accent"),
+                    "meta": ThemeTextStyle(color: "text"),
+                 ]),
         AppTheme(id: "forest", name: "숲", accentHex: "#2E7D4F",
                  backgroundHex: "#EEF5EE", textHex: "#1E3325",
                  fontDesign: "rounded", density: "regular",
@@ -326,7 +515,13 @@ enum ThemeStore {
                  rowBackgroundHex: "#F7FBF7",
                  postLayout: "metaTrailing",
                  metaSeparator: "dot", badgeHex: "#2E7D4F",
-                 forumStarPosition: "leading"),
+                 forumStarPosition: "leading",
+                 textStyles: [
+                    "communityName": ThemeTextStyle(
+                        weight: "bold", color: "accent"),
+                    "forumName": ThemeTextStyle(weight: "semibold"),
+                    "author": ThemeTextStyle(weight: "semibold"),
+                 ]),
     ]
 
     static func customThemes(from json: String) -> [AppTheme] {
@@ -561,7 +756,35 @@ struct ThemedRowModifier: ViewModifier {
     }
 }
 
-/// Section header text in the theme's header style.
+/// Applies one text element's theme style over the caller's
+/// existing font/color. Unspecified fields change nothing:
+/// no font is set (Dynamic Type kept) and no color overrides
+/// the inherited one.
+struct ThemedTextModifier: ViewModifier {
+    let element: String
+    var base: Font.TextStyle
+    var baseWeight: Font.Weight = .regular
+    @Environment(\.appTheme) private var theme
+    func body(content: Content) -> some View {
+        let font = theme.textFont(for: element, base: base,
+                                  baseWeight: baseWeight)
+        let color = theme.textColor(for: element)
+        return Group {
+            if let font, let color {
+                content.font(font).foregroundStyle(color)
+            } else if let font {
+                content.font(font)
+            } else if let color {
+                content.foregroundStyle(color)
+            } else {
+                content
+            }
+        }
+    }
+}
+
+/// Section header text in the theme's header style, with the
+/// sectionHeader text element applied on top.
 struct ThemedSectionHeader: View {
     let title: String
     @Environment(\.appTheme) private var theme
@@ -571,18 +794,25 @@ struct ThemedSectionHeader: View {
             Text(LocalizedStringKey(title))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(theme.accent ?? Color.accentColor)
+                .themedText("sectionHeader", base: .subheadline,
+                            baseWeight: .semibold)
                 .textCase(nil)
         case "uppercase":
             Text(verbatim: NSLocalizedString(title, comment: "").uppercased())
                 .font(.caption.weight(.bold))
+                .themedText("sectionHeader", base: .caption,
+                            baseWeight: .bold)
                 .textCase(nil)
         case "small":
             Text(LocalizedStringKey(title))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+                .themedText("sectionHeader", base: .caption2)
                 .textCase(nil)
         default:
             Text(LocalizedStringKey(title))
+                .themedText("sectionHeader", base: .footnote,
+                            baseWeight: .semibold)
         }
     }
 }
@@ -593,6 +823,13 @@ extension View {
     }
     func themedListRow() -> some View {
         modifier(ThemedRowModifier())
+    }
+    /// Theme text style for one row text element over the
+    /// view's existing font/color (see ThemeTextStyle).
+    func themedText(_ element: String, base: Font.TextStyle,
+                    baseWeight: Font.Weight = .regular) -> some View {
+        modifier(ThemedTextModifier(element: element, base: base,
+                                    baseWeight: baseWeight))
     }
 }
 
@@ -1047,6 +1284,25 @@ private struct ThemeEditView: View {
                                  value: $theme.communityIconSize,
                                  options: [20, 24, 28, 36, 44])
                 }
+                Section("텍스트 위젯") {
+                    ForEach(AppTheme.textElements, id: \.self) { element in
+                        DisclosureGroup {
+                            textStyleEditor(element)
+                        } label: {
+                            HStack {
+                                Text(LocalizedStringKey(
+                                    textElementLabel(element)))
+                                Spacer()
+                                if theme.textStyles?[element]?
+                                        .isEmpty == false {
+                                    Text("사용자 지정")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
                 Section("미리보기") {
                     HStack(spacing: 12) {
                         RoundedRectangle(
@@ -1055,12 +1311,16 @@ private struct ThemeEditView: View {
                             .frame(width: 36, height: 36)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("커뮤니티 이름")
-                                .font(.system(.body,
-                                              design: theme.design))
+                                .font(theme.titleFont)
+                                .themedText("communityName",
+                                            base: theme.titleBaseStyle)
                             Text("설명 문구 미리보기")
-                                .font(.caption)
+                                .font(theme.metaFont)
                                 .foregroundStyle(.secondary)
+                                .themedText("communityDescription",
+                                            base: theme.metaBaseStyle)
                         }
+                        .environment(\.appTheme, theme)
                     }
                     .padding(.vertical,
                              theme.density == "roomy" ? 10
@@ -1081,6 +1341,17 @@ private struct ThemeEditView: View {
                         showDate: theme.showPostDate ?? true)
                         .environment(\.appTheme, theme)
                         .themedListRow()
+                    HStack {
+                        ThemedSectionHeader(title: "섹션 제목")
+                        Spacer()
+                        Text("게시판 이름")
+                            .font(theme.titleFont)
+                            .themedText("forumName",
+                                        base: theme.titleBaseStyle)
+                    }
+                    .environment(\.appTheme, theme)
+                    .listRowBackground(theme.background)
+                    .foregroundStyle(theme.text ?? Color.primary)
                 }
             }
             .navigationTitle("테마 편집")
@@ -1097,6 +1368,85 @@ private struct ThemeEditView: View {
                         .trimmingCharacters(in: .whitespaces)
                         .isEmpty)
                 }
+            }
+        }
+    }
+
+    private func textElementLabel(_ element: String) -> String {
+        switch element {
+        case "title": return "글 제목"
+        case "meta": return "메타 (일반)"
+        case "author": return "작성자"
+        case "date": return "날짜"
+        case "count": return "숫자 (조회·공감·댓글)"
+        case "communityName": return "커뮤니티 이름"
+        case "communityDescription": return "커뮤니티 설명"
+        case "forumName": return "게시판 이름"
+        default: return "섹션 제목"
+        }
+    }
+
+    /// Binding to one element's style; writing an empty style
+    /// removes it, so unspecified stays unspecified.
+    private func textStyleBinding(
+        _ element: String) -> Binding<ThemeTextStyle> {
+        Binding(
+            get: { theme.textStyles?[element] ?? ThemeTextStyle() },
+            set: { style in
+                var styles = theme.textStyles ?? [:]
+                if style.isEmpty {
+                    styles.removeValue(forKey: element)
+                } else {
+                    styles[element] = style
+                }
+                theme.textStyles = styles.isEmpty ? nil : styles
+            })
+    }
+
+    @ViewBuilder
+    private func textStyleEditor(_ element: String) -> some View {
+        let style = textStyleBinding(element)
+        enumPicker("글꼴 디자인", value: Binding(
+            get: { style.wrappedValue.design },
+            set: { style.wrappedValue.design = $0 }),
+            options: [("default", "기본"), ("serif", "명조"),
+                      ("rounded", "둥근 글꼴"),
+                      ("monospaced", "고정폭")])
+        Picker("크기 조절", selection: Binding(
+            get: { style.wrappedValue.sizeOffset },
+            set: { style.wrappedValue.sizeOffset = $0 })) {
+            Text("기본 설정 따르기").tag(Double?.none)
+            ForEach([-4.0, -3, -2, -1, 0, 1, 2, 3, 4, 6, 8],
+                    id: \.self) { offset in
+                Text(offset == 0 ? "±0pt"
+                     : String(format: "%+gpt", offset))
+                    .tag(Double?.some(offset))
+            }
+        }
+        enumPicker("굵기", value: Binding(
+            get: { style.wrappedValue.weight },
+            set: { style.wrappedValue.weight = $0 }),
+            options: [("light", "가늘게"), ("regular", "보통"),
+                      ("medium", "중간"), ("semibold", "약간 굵게"),
+                      ("bold", "굵게"), ("heavy", "아주 굵게")])
+        enumPicker("색상", value: Binding(
+            get: { style.wrappedValue.color },
+            set: { style.wrappedValue.color = $0 }),
+            options: [("text", "테마 텍스트"),
+                      ("secondary", "보조"),
+                      ("tertiary", "흐리게"),
+                      ("accent", "강조 색상"),
+                      ("custom", "사용자 지정")])
+        if style.wrappedValue.color == "custom" {
+            ColorPicker("사용자 지정 색상", selection: Binding(
+                get: { Color(hex: style.wrappedValue.colorHex ?? "")
+                    ?? Color.accentColor },
+                set: { style.wrappedValue.colorHex = $0.hexString }),
+                supportsOpacity: false)
+        }
+        if !style.wrappedValue.isEmpty {
+            Button("이 요소 기본값으로") {
+                style.wrappedValue = ThemeTextStyle()
             }
         }
     }
@@ -1195,7 +1545,7 @@ private struct ThemeEditView: View {
 /// import can tell a theme apart from a site config.
 struct ThemeExport: Codable {
     var kind: String = "commuse-theme"
-    var version: Int = 3
+    var version: Int = 4
     var theme: AppTheme
 }
 
@@ -1346,6 +1696,30 @@ extension ThemeStore {
         }
         if theme.postMetaOrder != nil {
             theme.postMetaOrder = theme.metaOrder
+        }
+        if let styles = theme.textStyles {
+            var cleaned: [String: ThemeTextStyle] = [:]
+            for (element, rawStyle) in styles
+            where AppTheme.textElements.contains(element) {
+                var style = rawStyle
+                style.design = validEnum(style.design,
+                    ["default", "serif", "rounded", "monospaced"])
+                style.weight = validEnum(style.weight,
+                    ["light", "regular", "medium", "semibold",
+                     "bold", "heavy"])
+                style.color = validEnum(style.color,
+                    ["text", "secondary", "tertiary", "accent",
+                     "custom"])
+                if let hex = style.colorHex,
+                   Color(hex: hex) == nil {
+                    style.colorHex = nil
+                    if style.color == "custom" { style.color = nil }
+                }
+                style.sizeOffset = clamped(style.sizeOffset,
+                                           -6...12)
+                if !style.isEmpty { cleaned[element] = style }
+            }
+            theme.textStyles = cleaned.isEmpty ? nil : cleaned
         }
         theme.isBuiltIn = false
         return theme
@@ -1572,6 +1946,9 @@ struct ThemeImportView: View {
             || theme.noticeBadgePosition != nil
             || theme.communityLayout != nil {
             parts.append(String(localized: "행 레이아웃·위젯"))
+        }
+        if theme.hasTextStyles {
+            parts.append(String(localized: "텍스트 위젯"))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
