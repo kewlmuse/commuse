@@ -743,11 +743,11 @@ extension View {
     /// Screen customization: a half sheet over the live
     /// screen behind it. The background stays visible
     /// (and interactive at the medium detent) so toggle
-    /// changes preview in place; drag up for the large
-    /// detent when more room is needed.
+    /// changes preview in place. Medium detent only:
+    /// the sheet does not grow to full screen.
     #if os(iOS)
     func customizationHalfSheet() -> some View {
-        self.presentationDetents([.medium, .large])
+        self.presentationDetents([.medium])
             .presentationBackgroundInteraction(
                 .enabled(upThrough: .medium))
             .presentationDragIndicator(.visible)
