@@ -130,6 +130,8 @@ See [AI-SITE-CONFIG.md](AI-SITE-CONFIG.md) (English) /
 [AI-SITE-CONFIG.ko.md](AI-SITE-CONFIG.ko.md) (한국어) for the full feature
 documentation (providers, schema, limits, import/export formats).
 
+List customization (half sheets, text widgets) and themes are documented in [CUSTOMIZATION.md](CUSTOMIZATION.md) (English) / [CUSTOMIZATION.ko.md](CUSTOMIZATION.ko.md) (한국어), for users and developers.
+
 ## Repository
 
 Canonical repository: https://github.com/kewlmuse/commuse
