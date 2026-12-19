@@ -3366,17 +3366,6 @@
         }
       }
     },
-    "기본 설정 따르기": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Follow global settings"
-          }
-        }
-      }
-    },
     "날짜 표시": {
       "extractionState": "manual",
       "localizations": {

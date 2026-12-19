@@ -1327,7 +1327,7 @@ struct ThemeTextStyleEditor: View {
                              ("monospaced", "고정폭")])
             .disabled(disabledFields.contains("design"))
         Picker("크기 조절", selection: $style.sizeOffset) {
-            Text("기본 설정 따르기").tag(Double?.none)
+            Text("기본").tag(Double?.none)
             ForEach([-4.0, -3, -2, -1, 0, 1, 2, 3, 4, 6, 8],
                     id: \.self) { offset in
                 Text(offset == 0 ? "±0pt"
@@ -1376,7 +1376,7 @@ struct ThemeTextStyleEditor: View {
                             options: [(String, String)])
         -> some View {
         Picker(LocalizedStringKey(label), selection: value) {
-            Text("기본 설정 따르기").tag(String?.none)
+            Text("기본").tag(String?.none)
             ForEach(options, id: \.0) { option in
                 Text(LocalizedStringKey(option.1))
                     .tag(String?.some(option.0))
@@ -1543,7 +1543,7 @@ struct ListStyleCustomizationSection: View {
         -> some View {
         HStack {
             Picker(LocalizedStringKey(label), selection: value) {
-                Text("기본 설정 따르기").tag(String?.none)
+                Text("기본").tag(String?.none)
                 ForEach(options, id: \.0) { option in
                     Text(LocalizedStringKey(option.1))
                         .tag(String?.some(option.0))
@@ -1563,7 +1563,7 @@ struct ListStyleCustomizationSection: View {
                               options: [Double]) -> some View {
         HStack {
             Picker(LocalizedStringKey(label), selection: value) {
-                Text("기본 설정 따르기").tag(Double?.none)
+                Text("기본").tag(Double?.none)
                 ForEach(options, id: \.self) { option in
                     Text("\(Int(option))")
                         .tag(Double?.some(option))
@@ -2058,7 +2058,7 @@ private struct ThemeEditView: View {
                 }
                 Section("리더 모드") {
                     Picker("글꼴", selection: $theme.readerFont) {
-                        Text("기본 설정 따르기").tag(String?.none)
+                        Text("기본").tag(String?.none)
                         ForEach(ReaderFontSettings.fonts,
                                 id: \.raw) { font in
                             Text(LocalizedStringKey(font.label))
@@ -2067,7 +2067,7 @@ private struct ThemeEditView: View {
                     }
                     Picker("글자 크기 (최소)",
                            selection: $theme.readerFontSize) {
-                        Text("기본 설정 따르기").tag(Double?.none)
+                        Text("기본").tag(Double?.none)
                         ForEach(ReaderFontSettings.sizeOptions,
                                 id: \.value) { option in
                             Text(LocalizedStringKey(option.label))
@@ -2075,7 +2075,7 @@ private struct ThemeEditView: View {
                         }
                     }
                     Picker("줄간격", selection: $theme.readerLineHeight) {
-                        Text("기본 설정 따르기").tag(Double?.none)
+                        Text("기본").tag(Double?.none)
                         Text("사이트 기본").tag(Double?.some(0))
                         ForEach([1.4, 1.6, 1.8, 2.0], id: \.self) { h in
                             Text(String(format: "%.1f", h))
@@ -2140,7 +2140,7 @@ private struct ThemeEditView: View {
                                          ("footnote", "각주"),
                                          ("subheadline", "작은 본문")])
                     Picker("제목 줄 수", selection: $theme.titleLineLimit) {
-                        Text("기본 설정 따르기").tag(Int?.none)
+                        Text("기본").tag(Int?.none)
                         ForEach([1, 2, 3, 4], id: \.self) { n in
                             Text("\(n)줄").tag(Int?.some(n))
                         }
@@ -2338,7 +2338,7 @@ private struct ThemeEditView: View {
     private func triState(_ label: String,
                           value: Binding<Bool?>) -> some View {
         Picker(LocalizedStringKey(label), selection: value) {
-            Text("기본 설정 따르기").tag(Bool?.none)
+            Text("기본").tag(Bool?.none)
             Text("표시").tag(Bool?.some(true))
             Text("숨김").tag(Bool?.some(false))
         }
@@ -2349,7 +2349,7 @@ private struct ThemeEditView: View {
                             value: Binding<String?>,
                             options: [(String, String)]) -> some View {
         Picker(LocalizedStringKey(label), selection: value) {
-            Text("기본 설정 따르기").tag(String?.none)
+            Text("기본").tag(String?.none)
             ForEach(options, id: \.0) { option in
                 Text(LocalizedStringKey(option.1))
                     .tag(String?.some(option.0))
@@ -2361,7 +2361,7 @@ private struct ThemeEditView: View {
                               value: Binding<Double?>,
                               options: [Double]) -> some View {
         Picker(LocalizedStringKey(label), selection: value) {
-            Text("기본 설정 따르기").tag(Double?.none)
+            Text("기본").tag(Double?.none)
             ForEach(options, id: \.self) { option in
                 Text("\(Int(option))").tag(Double?.some(option))
             }
