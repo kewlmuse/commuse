@@ -90,7 +90,10 @@ struct CommuseBundle: Codable, Identifiable {
             assignments[key] = themeID
         }
         bundle.siteThemes = assignments
-        bundle.siteConfigs = Array(siteConfigs.prefix(50))
+        var seenConfigs: Set<String> = []
+        bundle.siteConfigs = siteConfigs.prefix(50).filter {
+            seenConfigs.insert($0.id).inserted
+        }
         // Drop themes nothing references.
         let referenced = Set(assignments.values)
             .union(bundle.masterThemeID.map { [$0] } ?? [])
