@@ -182,7 +182,8 @@ communityDescription → meta.
 파일이나 `commuse://theme?data=…` 딥링크로 공유합니다. 링크
 페이로드는 JSON을 zlib 압축해 `z.` 접두사와 함께 base64url로
 인코딩하며, 기존 비압축 링크(plain base64url JSON)도 그대로
-가져와집니다.
+가져와집니다. 앱은 raw deflate로 내보내고, 가져오기는 외부
+생성기가 만드는 wrapped zlib(0x78 헤더)도 받아들입니다.
 `AppTheme`의 커스터마이징 필드는 전부 optional이라 구버전(v1
 색상/글꼴부터 v5 텍스트 순서/숨김까지)도 지정되지 않은 항목은
 기본으로 가져와집니다. 가져오기는 `ThemeStore.sanitized(_:)`를

@@ -198,7 +198,8 @@ Export format (`ThemeExport`): `{ "kind": "commuse-theme",
 `.commuse-theme.json` or a `commuse://theme?data=…` deep link.
 Link payloads are zlib-compressed JSON, base64url-encoded with a
 `z.` prefix; legacy uncompressed links (plain base64url JSON) still
-import.
+import. The app emits raw deflate; import also accepts the wrapped
+zlib form (0x78 header) external generators produce.
 Every customization field on `AppTheme` is optional, so older
 versions (v1 colors/fonts through v5 text order/hidden) import with
 unspecified items at 기본. Import runs `ThemeStore.sanitized(_:)`:

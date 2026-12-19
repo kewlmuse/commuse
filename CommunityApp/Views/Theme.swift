@@ -2835,10 +2835,34 @@ enum ThemeDeepLink {
     /// zlib encode/decode via the Compression framework.
     /// Output is capped at maxPayloadBytes; nil on error or
     /// when the output would exceed the cap.
+    ///
+    /// COMPRESSION_ZLIB is raw deflate (no zlib header or
+    /// Adler-32 trailer), which is what this app emits.
+    /// External generators following the documented "zlib"
+    /// format produce the wrapped form (0x78 header), so
+    /// decoding also accepts that by stripping the wrapper
+    /// and retrying; app-made raw links parse unchanged.
     static func zlib(
         _ input: Data,
         operation: compression_stream_operation,
         cap: Int = maxPayloadBytes
+    ) -> Data? {
+        if let result = zlibStream(
+            input, operation: operation, cap: cap) {
+            return result
+        }
+        guard operation == COMPRESSION_STREAM_DECODE,
+              input.count > 6, input.first == 0x78
+        else { return nil }
+        return zlibStream(
+            Data(input.dropFirst(2).dropLast(4)),
+            operation: operation, cap: cap)
+    }
+
+    private static func zlibStream(
+        _ input: Data,
+        operation: compression_stream_operation,
+        cap: Int
     ) -> Data? {
         var stream = compression_stream(
             dst_ptr: UnsafeMutablePointer<UInt8>(bitPattern: 1)!,
