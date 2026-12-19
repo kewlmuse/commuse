@@ -702,9 +702,16 @@ struct ThemedListModifier: ViewModifier {
                          theme.minRowHeight)
         switch theme.listStyle {
         case "plain": return AnyView(base.listStyle(.plain))
+        #if os(iOS)
         case "grouped": return AnyView(base.listStyle(.grouped))
         case "insetGrouped":
             return AnyView(base.listStyle(.insetGrouped))
+        #else
+        // `.grouped` / `.insetGrouped` are iOS-only; on macOS
+        // those themes fall back to the plain list style.
+        case "grouped", "insetGrouped":
+            return AnyView(base.listStyle(.plain))
+        #endif
         default: return AnyView(base)
         }
     }
