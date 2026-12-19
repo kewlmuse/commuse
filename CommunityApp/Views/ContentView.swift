@@ -38,6 +38,9 @@ struct ContentView: View {
     /// Selected tab, so a shared URL/config arriving while
     /// another tab is up switches back to this tab first.
     @Binding var selectedTab: Int
+    /// Non-interactive copy shown behind the customization
+    /// half sheet; skips clipboard import checks.
+    var previewOnly = false
     #if os(iOS)
     @Environment(\.editMode) private var editMode
     #else
@@ -57,6 +60,7 @@ struct ContentView: View {
     private var showDescription = true
     @Environment(\.appTheme) private var theme
     @State private var showAdd = false
+    @State private var showListCustomization = false
     @State private var editingCommunity: Community?
     @State private var analyzingCommunity: Community?
     // Analysis requested from inside the add/edit sheet. The
@@ -169,6 +173,12 @@ struct ContentView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        Button {
+                            showListCustomization = true
+                        } label: {
+                            Label("목록 커스터마이징",
+                                  systemImage: "slider.horizontal.3")
+                        }
                         Button("기본 목록으로 초기화", role: .destructive) { store.reset() }
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
@@ -185,10 +195,24 @@ struct ContentView: View {
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
+                        Button {
+                            showListCustomization = true
+                        } label: {
+                            Label("목록 커스터마이징",
+                                  systemImage: "slider.horizontal.3")
+                        }
                         Button("기본 목록으로 초기화", role: .destructive) { store.reset() }
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
                 #endif
+            }
+            .sheet(isPresented: $showListCustomization) {
+                // Half sheet over the live community list:
+                // toggles write the same AppStorage keys this
+                // list reads, so the background preview
+                // updates as they change.
+                CommunityListCustomizationSheet()
+                    .communityListCustomizationSheet()
             }
             .sheet(isPresented: $showAdd, onDismiss: presentPendingAnalysis) {
                 AddSiteView(
@@ -270,12 +294,12 @@ struct ContentView: View {
             }
             .onOpenURL { url in handleOpenURL(url) }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { checkClipboard() }
+                if phase == .active && !previewOnly { checkClipboard() }
             }
             // Cold launch: scenePhase may already be .active when
             // this view appears, so onChange alone can miss the
             // first check. Run it once on appear as well.
-            .task { checkClipboard() }
+            .task { if !previewOnly { checkClipboard() } }
             .onChange(of: showSearch) { _, shown in
                 if !shown { searchText = "" }
             }
@@ -711,6 +735,43 @@ extension View {
                    minHeight: 560, idealHeight: 760)
     }
     #endif
+
+    /// Community-list customization: a half sheet over the
+    /// live list behind it. The background stays visible
+    /// (and interactive at the medium detent) so toggle
+    /// changes preview in place; drag up for the large
+    /// detent when more room is needed.
+    #if os(iOS)
+    func communityListCustomizationSheet() -> some View {
+        self.presentationDetents([.medium, .large])
+            .presentationBackgroundInteraction(
+                .enabled(upThrough: .medium))
+            .presentationDragIndicator(.visible)
+    }
+    #else
+    func communityListCustomizationSheet() -> some View {
+        self.frame(minWidth: 420, idealWidth: 520,
+                   minHeight: 360, idealHeight: 480)
+    }
+    #endif
+
+    /// From Settings, customization first puts the actual
+    /// community list on screen as the preview background,
+    /// then slides the half sheet up over it.
+    func communityListCustomizationPreview(
+        isPresented: Binding<Bool>) -> some View {
+        #if os(iOS)
+        fullScreenCover(isPresented: isPresented) {
+            CommunityListCustomizationPreview()
+        }
+        #else
+        sheet(isPresented: isPresented) {
+            CommunityListCustomizationPreview()
+                .frame(minWidth: 640, idealWidth: 760,
+                       minHeight: 560, idealHeight: 720)
+        }
+        #endif
+    }
 
     /// URL fields: URL keyboard, no autocapitalization / autocorrection on
     /// iOS. macOS text fields do not autocapitalize, so nothing is needed
@@ -1191,6 +1252,7 @@ struct SettingsView: View {
     private var readerLineHeight = 0.0
     @AppStorage(ReaderFontSettings.customCSSKey)
     private var readerCustomCSS = ""
+    @State private var showCommunityListCustomization = false
 
     /// Preview size for the chosen floor (Dynamic Type steps
     /// included), capped so AX steps don't blow up Settings.
@@ -1225,6 +1287,12 @@ struct SettingsView: View {
                            isOn: $showListChevron)
                 }
                 Section("커뮤니티 목록") {
+                    Button {
+                        showCommunityListCustomization = true
+                    } label: {
+                        Label("미리보기로 조정",
+                              systemImage: "slider.horizontal.3")
+                    }
                     Toggle("편집 버튼 표시", isOn: $showEditButton)
                     Toggle("추가 버튼 표시 (+)", isOn: $showAddButton)
                     Toggle("검색 표시", isOn: $showSearch)
@@ -1319,7 +1387,74 @@ struct SettingsView: View {
             }
             .themedList()
             .navigationTitle("설정")
+            .communityListCustomizationPreview(
+                isPresented: $showCommunityListCustomization)
         }
+    }
+}
+
+/// Community-list display toggles in a half sheet. Bound to
+/// the same AppStorage keys the list itself reads, so every
+/// change updates the list visible behind the sheet live.
+struct CommunityListCustomizationSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(CommunityListSettings.showEditButtonKey)
+    private var showEditButton = true
+    @AppStorage(CommunityListSettings.showAddButtonKey)
+    private var showAddButton = true
+    @AppStorage(CommunityListSettings.showSearchKey)
+    private var showSearch = true
+    @AppStorage(CommunityListSettings.showNonFavoritesKey)
+    private var showNonFavorites = true
+    @AppStorage(CommunityListSettings.showDescriptionKey)
+    private var showDescription = true
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("커뮤니티 목록") {
+                    Toggle("편집 버튼 표시", isOn: $showEditButton)
+                    Toggle("추가 버튼 표시 (+)", isOn: $showAddButton)
+                    Toggle("검색 표시", isOn: $showSearch)
+                    Toggle("즐겨찾기 아닌 목록 표시",
+                           isOn: $showNonFavorites)
+                    Toggle("설명 표시", isOn: $showDescription)
+                }
+            }
+            .themedList()
+            .navigationTitle("목록 커스터마이징")
+            .inlineTitleDisplayMode()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("완료") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+/// Settings entry point: the real community list fills the
+/// screen as a live preview background, then the
+/// customization half sheet slides up over it. Dismissing
+/// the sheet leaves the preview too.
+struct CommunityListCustomizationPreview: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var showSheet = false
+
+    var body: some View {
+        ContentView(selectedTab: .constant(0), previewOnly: true)
+            .allowsHitTesting(false)
+            .task {
+                // Let the preview land first, then slide the
+                // half sheet up over it.
+                try? await Task.sleep(for: .milliseconds(350))
+                showSheet = true
+            }
+            .sheet(isPresented: $showSheet,
+                   onDismiss: { dismiss() }) {
+                CommunityListCustomizationSheet()
+                    .communityListCustomizationSheet()
+            }
     }
 }
 

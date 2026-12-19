@@ -890,6 +890,28 @@
         }
       }
     },
+    "목록 커스터마이징": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Customize list"
+          }
+        }
+      }
+    },
+    "미리보기로 조정": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust with preview"
+          }
+        }
+      }
+    },
     "커뮤니티 목록": {
       "extractionState": "manual",
       "localizations": {
