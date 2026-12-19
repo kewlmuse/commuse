@@ -125,7 +125,8 @@ struct ForumListView: View {
                         // supported. Uses the unfiltered groups, so a
                         // reorder always operates on the complete list.
                         ForEach(unfilteredGroups) { group in
-                            Section(group.name) {
+                            Section {
+
                                 ForEach(group.forums) { forum in
                                     rowContent(forum, navigate: false)
                                 }
@@ -134,6 +135,8 @@ struct ForumListView: View {
                                     for target in targets { forumStore.hide(target) }
                                 }
                                 .onMove { forumStore.move(inGroup: group.forums, from: $0, to: $1, for: community) }
+                            } header: {
+                                ThemedSectionHeader(title: group.name)
                             }
                         }
                     } else {
@@ -162,7 +165,9 @@ struct ForumListView: View {
                                 rowContent(forum, navigate: true)
                             }
                         } header: {
-                            if !visibleFavorites.isEmpty { Text("즐겨찾기") }
+                            if !visibleFavorites.isEmpty {
+                                ThemedSectionHeader(title: "즐겨찾기")
+                            }
                         }
                         ForEach(groups) { group in
                             Section {
@@ -174,7 +179,9 @@ struct ForumListView: View {
                                     for target in targets { forumStore.hide(target) }
                                 }
                             } header: {
-                                if !group.forums.isEmpty { Text(group.name) }
+                                if !group.forums.isEmpty {
+                                    ThemedSectionHeader(title: group.name)
+                                }
                             }
                         }
                     }
@@ -312,10 +319,17 @@ struct ForumListView: View {
 
     @ViewBuilder
     private func rowLabel(_ forum: Forum) -> some View {
-        if effectiveShowIcon {
-            Label(forum.name, systemImage: "list.bullet")
-        } else {
+        HStack(spacing: theme.widgetSpacing) {
+            if effectiveShowIcon, theme.forumIconPosition != "trailing" {
+                Image(systemName: "list.bullet")
+                    .foregroundStyle(theme.accent ?? Color.accentColor)
+            }
             Text(forum.name)
+                .font(theme.titleFont)
+            if effectiveShowIcon, theme.forumIconPosition == "trailing" {
+                Image(systemName: "list.bullet")
+                    .foregroundStyle(theme.accent ?? Color.accentColor)
+            }
         }
     }
 
@@ -325,21 +339,33 @@ struct ForumListView: View {
         editingForum = forum
     }
 
+    @ViewBuilder
+    private func starButton(_ forum: Forum) -> some View {
+        Button(action: { forumStore.toggleFavorite(forum) }) {
+            Image(systemName: forumStore.isFavorite(forum)
+                  ? "star.fill" : "star")
+                .foregroundStyle(forumStore.isFavorite(forum)
+                                 ? .yellow : .secondary)
+        }
+        .buttonStyle(.plain)
+    }
+
     private func rowContent(_ forum: Forum, navigate: Bool) -> some View {
         Group {
             if navigate {
                 // Hidden link in the background so the row's
                 // chevron is ours to show or hide; a plain
                 // NavigationLink label always draws one.
-                HStack {
+                HStack(spacing: theme.widgetSpacing) {
+                    if effectiveShowStar,
+                       theme.forumStarPosition == "leading" {
+                        starButton(forum)
+                    }
                     rowLabel(forum)
                     Spacer()
-                    if effectiveShowStar {
-                        Button(action: { forumStore.toggleFavorite(forum) }) {
-                            Image(systemName: forumStore.isFavorite(forum) ? "star.fill" : "star")
-                                .foregroundStyle(forumStore.isFavorite(forum) ? .yellow : .secondary)
-                        }
-                        .buttonStyle(.plain)
+                    if effectiveShowStar,
+                       theme.forumStarPosition != "leading" {
+                        starButton(forum)
                     }
                     if effectiveShowChevron {
                         Image(systemName: "chevron.right")
@@ -358,6 +384,7 @@ struct ForumListView: View {
                 rowLabel(forum)
             }
         }
+        .themedListRow()
         .swipeActions(edge: .leading) {
             Button(action: { forumStore.toggleFavorite(forum) }) {
                 Label(forumStore.isFavorite(forum) ? LocalizedStringKey("즐겨찾기 해제") : LocalizedStringKey("즐겨찾기"), systemImage: "star")

@@ -44,6 +44,56 @@ struct AppTheme: Codable, Identifiable, Equatable {
     var readerFontSize: Double?
     var readerLineHeight: Double?
     var readerCSS: String?
+    // Deep list / row customization. All optional: nil =
+    // app default, so older exported themes still import.
+    /// automatic / plain / grouped / insetGrouped
+    var listStyle: String?
+    /// plain / card (rounded row background)
+    var rowStyle: String?
+    /// automatic / visible / hidden
+    var rowSeparator: String?
+    var separatorHex: String?
+    var rowBackgroundHex: String?
+    var rowVerticalPadding: Double?
+    var rowHorizontalPadding: Double?
+    /// Spacing between widgets inside a row.
+    var rowSpacing: Double?
+    /// top / center
+    var rowAlignment: String?
+    /// automatic / accent / uppercase / small
+    var sectionHeaderStyle: String?
+    /// caption / subheadline / body / headline
+    var titleTextStyle: String?
+    /// caption2 / caption / footnote / subheadline
+    var metaTextStyle: String?
+    var titleLineLimit: Int?
+    /// standard / oneLine / metaAbove / metaTrailing
+    var postLayout: String?
+    /// none / dot / bar, between meta widgets
+    var metaSeparator: String?
+    /// icon / text / none, for count widgets
+    var metaIconStyle: String?
+    /// Meta widget order: author, memo, date, views,
+    /// likes, comments. Missing kinds keep default order.
+    var postMetaOrder: [String]?
+    /// leading / trailing
+    var avatarPosition: String?
+    var avatarSize: Double?
+    /// circle / rounded / square
+    var avatarShape: String?
+    /// beforeTitle / afterTitle / trailing / hidden
+    var noticeBadgePosition: String?
+    /// capsule / rounded / plain
+    var badgeStyle: String?
+    var badgeHex: String?
+    /// leading / trailing
+    var forumStarPosition: String?
+    var forumIconPosition: String?
+    var communityIconPosition: String?
+    var communityIconSize: Double?
+    /// standard (description below) / oneLine (trailing)
+    var communityLayout: String?
+    var showCommunityDescription: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id, name, accentHex, backgroundHex, textHex
@@ -53,6 +103,17 @@ struct AppTheme: Codable, Identifiable, Equatable {
         case showPostDate, showPostViews, showPostLikes
         case showPostComments, hideNotices, readerFont
         case readerFontSize, readerLineHeight, readerCSS
+        case listStyle, rowStyle, rowSeparator, separatorHex
+        case rowBackgroundHex, rowVerticalPadding
+        case rowHorizontalPadding, rowSpacing, rowAlignment
+        case sectionHeaderStyle, titleTextStyle, metaTextStyle
+        case titleLineLimit, postLayout, metaSeparator
+        case metaIconStyle, postMetaOrder, avatarPosition
+        case avatarSize, avatarShape, noticeBadgePosition
+        case badgeStyle, badgeHex, forumStarPosition
+        case forumIconPosition, communityIconPosition
+        case communityIconSize, communityLayout
+        case showCommunityDescription
     }
 
     var accent: Color? { Color(hex: accentHex) }
@@ -79,6 +140,47 @@ struct AppTheme: Codable, Identifiable, Equatable {
         case "roomy": return 60
         default: return 48
         }
+    }
+    var separatorColor: Color? { Color(hex: separatorHex ?? "") }
+    var rowBackground: Color? { Color(hex: rowBackgroundHex ?? "") }
+    var badgeColor: Color? { Color(hex: badgeHex ?? "") }
+    var isCardRow: Bool { rowStyle == "card" }
+    var widgetSpacing: CGFloat { CGFloat(rowSpacing ?? 12) }
+    var titleFont: Font {
+        let style: Font.TextStyle
+        switch titleTextStyle {
+        case "caption": style = .caption
+        case "body": style = .body
+        case "headline": style = .headline
+        default: style = .subheadline
+        }
+        return .system(style, design: design)
+    }
+    var metaFont: Font {
+        let style: Font.TextStyle
+        switch metaTextStyle {
+        case "caption2": style = .caption2
+        case "footnote": style = .footnote
+        case "subheadline": style = .subheadline
+        default: style = .caption
+        }
+        return .system(style, design: design)
+    }
+    static let defaultMetaOrder = ["author", "memo", "date",
+                                   "views", "likes", "comments"]
+    /// Stored order first (known kinds, de-duplicated), then
+    /// any kinds it omitted, in default order.
+    var metaOrder: [String] {
+        var order: [String] = []
+        for kind in postMetaOrder ?? []
+        where Self.defaultMetaOrder.contains(kind)
+            && !order.contains(kind) {
+            order.append(kind)
+        }
+        for kind in Self.defaultMetaOrder where !order.contains(kind) {
+            order.append(kind)
+        }
+        return order
     }
 }
 
@@ -113,6 +215,35 @@ init(from decoder: Decoder) throws {
     readerFontSize = try c.decodeIfPresent(Double.self, forKey: .readerFontSize)
     readerLineHeight = try c.decodeIfPresent(Double.self, forKey: .readerLineHeight)
     readerCSS = try c.decodeIfPresent(String.self, forKey: .readerCSS)
+    listStyle = try c.decodeIfPresent(String.self, forKey: .listStyle)
+    rowStyle = try c.decodeIfPresent(String.self, forKey: .rowStyle)
+    rowSeparator = try c.decodeIfPresent(String.self, forKey: .rowSeparator)
+    separatorHex = try c.decodeIfPresent(String.self, forKey: .separatorHex)
+    rowBackgroundHex = try c.decodeIfPresent(String.self, forKey: .rowBackgroundHex)
+    rowVerticalPadding = try c.decodeIfPresent(Double.self, forKey: .rowVerticalPadding)
+    rowHorizontalPadding = try c.decodeIfPresent(Double.self, forKey: .rowHorizontalPadding)
+    rowSpacing = try c.decodeIfPresent(Double.self, forKey: .rowSpacing)
+    rowAlignment = try c.decodeIfPresent(String.self, forKey: .rowAlignment)
+    sectionHeaderStyle = try c.decodeIfPresent(String.self, forKey: .sectionHeaderStyle)
+    titleTextStyle = try c.decodeIfPresent(String.self, forKey: .titleTextStyle)
+    metaTextStyle = try c.decodeIfPresent(String.self, forKey: .metaTextStyle)
+    titleLineLimit = try c.decodeIfPresent(Int.self, forKey: .titleLineLimit)
+    postLayout = try c.decodeIfPresent(String.self, forKey: .postLayout)
+    metaSeparator = try c.decodeIfPresent(String.self, forKey: .metaSeparator)
+    metaIconStyle = try c.decodeIfPresent(String.self, forKey: .metaIconStyle)
+    postMetaOrder = try c.decodeIfPresent([String].self, forKey: .postMetaOrder)
+    avatarPosition = try c.decodeIfPresent(String.self, forKey: .avatarPosition)
+    avatarSize = try c.decodeIfPresent(Double.self, forKey: .avatarSize)
+    avatarShape = try c.decodeIfPresent(String.self, forKey: .avatarShape)
+    noticeBadgePosition = try c.decodeIfPresent(String.self, forKey: .noticeBadgePosition)
+    badgeStyle = try c.decodeIfPresent(String.self, forKey: .badgeStyle)
+    badgeHex = try c.decodeIfPresent(String.self, forKey: .badgeHex)
+    forumStarPosition = try c.decodeIfPresent(String.self, forKey: .forumStarPosition)
+    forumIconPosition = try c.decodeIfPresent(String.self, forKey: .forumIconPosition)
+    communityIconPosition = try c.decodeIfPresent(String.self, forKey: .communityIconPosition)
+    communityIconSize = try c.decodeIfPresent(Double.self, forKey: .communityIconSize)
+    communityLayout = try c.decodeIfPresent(String.self, forKey: .communityLayout)
+    showCommunityDescription = try c.decodeIfPresent(Bool.self, forKey: .showCommunityDescription)
 }
 
 }
@@ -129,21 +260,43 @@ enum ThemeStore {
                  cornerRadius: 4, colorScheme: "light",
                  isBuiltIn: true, showForumIcon: false,
                  readerFont: "serif", readerFontSize: 18,
-                 readerLineHeight: 1.8),
+                 readerLineHeight: 1.8,
+                 listStyle: "grouped", rowStyle: "card",
+                 rowSeparator: "hidden",
+                 rowBackgroundHex: "#FFF9EC",
+                 rowVerticalPadding: 10, rowHorizontalPadding: 16,
+                 sectionHeaderStyle: "accent",
+                 metaSeparator: "dot", avatarSize: 40,
+                 avatarShape: "rounded", badgeStyle: "rounded",
+                 badgeHex: "#B03A2E"),
         AppTheme(id: "ink", name: "다크 잉크", accentHex: "#E0B34C",
                  backgroundHex: "#101014", textHex: "#EDEAE2",
                  fontDesign: "serif", density: "regular",
                  cornerRadius: 10, colorScheme: "dark",
                  isBuiltIn: true, showPostViews: false,
                  readerFont: "serif", readerFontSize: 17,
-                 readerLineHeight: 1.7),
+                 readerLineHeight: 1.7,
+                 listStyle: "plain", rowSeparator: "visible",
+                 separatorHex: "#33333A",
+                 sectionHeaderStyle: "small",
+                 postLayout: "metaAbove", metaSeparator: "bar",
+                 metaIconStyle: "text",
+                 postMetaOrder: ["comments", "likes", "author",
+                                 "date", "views", "memo"]),
         AppTheme(id: "pastel", name: "파스텔", accentHex: "#E07AA5",
                  backgroundHex: "#FDF2F7", textHex: "#4A3542",
                  fontDesign: "rounded", density: "roomy",
                  cornerRadius: 16, colorScheme: "light",
                  isBuiltIn: true, showFavoriteStar: false,
                  showListChevron: false, showPostLikes: false,
-                 readerFont: "sans", readerLineHeight: 1.6),
+                 readerFont: "sans", readerLineHeight: 1.6,
+                 listStyle: "insetGrouped", rowStyle: "card",
+                 rowSeparator: "hidden",
+                 rowBackgroundHex: "#FFFFFF",
+                 rowVerticalPadding: 10, rowHorizontalPadding: 16,
+                 rowSpacing: 14, metaSeparator: "dot",
+                 avatarShape: "rounded", badgeHex: "#E07AA5",
+                 communityLayout: "oneLine"),
         AppTheme(id: "contrast", name: "고대비", accentHex: "#0033CC",
                  backgroundHex: "#FFFFFF", textHex: "#000000",
                  fontDesign: "default", density: "compact",
@@ -152,14 +305,28 @@ enum ThemeStore {
                  showPostLikes: false, hideNotices: true,
                  readerFont: "sans",
                  readerFontSize: ReaderFontSettings.followSystemValue,
-                 readerLineHeight: 1.6),
+                 readerLineHeight: 1.6,
+                 listStyle: "plain", rowSeparator: "visible",
+                 separatorHex: "#000000",
+                 sectionHeaderStyle: "uppercase",
+                 titleTextStyle: "headline",
+                 metaTextStyle: "footnote", titleLineLimit: 1,
+                 postLayout: "oneLine", metaIconStyle: "text",
+                 avatarShape: "square", badgeStyle: "plain",
+                 badgeHex: "#0033CC"),
         AppTheme(id: "forest", name: "숲", accentHex: "#2E7D4F",
                  backgroundHex: "#EEF5EE", textHex: "#1E3325",
                  fontDesign: "rounded", density: "regular",
                  cornerRadius: 12, colorScheme: "light",
                  isBuiltIn: true, showPostComments: false,
                  readerFont: "sans", readerFontSize: 16,
-                 readerLineHeight: 1.6),
+                 readerLineHeight: 1.6,
+                 listStyle: "grouped", rowStyle: "card",
+                 rowSeparator: "hidden",
+                 rowBackgroundHex: "#F7FBF7",
+                 postLayout: "metaTrailing",
+                 metaSeparator: "dot", badgeHex: "#2E7D4F",
+                 forumStarPosition: "leading"),
     ]
 
     static func customThemes(from json: String) -> [AppTheme] {
@@ -242,11 +409,11 @@ extension Color {
 }
 
 /// Applies the current theme to a list: background, text
-/// color, font design, and row density.
+/// color, font design, row density, and list style.
 struct ThemedListModifier: ViewModifier {
     @Environment(\.appTheme) private var theme
     func body(content: Content) -> some View {
-        content
+        let base = content
             .scrollContentBackground(
                 theme.background == nil ? .automatic : .hidden)
             .background(theme.background ?? Color.clear)
@@ -254,12 +421,94 @@ struct ThemedListModifier: ViewModifier {
             .font(.system(.body, design: theme.design))
             .environment(\.defaultMinListRowHeight,
                          theme.minRowHeight)
+        switch theme.listStyle {
+        case "plain": return AnyView(base.listStyle(.plain))
+        case "grouped": return AnyView(base.listStyle(.grouped))
+        case "insetGrouped":
+            return AnyView(base.listStyle(.insetGrouped))
+        default: return AnyView(base)
+        }
+    }
+}
+
+/// Per-row theme styling: insets/padding, separator
+/// visibility and tint, plain or card row background.
+struct ThemedRowModifier: ViewModifier {
+    @Environment(\.appTheme) private var theme
+    func body(content: Content) -> some View {
+        content
+            .listRowInsets(EdgeInsets(
+                top: theme.rowVerticalPadding
+                    ?? (theme.isCardRow ? 8 : 0),
+                leading: theme.rowHorizontalPadding
+                    ?? (theme.isCardRow ? 16 : 0),
+                bottom: theme.rowVerticalPadding
+                    ?? (theme.isCardRow ? 8 : 0),
+                trailing: theme.rowHorizontalPadding
+                    ?? (theme.isCardRow ? 16 : 0)))
+            .listRowSeparator(
+                theme.rowSeparator == "hidden" || theme.isCardRow
+                    ? .hidden
+                    : theme.rowSeparator == "visible"
+                        ? .visible : .automatic)
+            .listRowSeparatorTint(theme.separatorColor)
+            .listRowBackground(rowBackground)
+    }
+
+    @ViewBuilder
+    private var rowBackground: some View {
+        if theme.isCardRow {
+            RoundedRectangle(cornerRadius: theme.cornerRadius,
+                             style: .continuous)
+                .fill(theme.rowBackground ?? theme.background
+                      ?? Color.secondary.opacity(0.08))
+                .overlay(RoundedRectangle(
+                    cornerRadius: theme.cornerRadius,
+                    style: .continuous)
+                    .strokeBorder(theme.separatorColor
+                                  ?? Color.primary.opacity(0.08)))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+        } else if let color = theme.rowBackground {
+            color
+        } else {
+            Color.clear
+        }
+    }
+}
+
+/// Section header text in the theme's header style.
+struct ThemedSectionHeader: View {
+    let title: String
+    @Environment(\.appTheme) private var theme
+    var body: some View {
+        switch theme.sectionHeaderStyle {
+        case "accent":
+            Text(LocalizedStringKey(title))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(theme.accent ?? Color.accentColor)
+                .textCase(nil)
+        case "uppercase":
+            Text(verbatim: NSLocalizedString(title, comment: "").uppercased())
+                .font(.caption.weight(.bold))
+                .textCase(nil)
+        case "small":
+            Text(LocalizedStringKey(title))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .textCase(nil)
+        default:
+            Text(LocalizedStringKey(title))
+        }
     }
 }
 
 extension View {
     func themedList() -> some View {
         modifier(ThemedListModifier())
+    }
+    func themedListRow() -> some View {
+        modifier(ThemedRowModifier())
     }
 }
 
@@ -554,6 +803,141 @@ private struct ThemeEditView: View {
                             .autocorrectionDisabled()
                     }
                 }
+                Section("목록 스타일") {
+                    enumPicker("목록 스타일", value: $theme.listStyle,
+                               options: [("automatic", "자동"),
+                                         ("plain", "일반"),
+                                         ("grouped", "그룹"),
+                                         ("insetGrouped", "인셋 그룹")])
+                    enumPicker("행 스타일", value: $theme.rowStyle,
+                               options: [("plain", "일반"),
+                                         ("card", "카드")])
+                    enumPicker("구분선", value: $theme.rowSeparator,
+                               options: [("automatic", "자동"),
+                                         ("visible", "표시"),
+                                         ("hidden", "숨김")])
+                    optionalColorRow("구분선 색상",
+                                     hex: $theme.separatorHex)
+                    optionalColorRow("행 배경 색상",
+                                     hex: $theme.rowBackgroundHex)
+                    enumPicker("섹션 제목", value: $theme.sectionHeaderStyle,
+                               options: [("automatic", "자동"),
+                                         ("accent", "강조 색상"),
+                                         ("uppercase", "대문자"),
+                                         ("small", "작게")])
+                    doublePicker("행 위아래 여백",
+                                 value: $theme.rowVerticalPadding,
+                                 options: [0, 4, 8, 12, 16])
+                    doublePicker("행 좌우 여백",
+                                 value: $theme.rowHorizontalPadding,
+                                 options: [0, 8, 16, 20, 24])
+                    doublePicker("위젯 간격", value: $theme.rowSpacing,
+                                 options: [4, 8, 12, 16, 20])
+                    enumPicker("행 정렬", value: $theme.rowAlignment,
+                               options: [("top", "위"),
+                                         ("center", "가운데")])
+                }
+                Section("행 레이아웃") {
+                    enumPicker("제목 크기", value: $theme.titleTextStyle,
+                               options: [("caption", "캡션"),
+                                         ("subheadline", "작은 본문"),
+                                         ("body", "본문"),
+                                         ("headline", "제목")])
+                    enumPicker("메타 크기", value: $theme.metaTextStyle,
+                               options: [("caption2", "아주 작은 캡션"),
+                                         ("caption", "캡션"),
+                                         ("footnote", "각주"),
+                                         ("subheadline", "작은 본문")])
+                    Picker("제목 줄 수", selection: $theme.titleLineLimit) {
+                        Text("기본 설정 따르기").tag(Int?.none)
+                        ForEach([1, 2, 3, 4], id: \.self) { n in
+                            Text("\(n)줄").tag(Int?.some(n))
+                        }
+                    }
+                    enumPicker("글 행 레이아웃", value: $theme.postLayout,
+                               options: [("standard", "제목 + 메타 아래"),
+                                         ("oneLine", "한 줄"),
+                                         ("metaAbove", "메타 위"),
+                                         ("metaTrailing", "메타 오른쪽")])
+                    enumPicker("커뮤니티 행 레이아웃",
+                               value: $theme.communityLayout,
+                               options: [("standard", "설명 아래"),
+                                         ("oneLine", "한 줄")])
+                    triState("커뮤니티 설명 표시",
+                             value: $theme.showCommunityDescription)
+                }
+                Section("글 행 위젯") {
+                    enumPicker("메타 구분자", value: $theme.metaSeparator,
+                               options: [("none", "없음"),
+                                         ("dot", "가운데 점"),
+                                         ("bar", "세로줄")])
+                    enumPicker("메타 아이콘", value: $theme.metaIconStyle,
+                               options: [("icon", "아이콘"),
+                                         ("text", "글자"),
+                                         ("none", "없음")])
+                    enumPicker("아바타 위치", value: $theme.avatarPosition,
+                               options: [("leading", "왼쪽"),
+                                         ("trailing", "오른쪽")])
+                    doublePicker("아바타 크기", value: $theme.avatarSize,
+                                 options: [24, 28, 36, 44, 52])
+                    enumPicker("아바타 모양", value: $theme.avatarShape,
+                               options: [("circle", "원"),
+                                         ("rounded", "둥근 사각형"),
+                                         ("square", "사각형")])
+                    enumPicker("공지 배지 위치",
+                               value: $theme.noticeBadgePosition,
+                               options: [("beforeTitle", "제목 앞"),
+                                         ("afterTitle", "제목 뒤"),
+                                         ("trailing", "오른쪽 끝"),
+                                         ("hidden", "숨김")])
+                    enumPicker("배지 모양", value: $theme.badgeStyle,
+                               options: [("capsule", "캡슐"),
+                                         ("rounded", "둥근 사각형"),
+                                         ("plain", "글자만")])
+                    optionalColorRow("배지 색상", hex: $theme.badgeHex)
+                    ForEach(Array(theme.metaOrder.enumerated()),
+                            id: \.element) { index, kind in
+                        HStack {
+                            Text(LocalizedStringKey(metaKindLabel(kind)))
+                            Spacer()
+                            Button {
+                                moveMeta(kind, by: -1)
+                            } label: {
+                                Image(systemName: "chevron.up")
+                            }
+                            .disabled(index == 0)
+                            Button {
+                                moveMeta(kind, by: 1)
+                            } label: {
+                                Image(systemName: "chevron.down")
+                            }
+                            .disabled(index == theme.metaOrder.count - 1)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    if theme.postMetaOrder != nil {
+                        Button("메타 순서 기본값으로") {
+                            theme.postMetaOrder = nil
+                        }
+                    }
+                }
+                Section("게시판·커뮤니티 위젯") {
+                    enumPicker("즐겨찾기 별 위치",
+                               value: $theme.forumStarPosition,
+                               options: [("leading", "왼쪽"),
+                                         ("trailing", "오른쪽")])
+                    enumPicker("게시판 아이콘 위치",
+                               value: $theme.forumIconPosition,
+                               options: [("leading", "왼쪽"),
+                                         ("trailing", "오른쪽")])
+                    enumPicker("커뮤니티 아이콘 위치",
+                               value: $theme.communityIconPosition,
+                               options: [("leading", "왼쪽"),
+                                         ("trailing", "오른쪽")])
+                    doublePicker("커뮤니티 아이콘 크기",
+                                 value: $theme.communityIconSize,
+                                 options: [20, 24, 28, 36, 44])
+                }
                 Section("미리보기") {
                     HStack(spacing: 12) {
                         RoundedRectangle(
@@ -574,6 +958,20 @@ private struct ThemeEditView: View {
                              : theme.density == "compact" ? 0 : 5)
                     .listRowBackground(theme.background)
                     .foregroundStyle(theme.text ?? Color.primary)
+                    PostRowView(post: Post(
+                        title: "미리보기 글 제목입니다",
+                        url: "https://example.com/1",
+                        commentCount: 3, author: "작성자",
+                        dateText: "12:30", viewsText: "123",
+                        likes: 4, isNotice: true),
+                        showViews: theme.showPostViews ?? true,
+                        showLikes: theme.showPostLikes ?? true,
+                        showComments: theme.showPostComments ?? true,
+                        showAvatar: theme.showPostAvatar ?? true,
+                        showAuthor: theme.showPostAuthor ?? true,
+                        showDate: theme.showPostDate ?? true)
+                        .environment(\.appTheme, theme)
+                        .themedListRow()
                 }
             }
             .navigationTitle("테마 편집")
@@ -605,6 +1003,67 @@ private struct ThemeEditView: View {
         }
     }
 
+    /// Optional enum picker: nil follows the app default.
+    private func enumPicker(_ label: String,
+                            value: Binding<String?>,
+                            options: [(String, String)]) -> some View {
+        Picker(LocalizedStringKey(label), selection: value) {
+            Text("기본 설정 따르기").tag(String?.none)
+            ForEach(options, id: \.0) { option in
+                Text(LocalizedStringKey(option.1))
+                    .tag(String?.some(option.0))
+            }
+        }
+    }
+
+    private func doublePicker(_ label: String,
+                              value: Binding<Double?>,
+                              options: [Double]) -> some View {
+        Picker(LocalizedStringKey(label), selection: value) {
+            Text("기본 설정 따르기").tag(Double?.none)
+            ForEach(options, id: \.self) { option in
+                Text("\(Int(option))").tag(Double?.some(option))
+            }
+        }
+    }
+
+    private func metaKindLabel(_ kind: String) -> String {
+        switch kind {
+        case "author": return "작성자"
+        case "memo": return "메모"
+        case "date": return "날짜"
+        case "views": return "조회수"
+        case "likes": return "공감수"
+        default: return "댓글수"
+        }
+    }
+
+    private func moveMeta(_ kind: String, by offset: Int) {
+        var order = theme.metaOrder
+        guard let index = order.firstIndex(of: kind) else { return }
+        let target = index + offset
+        guard order.indices.contains(target) else { return }
+        order.swapAt(index, target)
+        theme.postMetaOrder = order
+    }
+
+    @ViewBuilder
+    private func optionalColorRow(_ label: String,
+                                  hex: Binding<String?>) -> some View {
+        HStack {
+            ColorPicker(LocalizedStringKey(label),
+                        selection: Binding(
+                            get: { Color(hex: hex.wrappedValue ?? "")
+                                ?? Color.accentColor },
+                            set: { hex.wrappedValue = $0.hexString }),
+                        supportsOpacity: false)
+            if hex.wrappedValue != nil {
+                Button("기본값") { hex.wrappedValue = nil }
+                    .font(.caption)
+            }
+        }
+    }
+
     @ViewBuilder
     private func colorRow(_ label: String,
                           hex: Binding<String>) -> some View {
@@ -627,7 +1086,7 @@ private struct ThemeEditView: View {
 /// import can tell a theme apart from a site config.
 struct ThemeExport: Codable {
     var kind: String = "commuse-theme"
-    var version: Int = 2
+    var version: Int = 3
     var theme: AppTheme
 }
 
@@ -709,6 +1168,75 @@ extension ThemeStore {
         }
         if let css = theme.readerCSS {
             theme.readerCSS = String(css.prefix(20_000))
+        }
+        func validEnum(_ value: String?,
+                       _ allowed: [String]) -> String? {
+            guard let value, allowed.contains(value) else { return nil }
+            return value
+        }
+        theme.listStyle = validEnum(theme.listStyle,
+            ["automatic", "plain", "grouped", "insetGrouped"])
+        theme.rowStyle = validEnum(theme.rowStyle, ["plain", "card"])
+        theme.rowSeparator = validEnum(theme.rowSeparator,
+            ["automatic", "visible", "hidden"])
+        theme.rowAlignment = validEnum(theme.rowAlignment,
+            ["top", "center"])
+        theme.sectionHeaderStyle = validEnum(theme.sectionHeaderStyle,
+            ["automatic", "accent", "uppercase", "small"])
+        theme.titleTextStyle = validEnum(theme.titleTextStyle,
+            ["caption", "subheadline", "body", "headline"])
+        theme.metaTextStyle = validEnum(theme.metaTextStyle,
+            ["caption2", "caption", "footnote", "subheadline"])
+        theme.postLayout = validEnum(theme.postLayout,
+            ["standard", "oneLine", "metaAbove", "metaTrailing"])
+        theme.metaSeparator = validEnum(theme.metaSeparator,
+            ["none", "dot", "bar"])
+        theme.metaIconStyle = validEnum(theme.metaIconStyle,
+            ["icon", "text", "none"])
+        theme.avatarPosition = validEnum(theme.avatarPosition,
+            ["leading", "trailing"])
+        theme.avatarShape = validEnum(theme.avatarShape,
+            ["circle", "rounded", "square"])
+        theme.noticeBadgePosition = validEnum(
+            theme.noticeBadgePosition,
+            ["beforeTitle", "afterTitle", "trailing", "hidden"])
+        theme.badgeStyle = validEnum(theme.badgeStyle,
+            ["capsule", "rounded", "plain"])
+        theme.forumStarPosition = validEnum(theme.forumStarPosition,
+            ["leading", "trailing"])
+        theme.forumIconPosition = validEnum(theme.forumIconPosition,
+            ["leading", "trailing"])
+        theme.communityIconPosition = validEnum(
+            theme.communityIconPosition, ["leading", "trailing"])
+        theme.communityLayout = validEnum(theme.communityLayout,
+            ["standard", "oneLine"])
+        for keyPath in [\AppTheme.separatorHex,
+                        \AppTheme.rowBackgroundHex,
+                        \AppTheme.badgeHex] {
+            if let hex = theme[keyPath: keyPath],
+               !hex.isEmpty, Color(hex: hex) == nil {
+                theme[keyPath: keyPath] = nil
+            }
+        }
+        func clamped(_ value: Double?,
+                     _ range: ClosedRange<Double>) -> Double? {
+            value.map { min(max($0, range.lowerBound),
+                            range.upperBound) }
+        }
+        theme.rowVerticalPadding = clamped(
+            theme.rowVerticalPadding, 0...32)
+        theme.rowHorizontalPadding = clamped(
+            theme.rowHorizontalPadding, 0...40)
+        theme.rowSpacing = clamped(theme.rowSpacing, 0...32)
+        theme.avatarSize = clamped(theme.avatarSize, 16...64)
+        theme.communityIconSize = clamped(
+            theme.communityIconSize, 14...64)
+        if let limit = theme.titleLineLimit,
+           !(1...4).contains(limit) {
+            theme.titleLineLimit = nil
+        }
+        if theme.postMetaOrder != nil {
+            theme.postMetaOrder = theme.metaOrder
         }
         theme.isBuiltIn = false
         return theme
@@ -923,6 +1451,18 @@ struct ThemeImportView: View {
         if theme.readerFont != nil || theme.readerFontSize != nil
             || theme.readerLineHeight != nil {
             parts.append(String(localized: "리더 글꼴"))
+        }
+        if theme.listStyle != nil || theme.rowStyle != nil
+            || theme.rowSeparator != nil
+            || theme.rowBackgroundHex != nil
+            || theme.sectionHeaderStyle != nil {
+            parts.append(String(localized: "목록 스타일"))
+        }
+        if theme.postLayout != nil || theme.postMetaOrder != nil
+            || theme.avatarPosition != nil
+            || theme.noticeBadgePosition != nil
+            || theme.communityLayout != nil {
+            parts.append(String(localized: "행 레이아웃·위젯"))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }

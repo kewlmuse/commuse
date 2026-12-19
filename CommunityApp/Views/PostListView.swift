@@ -94,6 +94,7 @@ struct PostListView: View {
                         ListChevronNavigationLink(destination: CommunityWebView(title: post.title, urlString: post.url, readerMode: true, readerHideSelectors: forum.siteConfig?.readerHideSelectors ?? []).onAppear { markVisited(post) }) {
                             postRow(post)
                         }
+                        .themedListRow()
                         .opacity(visited.contains(post.url) ? 0.45 : 1)
                         .onAppear {
                             // Last row coming on screen = user scrolled to
@@ -453,149 +454,267 @@ struct PostRowView: View {
     var showAvatar = true
     var showAuthor = true
     var showDate = true
+    @Environment(\.appTheme) private var theme
 
-var body: some View {
-    HStack(alignment: .top, spacing: 12) {
-        if showAvatar {
-            avatar(for: post)
-        }
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if post.isNotice {
-                    Text("공지")
-                        .font(.caption2)
-                        .fontWeight(.semibold)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.secondary.opacity(0.15))
-                        .foregroundStyle(.secondary)
-                        .clipShape(Capsule())
-                }
-                Text(post.title)
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                    .lineLimit(2)
+    private var alignment: VerticalAlignment {
+        theme.rowAlignment == "center" ? .center : .top
+    }
+
+    var body: some View {
+        HStack(alignment: alignment, spacing: theme.widgetSpacing) {
+            if showAvatar, theme.avatarPosition != "trailing" {
+                avatar(for: post)
             }
-            metaLine(for: post)
+            content
+            if showAvatar, theme.avatarPosition == "trailing" {
+                avatar(for: post)
+            }
+        }
+        .padding(.vertical, theme.rowVerticalPadding == nil ? 4 : 0)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch theme.postLayout {
+        case "oneLine":
+            HStack(alignment: .firstTextBaseline,
+                   spacing: theme.widgetSpacing) {
+                titleLine(lineLimit: 1)
+                Spacer(minLength: 8)
+                metaLine(for: post)
+            }
+        case "metaAbove":
+            VStack(alignment: .leading, spacing: 4) {
+                metaLine(for: post)
+                titleLine(lineLimit: theme.titleLineLimit ?? 2)
+            }
+        case "metaTrailing":
+            HStack(alignment: alignment,
+                   spacing: theme.widgetSpacing) {
+                titleLine(lineLimit: theme.titleLineLimit ?? 2)
+                Spacer(minLength: 8)
+                metaColumn(for: post)
+            }
+        default:
+            VStack(alignment: .leading, spacing: 4) {
+                titleLine(lineLimit: theme.titleLineLimit ?? 2)
+                metaLine(for: post)
+            }
         }
     }
-    .padding(.vertical, 4)
-}
 
-/// Avatar: the site's avatar image when the row carries one, otherwise
-/// a 36pt circle with the author's first character on a soft color
-/// picked deterministically from the author's name.
-private func avatar(for post: Post) -> some View {
-    let initial = post.author?.first.map(String.init) ?? "?"
-    if let avatarURL = post.avatarURL, let url = URL(string: avatarURL) {
-        return AnyView(
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image):
-                    image
-                        .resizable()
-                        .scaledToFill()
-                default:
-                    initialsCircle(initial: initial, author: post.author)
-                }
+    private func titleLine(lineLimit: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if post.isNotice,
+               theme.noticeBadgePosition == nil
+                || theme.noticeBadgePosition == "beforeTitle" {
+                noticeBadge
             }
-            .frame(width: 36, height: 36)
-            .clipShape(Circle())
-        )
+            Text(post.title)
+                .font(theme.titleFont)
+                .fontWeight(.semibold)
+                .lineLimit(lineLimit)
+            if post.isNotice,
+               theme.noticeBadgePosition == "afterTitle" {
+                noticeBadge
+            }
+            if post.isNotice,
+               theme.noticeBadgePosition == "trailing" {
+                Spacer(minLength: 8)
+                noticeBadge
+            }
+        }
     }
-    return AnyView(initialsCircle(initial: initial, author: post.author))
-}
 
-private func initialsCircle(initial: String, author: String?) -> some View {
-    ZStack {
-        Circle()
-            .fill(avatarColor(for: author))
-            .frame(width: 36, height: 36)
-        Text(initial)
-            .font(.subheadline)
-            .fontWeight(.bold)
-            .foregroundStyle(.white)
+    @ViewBuilder
+    private var noticeBadge: some View {
+        let color = theme.badgeColor ?? theme.accent ?? Color.secondary
+        switch theme.badgeStyle {
+        case "plain":
+            Text("공지")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(color)
+        case "rounded":
+            Text("공지")
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(color.opacity(0.15))
+                .foregroundStyle(color)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+        default:
+            Text("공지")
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(color.opacity(0.15))
+                .foregroundStyle(
+                    theme.badgeColor == nil && theme.accent == nil
+                        ? Color.secondary : color)
+                .clipShape(Capsule())
+        }
     }
-}
 
-private static let avatarPalette: [Color] = [
-    .blue, .green, .orange, .purple, .pink, .teal, .indigo, .brown,
-]
-
-private func avatarColor(for author: String?) -> Color {
-    guard let author, !author.isEmpty else { return .gray }
-    let hash = author.unicodeScalars.reduce(0) { ($0 &* 31) &+ Int($1.value) }
-    // Modulo that stays in range even for negative hashes (abs(Int.min)
-    // would trap, so no abs() here).
-    let index = ((hash % Self.avatarPalette.count) + Self.avatarPalette.count) % Self.avatarPalette.count
-    return Self.avatarPalette[index]
-}
-
-/// Meta line: author · date · 👁 views · ♥ likes · 💬 comments —
-/// each item only when the site actually provided it, so the row
-/// never shows "nil" or empty placeholders. The whole line is a
-/// single line: the author is the one flexible item (it truncates
-/// with a tail ellipsis when space is tight), while the date and
-/// every icon+count are fixed-size, so a time like "10:20", a
-/// count like "1164", or a Korean name can never split across
-/// lines mid-token. When a post carries no meta at all, the line
-/// renders nothing — no placeholder values are invented.
-private func metaLine(for post: Post) -> some View {
-    // (icon, text, isAuthor) triples in display order.
-    var items: [(icon: String?, text: String, isAuthor: Bool)] = []
-    if showAuthor, let author = post.author, !author.isEmpty {
-        items.append((icon: nil, text: author, isAuthor: true))
-    }
-    if let memo = post.memo, !memo.isEmpty {
-        items.append((icon: "note.text", text: memo, isAuthor: false))
-    }
-    if showDate, let date = post.dateText, !date.isEmpty {
-        items.append((icon: nil, text: date, isAuthor: false))
-    }
-    if showViews, let views = post.viewsText, !views.isEmpty {
-        items.append((icon: "eye", text: views, isAuthor: false))
-    }
-    if showLikes, let likes = post.likes {
-        items.append((icon: "heart", text: "\(likes)", isAuthor: false))
-    }
-    if showComments, let comments = post.commentCount {
-        items.append((icon: "message", text: "\(comments)", isAuthor: false))
-    }
-    return HStack(spacing: 6) {
-        ForEach(items.indices, id: \.self) { index in
-            let item = items[index]
-            if let icon = item.icon {
-                // Icon + count: never compresses, never wraps.
-                // NOTE: do NOT use Label here. On iOS, a Label inside
-                // a List row renders icon-only (its title is dropped),
-                // so counts showed as bare icons even though the model
-                // had the numbers. An explicit Image + Text paints
-                // both on iOS and macOS.
-                HStack(spacing: 2) {
-                    Image(systemName: icon)
-                    Text(item.text)
+    /// Avatar: site image or initials, sized/shaped by theme.
+    private func avatar(for post: Post) -> some View {
+        let size = CGFloat(theme.avatarSize ?? 36)
+        let initial = post.author?.first.map(String.init) ?? "?"
+        return Group {
+            if let avatarURL = post.avatarURL,
+               let url = URL(string: avatarURL) {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    default:
+                        initialsShape(initial: initial,
+                                      author: post.author, size: size)
+                    }
                 }
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-            } else if item.isAuthor {
-                // Author is the only flexible item: it gives up
-                // space first, truncating at the tail instead of
-                // breaking mid-word.
-                Text(item.text)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                .frame(width: size, height: size)
+                .clipShape(avatarClipShape)
             } else {
-                // Date: a time like "10:20" must stay whole.
-                Text(item.text)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                initialsShape(initial: initial,
+                              author: post.author, size: size)
             }
         }
     }
-    .lineLimit(1)
-    .font(.caption)
-    .foregroundStyle(.secondary)
-}
+
+    private var avatarClipShape: AnyShape {
+        switch theme.avatarShape {
+        case "rounded":
+            return AnyShape(RoundedRectangle(
+                cornerRadius: theme.cornerRadius, style: .continuous))
+        case "square":
+            return AnyShape(Rectangle())
+        default:
+            return AnyShape(Circle())
+        }
+    }
+
+    private func initialsShape(initial: String, author: String?,
+                               size: CGFloat) -> some View {
+        ZStack {
+            avatarClipShape
+                .fill(avatarColor(for: author))
+                .frame(width: size, height: size)
+            Text(initial)
+                .font(.system(size: size * 0.42, design: theme.design))
+                .fontWeight(.bold)
+                .foregroundStyle(.white)
+        }
+    }
+
+    private static let avatarPalette: [Color] = [
+        .blue, .green, .orange, .purple, .pink, .teal, .indigo, .brown,
+    ]
+
+    private func avatarColor(for author: String?) -> Color {
+        guard let author, !author.isEmpty else { return .gray }
+        let hash = author.unicodeScalars.reduce(0) { ($0 &* 31) &+ Int($1.value) }
+        let index = ((hash % Self.avatarPalette.count)
+                     + Self.avatarPalette.count) % Self.avatarPalette.count
+        return Self.avatarPalette[index]
+    }
+
+    private struct MetaItem {
+        let kind: String
+        let icon: String?
+        let label: String?
+        let text: String
+    }
+
+    /// Meta widgets in theme order; each only when the site
+    /// provided it and its toggle is on. No invented values.
+    private func metaItems(for post: Post) -> [MetaItem] {
+        var byKind: [String: MetaItem] = [:]
+        if showAuthor, let author = post.author, !author.isEmpty {
+            byKind["author"] = MetaItem(kind: "author", icon: nil,
+                                        label: nil, text: author)
+        }
+        if let memo = post.memo, !memo.isEmpty {
+            byKind["memo"] = MetaItem(kind: "memo", icon: "note.text",
+                                      label: "메모", text: memo)
+        }
+        if showDate, let date = post.dateText, !date.isEmpty {
+            byKind["date"] = MetaItem(kind: "date", icon: nil,
+                                      label: nil, text: date)
+        }
+        if showViews, let views = post.viewsText, !views.isEmpty {
+            byKind["views"] = MetaItem(kind: "views", icon: "eye",
+                                       label: "조회", text: views)
+        }
+        if showLikes, let likes = post.likes {
+            byKind["likes"] = MetaItem(kind: "likes", icon: "heart",
+                                       label: "공감", text: "\(likes)")
+        }
+        if showComments, let comments = post.commentCount {
+            byKind["comments"] = MetaItem(kind: "comments",
+                                          icon: "message",
+                                          label: "댓글",
+                                          text: "\(comments)")
+        }
+        return theme.metaOrder.compactMap { byKind[$0] }
+    }
+
+    @ViewBuilder
+    private func metaWidget(_ item: MetaItem) -> some View {
+        // Explicit Image + Text, never Label: a Label in a List
+        // row renders icon-only on iOS, dropping the count.
+        HStack(spacing: 2) {
+            switch theme.metaIconStyle {
+            case "text":
+                if let label = item.label {
+                    Text(LocalizedStringKey(label))
+                }
+            case "none":
+                EmptyView()
+            default:
+                if let icon = item.icon {
+                    Image(systemName: icon)
+                }
+            }
+            Text(item.text)
+        }
+        .lineLimit(1)
+        .truncationMode(item.kind == "author" ? .tail : .clip)
+        .fixedSize(horizontal: item.kind != "author",
+                   vertical: false)
+    }
+
+    /// Single-line meta: author is the only flexible item.
+    private func metaLine(for post: Post) -> some View {
+        let items = metaItems(for: post)
+        return HStack(spacing: 6) {
+            ForEach(items.indices, id: \.self) { index in
+                if index > 0, let separator = metaSeparatorText {
+                    Text(separator)
+                }
+                metaWidget(items[index])
+            }
+        }
+        .lineLimit(1)
+        .font(theme.metaFont)
+        .foregroundStyle(.secondary)
+    }
+
+    private func metaColumn(for post: Post) -> some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            ForEach(metaItems(for: post), id: \.kind) { item in
+                metaWidget(item)
+            }
+        }
+        .font(theme.metaFont)
+        .foregroundStyle(.secondary)
+    }
+
+    private var metaSeparatorText: String? {
+        switch theme.metaSeparator {
+        case "dot": return "·"
+        case "bar": return "|"
+        default: return nil
+        }
+    }
 }
 
 #if DEBUG

@@ -55,6 +55,7 @@ struct ContentView: View {
     private var showNonFavorites = true
     @AppStorage(CommunityListSettings.showDescriptionKey)
     private var showDescription = true
+    @Environment(\.appTheme) private var theme
     @State private var showAdd = false
     @State private var editingCommunity: Community?
     @State private var analyzingCommunity: Community?
@@ -128,10 +129,13 @@ struct ContentView: View {
                             communityRow(community, navigate: true)
                         }
                     } header: {
-                        if !visibleFavorites.isEmpty { Text("즐겨찾기") }
+                        if !visibleFavorites.isEmpty {
+                            ThemedSectionHeader(title: "즐겨찾기")
+                        }
                     }
                     if showNonFavorites {
-                        Section("커뮤니티") {
+                        Section {
+
                             ForEach(others) { community in
                                 communityRow(community, navigate: true)
                             }
@@ -139,6 +143,8 @@ struct ContentView: View {
                                 let targets = offsets.map { others[$0] }
                                 for target in targets { store.remove(target) }
                             }
+                        } header: {
+                            ThemedSectionHeader(title: "커뮤니티")
                         }
                     }
                 }
@@ -440,6 +446,7 @@ struct ContentView: View {
                 communityLabel(community)
             }
         }
+        .themedListRow()
         .swipeActions(edge: .leading) {
             Button(action: { store.toggleFavorite(community) }) {
                 Label(community.isFavorite ? LocalizedStringKey("즐겨찾기 해제") : LocalizedStringKey("즐겨찾기"), systemImage: "star")
@@ -456,17 +463,44 @@ struct ContentView: View {
     }
 
     private func communityLabel(_ community: Community) -> some View {
-        Label {
-            VStack(alignment: .leading, spacing: 2) {
+        let iconSize = CGFloat(theme.communityIconSize ?? 28)
+        let showDesc = theme.showCommunityDescription ?? showDescription
+        return HStack(alignment: theme.rowAlignment == "center"
+                      ? .center : .top,
+                      spacing: theme.widgetSpacing) {
+            if theme.communityIconPosition != "trailing" {
+                CommunityIconView(urlString: community.url,
+                                  fallbackIcon: community.icon,
+                                  size: iconSize)
+            }
+            if theme.communityLayout == "oneLine" {
                 Text(community.name)
-                if showDescription {
+                    .font(theme.titleFont)
+                    .lineLimit(1)
+                if showDesc {
                     Text(LocalizedStringKey(community.description))
-                        .font(.caption)
+                        .font(theme.metaFont)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(community.name)
+                        .font(theme.titleFont)
+                    if showDesc {
+                        Text(LocalizedStringKey(community.description))
+                            .font(theme.metaFont)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
-        } icon: {
-            CommunityIconView(urlString: community.url, fallbackIcon: community.icon)
+            if theme.communityIconPosition == "trailing" {
+                Spacer(minLength: 8)
+                CommunityIconView(urlString: community.url,
+                                  fallbackIcon: community.icon,
+                                  size: iconSize)
+            }
         }
     }
 }
@@ -771,18 +805,9 @@ struct HistoryView: View {
                         ForEach(visibleEntries) { entry in
                             ListChevronNavigationLink(destination: CommunityWebView(
                                 title: entry.title, urlString: entry.url, readerMode: true)) {
-                                HStack(spacing: 10) {
-                                CommunityIconView(urlString: entry.url, fallbackIcon: "globe", size: 24)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(entry.title)
-                                        .font(.subheadline)
-                                        .lineLimit(2)
-                                    Text("\(entry.community.map { $0 + " · " } ?? "")\(entry.forum) · \(entry.visitedAt.formatted(date: .abbreviated, time: .shortened))")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                }
+                                HistoryRowLabel(entry: entry)
                             }
+                            .themedListRow()
                         }
                         .onDelete { offsets in
                             let removed = offsets.map { visibleEntries[$0].url }
@@ -835,6 +860,33 @@ struct HistoryView: View {
 }
 
 
+private struct HistoryRowLabel: View {
+    let entry: HistoryEntry
+    @Environment(\.appTheme) private var theme
+    var body: some View {
+        HStack(alignment: theme.rowAlignment == "center"
+               ? .center : .top, spacing: theme.widgetSpacing) {
+            if theme.communityIconPosition != "trailing" {
+                CommunityIconView(urlString: entry.url,
+                                  fallbackIcon: "globe", size: 24)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.title)
+                    .font(theme.titleFont)
+                    .lineLimit(theme.titleLineLimit ?? 2)
+                Text("\(entry.community.map { $0 + " · " } ?? "")\(entry.forum) · \(entry.visitedAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(theme.metaFont)
+                    .foregroundStyle(.secondary)
+            }
+            if theme.communityIconPosition == "trailing" {
+                Spacer(minLength: 8)
+                CommunityIconView(urlString: entry.url,
+                                  fallbackIcon: "globe", size: 24)
+            }
+        }
+    }
+}
+
 // MARK: - Favorite forums
 
 struct FavoriteForumsView: View {
@@ -868,6 +920,7 @@ struct FavoriteForumsView: View {
                                         Label(forum.name, systemImage: "star.fill")
                                             .foregroundStyle(.primary)
                                     }
+                                    .themedListRow()
                                     .swipeActions(edge: .trailing) {
                                         Button(role: .destructive) {
                                             forumStore.setFavorite(forum, isFavorite: false)
@@ -881,7 +934,8 @@ struct FavoriteForumsView: View {
                                     CommunityIconView(urlString: section.community.url,
                                                       fallbackIcon: section.community.icon,
                                                       size: 18)
-                                    Text(section.community.name)
+                                    ThemedSectionHeader(
+                                        title: section.community.name)
                                 }
                             }
                         }
