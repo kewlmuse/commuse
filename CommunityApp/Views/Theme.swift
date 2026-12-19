@@ -2802,7 +2802,7 @@ extension View {
 /// Import preview for a theme arriving by link, file, or
 /// clipboard. Opens as a working preview: the real root
 /// view (community list, navigable into forums/posts)
-/// wearing the imported theme. The toolbar 미리보기 종료
+/// wearing the imported theme. The floating 미리보기 종료
 /// button ends the preview and reveals the summary with
 /// the import actions. Nothing saves until the user
 /// confirms there.
@@ -2835,6 +2835,30 @@ struct ThemeImportView: View {
                     .environment(\.appTheme, previewTheme)
                     .tint(previewTheme.accent)
                     .preferredColorScheme(previewTheme.scheme)
+                    // Floating above the preview (and its pushed
+                    // forum/post screens) instead of taking a
+                    // toolbar slot only the root view has. The
+                    // bottom padding clears the post view's
+                    // bottom bar.
+                    .overlay(alignment: .bottom) {
+                        Button {
+                            endPreview()
+                        } label: {
+                            Label("미리보기 종료",
+                                  systemImage: "xmark.circle.fill")
+                                .font(.body.weight(.semibold))
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 12)
+                                .background(.regularMaterial,
+                                            in: Capsule())
+                                .overlay(Capsule().strokeBorder(
+                                    Color.primary.opacity(0.15)))
+                                .shadow(color: .black.opacity(0.25),
+                                        radius: 10, y: 4)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.bottom, 68)
+                    }
             } else {
                 summary
             }

@@ -41,9 +41,10 @@ struct ContentView: View {
     /// Non-interactive copy shown behind the customization
     /// half sheet; skips clipboard import checks.
     var previewOnly = false
-    /// Set only for the theme import preview: shows a
-    /// 미리보기 종료 toolbar button instead of the
-    /// edit/add/menu items, and disables row swipe/delete
+    /// Set only for the theme import preview: hides the
+    /// edit/add/menu items (the floating 미리보기 종료
+    /// button lives in ThemeImportView), and disables
+    /// row swipe/delete
     /// so previewing cannot mutate the community list.
     /// Navigation and search stay working.
     var onEndThemePreview: (() -> Void)? = nil
@@ -168,13 +169,7 @@ struct ContentView: View {
                 // `.topBarLeading` / `.topBarTrailing` are iOS-only; on macOS
                 // the same items use `.navigation` / `.primaryAction`.
                 #if os(iOS)
-                if let onEndThemePreview {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("미리보기 종료") {
-                            onEndThemePreview()
-                        }
-                    }
-                } else if showEditButton {
+                if onEndThemePreview == nil && showEditButton {
                     ToolbarItem(placement: .topBarLeading) {
                         EditButton()
                     }
@@ -198,13 +193,7 @@ struct ContentView: View {
                     }
                 }
                 #else
-                if let onEndThemePreview {
-                    ToolbarItem(placement: .navigation) {
-                        Button("미리보기 종료") {
-                            onEndThemePreview()
-                        }
-                    }
-                } else if showEditButton {
+                if onEndThemePreview == nil && showEditButton {
                     ToolbarItem(placement: .navigation) {
                         Button(macEditing ? LocalizedStringKey("완료") : LocalizedStringKey("편집")) { macEditing.toggle() }
                     }

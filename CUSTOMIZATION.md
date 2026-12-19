@@ -113,7 +113,7 @@ Other theme actions:
 - **Import**: Settings → Theme → import from a theme file, or open a
   shared link/file. Import opens a working preview — the real root
   view (community list, navigable into forums and posts) wearing the
-  imported theme; the 미리보기 종료 (End Preview) toolbar button
+  imported theme; the floating 미리보기 종료 (End Preview) button
   ends it and shows the summary (including any custom CSS) with the
   import actions. Nothing saves until you confirm there. Older theme
   files still import, with unspecified items left at 기본.
