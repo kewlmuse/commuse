@@ -776,7 +776,9 @@ extension View {
                                           sheet: sheet)
         }
         #else
-        sheet(isPresented: isPresented) {
+        // `self.` because the `sheet` parameter shadows
+        // `View.sheet(isPresented:content:)` on macOS.
+        self.sheet(isPresented: isPresented) {
             HalfSheetCustomizationPreview(content: content,
                                           sheet: sheet)
                 .frame(minWidth: 640, idealWidth: 760,
