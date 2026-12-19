@@ -32,11 +32,17 @@ struct PostListView: View {
     private var themeOverridesJSON = "{}"
     @AppStorage(GlobalTextStyleSettings.key)
     private var globalTextStylesJSON = "{}"
+    @AppStorage(GlobalListStyleSettings.key)
+    private var globalListStyleJSON = "{}"
+    @AppStorage(GlobalTextOrderSettings.key)
+    private var globalTextOrderJSON = "[]"
     private var theme: AppTheme {
-        // Referenced so global text-widget edits in the
+        // Referenced so global customization edits in the
         // half sheet re-render the rows behind it live;
         // the value itself is read from defaults.
         _ = globalTextStylesJSON
+        _ = globalListStyleJSON
+        _ = globalTextOrderJSON
         return ThemeStore.effectiveFromDefaults(urlString: forum.url)
     }
     @State private var visited: Set<String> = Set(
@@ -653,6 +659,8 @@ struct PostRowView: View {
                                           text: "\(comments)")
         }
         return theme.metaOrder.compactMap { byKind[$0] }
+            .filter { !theme.isTextHidden(
+                metaElement(for: $0.kind)) }
     }
 
     @ViewBuilder
@@ -882,13 +890,30 @@ struct PostListCustomizationSheet: View {
     @AppStorage(ThemeStore.customKey) private var themeCustomJSON = "[]"
     @AppStorage(ThemeStore.siteOverridesKey)
     private var themeOverridesJSON = "{}"
+    @AppStorage(GlobalTextStyleSettings.key)
+    private var globalTextStylesJSON = "{}"
+    @AppStorage(GlobalListStyleSettings.key)
+    private var globalListStyleJSON = "{}"
+    @AppStorage(GlobalTextOrderSettings.key)
+    private var globalTextOrderJSON = "[]"
     private var theme: AppTheme {
-        ThemeStore.effectiveFromDefaults(urlString: urlString)
+        _ = globalTextStylesJSON
+        _ = globalListStyleJSON
+        _ = globalTextOrderJSON
+        return ThemeStore.effectiveFromDefaults(urlString: urlString)
     }
 
     var body: some View {
-        NavigationStack {
-            List {
+        ListCustomizationSheetScaffold(
+            theme: theme,
+            groups: [TextWidgetGroup(title: "행",
+                                     elements: ["title"]),
+                     TextWidgetGroup(
+                        title: "메타",
+                        elements: ["meta", "author",
+                                   "date", "count"])],
+            reorderDisabledGroups:
+                theme.postMetaOrder != nil ? ["메타"] : []) {
                 Section("글 목록") {
                     Toggle("공지 숨기기", isOn: Binding(
                         get: { theme.hideNotices ?? hideNotices },
@@ -923,19 +948,6 @@ struct PostListCustomizationSheet: View {
                         set: { showChevron = $0 }))
                         .disabled(theme.showListChevron != nil)
                 }
-                TextWidgetCustomizationSection(
-                    elements: ["title", "meta", "author",
-                               "date", "count"],
-                    theme: theme)
-            }
-            .themedList()
-            .navigationTitle("목록 커스터마이징")
-            .inlineTitleDisplayMode()
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("완료") { dismiss() }
-                }
-            }
         }
     }
 }

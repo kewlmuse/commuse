@@ -36,11 +36,17 @@ struct ForumListView: View {
     private var themeOverridesJSON = "{}"
     @AppStorage(GlobalTextStyleSettings.key)
     private var globalTextStylesJSON = "{}"
+    @AppStorage(GlobalListStyleSettings.key)
+    private var globalListStyleJSON = "{}"
+    @AppStorage(GlobalTextOrderSettings.key)
+    private var globalTextOrderJSON = "[]"
     private var theme: AppTheme {
-        // Referenced so global text-widget edits in the
+        // Referenced so global customization edits in the
         // half sheet re-render the rows behind it live;
         // the value itself is read from defaults.
         _ = globalTextStylesJSON
+        _ = globalListStyleJSON
+        _ = globalTextOrderJSON
         return ThemeStore.effectiveFromDefaults(urlString: community.url)
     }
     private var effectiveShowIcon: Bool { theme.showForumIcon ?? showIcon }
@@ -551,13 +557,26 @@ struct ForumListCustomizationSheet: View {
     @AppStorage(ThemeStore.customKey) private var themeCustomJSON = "[]"
     @AppStorage(ThemeStore.siteOverridesKey)
     private var themeOverridesJSON = "{}"
+    @AppStorage(GlobalTextStyleSettings.key)
+    private var globalTextStylesJSON = "{}"
+    @AppStorage(GlobalListStyleSettings.key)
+    private var globalListStyleJSON = "{}"
+    @AppStorage(GlobalTextOrderSettings.key)
+    private var globalTextOrderJSON = "[]"
     private var theme: AppTheme {
-        ThemeStore.effectiveFromDefaults(urlString: urlString)
+        _ = globalTextStylesJSON
+        _ = globalListStyleJSON
+        _ = globalTextOrderJSON
+        return ThemeStore.effectiveFromDefaults(urlString: urlString)
     }
 
     var body: some View {
-        NavigationStack {
-            List {
+        ListCustomizationSheetScaffold(
+            theme: theme,
+            groups: [TextWidgetGroup(title: "행",
+                                     elements: ["forumName"]),
+                     TextWidgetGroup(title: "섹션",
+                                     elements: ["sectionHeader"])]) {
                 Section("게시판 목록") {
                     Toggle("아이콘 표시", isOn: Binding(
                         get: { theme.showForumIcon ?? showIcon },
@@ -572,18 +591,6 @@ struct ForumListCustomizationSheet: View {
                         set: { showChevron = $0 }))
                         .disabled(theme.showListChevron != nil)
                 }
-                TextWidgetCustomizationSection(
-                    elements: ["forumName", "sectionHeader"],
-                    theme: theme)
-            }
-            .themedList()
-            .navigationTitle("목록 커스터마이징")
-            .inlineTitleDisplayMode()
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("완료") { dismiss() }
-                }
-            }
         }
     }
 }

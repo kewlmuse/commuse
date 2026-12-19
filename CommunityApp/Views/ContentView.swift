@@ -498,28 +498,33 @@ struct ContentView: View {
                                   size: iconSize)
             }
             if theme.communityLayout == "oneLine" {
-                Text(community.name)
-                    .themedText("communityName",
-                                base: theme.titleBaseStyle)
-                    .lineLimit(1)
-                if showDesc {
-                    Text(LocalizedStringKey(community.description))
-                        .themedText("communityDescription",
-                                    base: theme.metaBaseStyle,
-                                    baseColor: .secondary)
+                if descriptionFirst {
+                    communityDescriptionText(community)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                    communityNameText(community)
+                        .lineLimit(1)
+                } else {
+                    communityNameText(community)
+                        .lineLimit(1)
+                    if showDesc {
+                        communityDescriptionText(community)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(community.name)
-                        .themedText("communityName",
-                                    base: theme.titleBaseStyle)
-                    if showDesc {
-                        Text(LocalizedStringKey(community.description))
-                            .themedText("communityDescription",
-                                        base: theme.metaBaseStyle,
-                                        baseColor: .secondary)
+                    if descriptionFirst {
+                        if showDesc {
+                            communityDescriptionText(community)
+                        }
+                        communityNameText(community)
+                    } else {
+                        communityNameText(community)
+                        if showDesc {
+                            communityDescriptionText(community)
+                        }
                     }
                 }
             }
@@ -529,6 +534,32 @@ struct ContentView: View {
                                   fallbackIcon: community.icon,
                                   size: iconSize)
             }
+        }
+    }
+
+    /// Text widget order from the half sheet / theme:
+    /// description before name when reordered that way.
+    private var descriptionFirst: Bool {
+        let order = theme.textOrder
+        return (order.firstIndex(of: "communityDescription") ?? 0)
+            < (order.firstIndex(of: "communityName") ?? 0)
+    }
+
+    private func communityNameText(
+        _ community: Community) -> some View {
+        Text(community.name)
+            .themedText("communityName",
+                        base: theme.titleBaseStyle)
+    }
+
+    @ViewBuilder
+    private func communityDescriptionText(
+        _ community: Community) -> some View {
+        if theme.showCommunityDescription ?? showDescription {
+            Text(LocalizedStringKey(community.description))
+                .themedText("communityDescription",
+                            base: theme.metaBaseStyle,
+                            baseColor: .secondary)
         }
     }
 }
@@ -1012,8 +1043,10 @@ struct HistoryCustomizationSheet: View {
     private var showChevron = true
 
     var body: some View {
-        NavigationStack {
-            List {
+        ListCustomizationSheetScaffold(
+            theme: theme,
+            groups: [TextWidgetGroup(
+                title: "행", elements: ["title", "meta"])]) {
                 Section("기록") {
                     Toggle("아이콘 표시", isOn: $showIcon)
                     Toggle("커뮤니티 · 게시판 · 날짜 표시",
@@ -1021,17 +1054,6 @@ struct HistoryCustomizationSheet: View {
                     Toggle("검색 표시", isOn: $showSearch)
                     Toggle("목록 꺾쇠 표시", isOn: $showChevron)
                 }
-                TextWidgetCustomizationSection(
-                    elements: ["title", "meta"], theme: theme)
-            }
-            .themedList()
-            .navigationTitle("목록 커스터마이징")
-            .inlineTitleDisplayMode()
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("완료") { dismiss() }
-                }
-            }
         }
     }
 }
@@ -1050,8 +1072,12 @@ struct FavoritesCustomizationSheet: View {
     private var showChevron = true
 
     var body: some View {
-        NavigationStack {
-            List {
+        ListCustomizationSheetScaffold(
+            theme: theme,
+            groups: [TextWidgetGroup(title: "행",
+                                     elements: ["forumName"]),
+                     TextWidgetGroup(title: "섹션",
+                                     elements: ["sectionHeader"])]) {
                 Section("즐겨찾기") {
                     Toggle("즐겨찾기 별 표시", isOn: $showStar)
                     Toggle("커뮤니티 아이콘 표시",
@@ -1059,18 +1085,6 @@ struct FavoritesCustomizationSheet: View {
                     Toggle("검색 표시", isOn: $showSearch)
                     Toggle("목록 꺾쇠 표시", isOn: $showChevron)
                 }
-                TextWidgetCustomizationSection(
-                    elements: ["forumName", "sectionHeader"],
-                    theme: theme)
-            }
-            .themedList()
-            .navigationTitle("목록 커스터마이징")
-            .inlineTitleDisplayMode()
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("완료") { dismiss() }
-                }
-            }
         }
     }
 }
@@ -1081,6 +1095,24 @@ private struct HistoryRowLabel: View {
     var showIcon = true
     var showMeta = true
     @Environment(\.appTheme) private var theme
+    private var metaFirst: Bool {
+        let order = theme.textOrder
+        return (order.firstIndex(of: "meta") ?? 0)
+            < (order.firstIndex(of: "title") ?? 0)
+    }
+    private var titleText: some View {
+        Text(entry.title)
+            .themedText("title", base: theme.titleBaseStyle)
+            .lineLimit(theme.titleLineLimit ?? 2)
+    }
+    @ViewBuilder
+    private var metaText: some View {
+        if showMeta {
+            Text("\(entry.community.map { $0 + " · " } ?? "")\(entry.forum) · \(entry.visitedAt.formatted(date: .abbreviated, time: .shortened))")
+                .themedText("meta", base: theme.metaBaseStyle,
+                            baseColor: .secondary)
+        }
+    }
     var body: some View {
         HStack(alignment: theme.rowAlignment == "center"
                ? .center : .top, spacing: theme.widgetSpacing) {
@@ -1089,13 +1121,12 @@ private struct HistoryRowLabel: View {
                                   fallbackIcon: "globe", size: 24)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.title)
-                    .themedText("title", base: theme.titleBaseStyle)
-                    .lineLimit(theme.titleLineLimit ?? 2)
-                if showMeta {
-                    Text("\(entry.community.map { $0 + " · " } ?? "")\(entry.forum) · \(entry.visitedAt.formatted(date: .abbreviated, time: .shortened))")
-                        .themedText("meta", base: theme.metaBaseStyle,
-                                    baseColor: .secondary)
+                if metaFirst {
+                    metaText
+                    titleText
+                } else {
+                    titleText
+                    metaText
                 }
             }
             if showIcon, theme.communityIconPosition == "trailing" {
@@ -1654,8 +1685,14 @@ struct CommunityListCustomizationSheet: View {
     private var showDescription = true
 
     var body: some View {
-        NavigationStack {
-            List {
+        ListCustomizationSheetScaffold(
+            theme: theme,
+            groups: [TextWidgetGroup(
+                        title: "행",
+                        elements: ["communityName",
+                                   "communityDescription"]),
+                     TextWidgetGroup(title: "섹션",
+                                     elements: ["sectionHeader"])]) {
                 Section("커뮤니티 목록") {
                     Toggle("편집 버튼 표시", isOn: $showEditButton)
                     Toggle("추가 버튼 표시 (+)", isOn: $showAddButton)
@@ -1664,20 +1701,6 @@ struct CommunityListCustomizationSheet: View {
                            isOn: $showNonFavorites)
                     Toggle("설명 표시", isOn: $showDescription)
                 }
-                TextWidgetCustomizationSection(
-                    elements: ["communityName",
-                               "communityDescription",
-                               "sectionHeader"],
-                    theme: theme)
-            }
-            .themedList()
-            .navigationTitle("목록 커스터마이징")
-            .inlineTitleDisplayMode()
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("완료") { dismiss() }
-                }
-            }
         }
     }
 }

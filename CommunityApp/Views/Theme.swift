@@ -18,10 +18,12 @@ struct ThemeTextStyle: Codable, Equatable {
     var color: String?
     /// Hex used when color == "custom".
     var colorHex: String?
+    /// Hide this text widget entirely. Nil = shown.
+    var hidden: Bool?
 
     var isEmpty: Bool {
         design == nil && sizeOffset == nil && weight == nil
-            && color == nil && colorHex == nil
+            && color == nil && colorHex == nil && hidden == nil
     }
     var hasFont: Bool {
         design != nil || sizeOffset != nil || weight != nil
@@ -38,6 +40,7 @@ struct ThemeTextStyle: Codable, Equatable {
         if color != nil || colorHex != nil {
             fields.insert("color")
         }
+        if hidden != nil { fields.insert("hidden") }
         return fields
     }
     /// This style merged field by field over a lower layer:
@@ -48,7 +51,8 @@ struct ThemeTextStyle: Codable, Equatable {
             sizeOffset: sizeOffset ?? base.sizeOffset,
             weight: weight ?? base.weight,
             color: color ?? base.color,
-            colorHex: colorHex ?? base.colorHex)
+            colorHex: colorHex ?? base.colorHex,
+            hidden: hidden ?? base.hidden)
     }
 }
 
@@ -152,6 +156,9 @@ struct AppTheme: Codable, Identifiable, Equatable {
     /// forumName fall back to title; communityDescription
     /// falls back to meta (their previous shared fonts).
     var textStyles: [String: ThemeTextStyle]?
+    /// Text widget order (element keys). Nil = global order
+    /// from the half sheets, else the default order.
+    var textElementOrder: [String]?
     /// Global text-widget styles from the half sheets,
     /// attached when the theme is resolved for display
     /// (ThemeStore.current / effective). Not part of the
@@ -159,6 +166,14 @@ struct AppTheme: Codable, Identifiable, Equatable {
     /// and stored themes never carry it. Resolution is
     /// theme > global > app default, field by field.
     var globalTextStyles: [String: ThemeTextStyle]? = nil
+    /// Global text widget order attached on resolve, like
+    /// globalTextStyles. Not coded.
+    var globalTextElementOrder: [String]? = nil
+    /// List-style fields the theme itself specifies, recorded
+    /// before the global list-style layer fills the rest on
+    /// resolve, so half sheets can disable exactly those.
+    /// Not coded.
+    var themeSpecifiedListStyleFields: Set<String> = []
 
     enum CodingKeys: String, CodingKey {
         case id, name, accentHex, backgroundHex, textHex
@@ -179,6 +194,7 @@ struct AppTheme: Codable, Identifiable, Equatable {
         case forumIconPosition, communityIconPosition
         case communityIconSize, communityLayout
         case showCommunityDescription, textStyles
+        case textElementOrder
     }
 
     var accent: Color? { Color(hex: accentHex) }
@@ -217,9 +233,42 @@ struct AppTheme: Codable, Identifiable, Equatable {
                                    "views", "likes", "comments"]
     /// Stored order first (known kinds, de-duplicated), then
     /// any kinds it omitted, in default order.
+    /// Effective text widget order: theme > global > default,
+    /// completed with any omitted elements in default order.
+    var textOrder: [String] {
+        var order: [String] = []
+        for element in textElementOrder
+            ?? globalTextElementOrder ?? []
+        where Self.textElements.contains(element)
+            && !order.contains(element) {
+            order.append(element)
+        }
+        for element in Self.textElements
+        where !order.contains(element) {
+            order.append(element)
+        }
+        return order
+    }
+
+    /// Meta kinds implied by the text widget order: author
+    /// (with memo), date, and count (views/likes/comments)
+    /// in the order their text widgets appear.
+    var metaOrderFromTextOrder: [String] {
+        var kinds: [String] = []
+        for element in textOrder {
+            switch element {
+            case "author": kinds += ["author", "memo"]
+            case "date": kinds.append("date")
+            case "count": kinds += ["views", "likes", "comments"]
+            default: break
+            }
+        }
+        return kinds
+    }
+
     var metaOrder: [String] {
         var order: [String] = []
-        for kind in postMetaOrder ?? []
+        for kind in postMetaOrder ?? metaOrderFromTextOrder
         where Self.defaultMetaOrder.contains(kind)
             && !order.contains(kind) {
             order.append(kind)
@@ -278,6 +327,12 @@ struct AppTheme: Codable, Identifiable, Equatable {
         }
         return (textStyles?[element] ?? ThemeTextStyle())
             .merging(over: style)
+    }
+
+    /// Whether a text widget is hidden by the effective
+    /// style (theme over global, fallback included).
+    func isTextHidden(_ element: String) -> Bool {
+        textStyle(for: element).hidden == true
     }
 
     /// Editor label for a text element key.
@@ -457,7 +512,10 @@ init(from decoder: Decoder) throws {
     communityLayout = try c.decodeIfPresent(String.self, forKey: .communityLayout)
     showCommunityDescription = try c.decodeIfPresent(Bool.self, forKey: .showCommunityDescription)
     textStyles = try c.decodeIfPresent([String: ThemeTextStyle].self, forKey: .textStyles)
+    textElementOrder = try c.decodeIfPresent([String].self, forKey: .textElementOrder)
     globalTextStyles = nil
+    globalTextElementOrder = nil
+    themeSpecifiedListStyleFields = []
 }
 
 }
@@ -516,6 +574,123 @@ enum GlobalTextStyleSettings {
     static func fromDefaults() -> [String: ThemeTextStyle] {
         styles(from: UserDefaults.standard.string(forKey: key)
                ?? "{}")
+    }
+}
+
+/// Global text widget order edited by dragging / moving rows
+/// in the half sheets' text tab. Stored as a JSON array of
+/// element keys; the layer under a theme's textElementOrder.
+enum GlobalTextOrderSettings {
+    static let key = "textStyles.orderJSON"
+
+    static func order(from json: String) -> [String] {
+        guard let data = json.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(
+                [String].self, from: data)
+        else { return [] }
+        var order: [String] = []
+        for element in decoded
+        where AppTheme.textElements.contains(element)
+            && !order.contains(element) {
+            order.append(element)
+        }
+        return order
+    }
+
+    static func encode(_ order: [String]) -> String {
+        let cleaned = order.filter {
+            AppTheme.textElements.contains($0)
+        }
+        guard let data = try? JSONEncoder().encode(cleaned),
+              let json = String(data: data, encoding: .utf8)
+        else { return "[]" }
+        return json
+    }
+
+    static func fromDefaults() -> [String] {
+        order(from: UserDefaults.standard.string(forKey: key)
+              ?? "[]")
+    }
+}
+
+/// Global list-style settings edited in the half sheets'
+/// style tab, stored as JSON in UserDefaults. Same layering
+/// as the text widgets: a field the theme specifies wins,
+/// the global value fills the rest.
+struct GlobalListStyleSettings: Codable, Equatable {
+    static let key = "listStyle.globalJSON"
+    var listStyle: String?
+    var rowStyle: String?
+    var rowSeparator: String?
+    var separatorHex: String?
+    var rowBackgroundHex: String?
+    var sectionHeaderStyle: String?
+    var rowVerticalPadding: Double?
+    var rowHorizontalPadding: Double?
+    var rowSpacing: Double?
+    var rowAlignment: String?
+
+    var isEmpty: Bool {
+        listStyle == nil && rowStyle == nil
+            && rowSeparator == nil && separatorHex == nil
+            && rowBackgroundHex == nil
+            && sectionHeaderStyle == nil
+            && rowVerticalPadding == nil
+            && rowHorizontalPadding == nil
+            && rowSpacing == nil && rowAlignment == nil
+    }
+
+    static func settings(from json: String)
+        -> GlobalListStyleSettings {
+        guard let data = json.data(using: .utf8),
+              var decoded = try? JSONDecoder().decode(
+                GlobalListStyleSettings.self, from: data)
+        else { return GlobalListStyleSettings() }
+        func check(_ value: inout String?,
+                   _ allowed: [String]) {
+            if let v = value, !allowed.contains(v) {
+                value = nil
+            }
+        }
+        check(&decoded.listStyle,
+              ["automatic", "plain", "grouped", "insetGrouped"])
+        check(&decoded.rowStyle, ["plain", "card"])
+        check(&decoded.rowSeparator,
+              ["automatic", "visible", "hidden"])
+        check(&decoded.sectionHeaderStyle,
+              ["automatic", "accent", "uppercase", "small"])
+        check(&decoded.rowAlignment, ["top", "center"])
+        if let hex = decoded.separatorHex,
+           Color(hex: hex) == nil { decoded.separatorHex = nil }
+        if let hex = decoded.rowBackgroundHex,
+           Color(hex: hex) == nil {
+            decoded.rowBackgroundHex = nil
+        }
+        func clamp(_ value: inout Double?,
+                   _ range: ClosedRange<Double>) {
+            if let v = value {
+                value = min(max(v, range.lowerBound),
+                            range.upperBound)
+            }
+        }
+        clamp(&decoded.rowVerticalPadding, 0...24)
+        clamp(&decoded.rowHorizontalPadding, 0...32)
+        clamp(&decoded.rowSpacing, 0...32)
+        return decoded
+    }
+
+    static func encode(_ settings: GlobalListStyleSettings)
+        -> String {
+        guard !settings.isEmpty,
+              let data = try? JSONEncoder().encode(settings),
+              let json = String(data: data, encoding: .utf8)
+        else { return "{}" }
+        return json
+    }
+
+    static func fromDefaults() -> GlobalListStyleSettings {
+        settings(from: UserDefaults.standard.string(forKey: key)
+                 ?? "{}")
     }
 }
 
@@ -673,17 +848,79 @@ enum ThemeStore {
     /// @AppStorage observation so half-sheet edits
     /// re-render the screen behind the sheet live; nil
     /// leaves the layer off (theme editing / export).
-    static func current(selectedID: String,
-                        customJSON: String,
-                        globalJSON: String? = nil) -> AppTheme {
-        var theme = all(customJSON: customJSON)
-            .first { $0.id == selectedID } ?? builtIns[0]
+    /// Attach the global half-sheet layers (text styles,
+    /// text order, list style) to a theme for display.
+    /// List-style fields the theme leaves unspecified are
+    /// filled from the global layer; the theme-specified
+    /// field names are recorded first so the style tab can
+    /// disable exactly those.
+    static func attachingGlobals(
+        to theme: AppTheme,
+        globalJSON: String? = nil,
+        listStyleJSON: String? = nil,
+        textOrderJSON: String? = nil) -> AppTheme {
+        var theme = theme
         if let globalJSON {
             let global = GlobalTextStyleSettings
                 .styles(from: globalJSON)
             theme.globalTextStyles = global.isEmpty ? nil : global
         }
+        if let textOrderJSON {
+            let order = GlobalTextOrderSettings
+                .order(from: textOrderJSON)
+            theme.globalTextElementOrder =
+                order.isEmpty ? nil : order
+        }
+        if let listStyleJSON {
+            let global = GlobalListStyleSettings
+                .settings(from: listStyleJSON)
+            var specified: Set<String> = []
+            func fill<T>(_ field: String,
+                         _ themeValue: inout T?,
+                         _ globalValue: T?) {
+                if themeValue != nil {
+                    specified.insert(field)
+                } else {
+                    themeValue = globalValue
+                }
+            }
+            fill("listStyle", &theme.listStyle, global.listStyle)
+            fill("rowStyle", &theme.rowStyle, global.rowStyle)
+            fill("rowSeparator", &theme.rowSeparator,
+                 global.rowSeparator)
+            fill("separatorHex", &theme.separatorHex,
+                 global.separatorHex)
+            fill("rowBackgroundHex", &theme.rowBackgroundHex,
+                 global.rowBackgroundHex)
+            fill("sectionHeaderStyle",
+                 &theme.sectionHeaderStyle,
+                 global.sectionHeaderStyle)
+            fill("rowVerticalPadding",
+                 &theme.rowVerticalPadding,
+                 global.rowVerticalPadding)
+            fill("rowHorizontalPadding",
+                 &theme.rowHorizontalPadding,
+                 global.rowHorizontalPadding)
+            fill("rowSpacing", &theme.rowSpacing,
+                 global.rowSpacing)
+            fill("rowAlignment", &theme.rowAlignment,
+                 global.rowAlignment)
+            theme.themeSpecifiedListStyleFields = specified
+        }
         return theme
+    }
+
+    static func current(selectedID: String,
+                        customJSON: String,
+                        globalJSON: String? = nil,
+                        listStyleJSON: String? = nil,
+                        textOrderJSON: String? = nil) -> AppTheme {
+        attachingGlobals(
+            to: all(customJSON: customJSON)
+                .first { $0.id == selectedID } ?? builtIns[0],
+            globalJSON: globalJSON,
+            listStyleJSON: listStyleJSON,
+            textOrderJSON: textOrderJSON)
     }
 
     /// Snapshot of the current look as a new theme: the
@@ -795,6 +1032,9 @@ enum ThemeStore {
                     style.color = globalStyle.color
                     style.colorHex = globalStyle.colorHex
                 }
+                if !themeFields.contains("hidden") {
+                    style.hidden = globalStyle.hidden
+                }
                 if style.isEmpty {
                     baked.removeValue(forKey: element)
                 } else {
@@ -803,7 +1043,50 @@ enum ThemeStore {
             }
             theme.textStyles = baked.isEmpty ? nil : baked
         }
+        // Bake the global list style into unspecified axes.
+        let globalList = GlobalListStyleSettings.fromDefaults()
+        if theme.listStyle == nil {
+            theme.listStyle = globalList.listStyle
+        }
+        if theme.rowStyle == nil {
+            theme.rowStyle = globalList.rowStyle
+        }
+        if theme.rowSeparator == nil {
+            theme.rowSeparator = globalList.rowSeparator
+        }
+        if theme.separatorHex == nil {
+            theme.separatorHex = globalList.separatorHex
+        }
+        if theme.rowBackgroundHex == nil {
+            theme.rowBackgroundHex = globalList.rowBackgroundHex
+        }
+        if theme.sectionHeaderStyle == nil {
+            theme.sectionHeaderStyle =
+                globalList.sectionHeaderStyle
+        }
+        if theme.rowVerticalPadding == nil {
+            theme.rowVerticalPadding =
+                globalList.rowVerticalPadding
+        }
+        if theme.rowHorizontalPadding == nil {
+            theme.rowHorizontalPadding =
+                globalList.rowHorizontalPadding
+        }
+        if theme.rowSpacing == nil {
+            theme.rowSpacing = globalList.rowSpacing
+        }
+        if theme.rowAlignment == nil {
+            theme.rowAlignment = globalList.rowAlignment
+        }
+        if theme.textElementOrder == nil {
+            let order = GlobalTextOrderSettings.fromDefaults()
+            if !order.isEmpty {
+                theme.textElementOrder = order
+            }
+        }
         theme.globalTextStyles = nil
+        theme.globalTextElementOrder = nil
+        theme.themeSpecifiedListStyleFields = []
         return theme
     }
 
@@ -818,7 +1101,11 @@ enum ThemeStore {
             overridesJSON: defaults.string(forKey: siteOverridesKey) ?? "{}",
             urlString: urlString,
             globalJSON: defaults.string(
-                forKey: GlobalTextStyleSettings.key) ?? "{}")
+                forKey: GlobalTextStyleSettings.key) ?? "{}",
+            listStyleJSON: defaults.string(
+                forKey: GlobalListStyleSettings.key) ?? "{}",
+            textOrderJSON: defaults.string(
+                forKey: GlobalTextOrderSettings.key) ?? "[]")
     }
 }
 
@@ -960,7 +1247,9 @@ struct ThemedTextModifier: ViewModifier {
                 .weight(baseWeight)
         let color = theme.textColor(for: element) ?? baseColor
         return Group {
-            if let color {
+            if theme.isTextHidden(element) {
+                EmptyView()
+            } else if let color {
                 content.font(font).foregroundStyle(color)
             } else {
                 content.font(font)
@@ -1070,6 +1359,10 @@ struct ThemeTextStyleEditor: View {
                 supportsOpacity: false)
                 .disabled(disabledFields.contains("color"))
         }
+        Toggle("숨김", isOn: Binding(
+            get: { style.hidden == true },
+            set: { style.hidden = $0 ? true : nil }))
+            .disabled(disabledFields.contains("hidden"))
         if !style.isEmpty {
             Button("이 요소 기본값으로") {
                 style = ThemeTextStyle()
@@ -1092,53 +1385,373 @@ struct ThemeTextStyleEditor: View {
     }
 }
 
-/// Text-widget section for a screen customization half
-/// sheet: the elements that screen actually shows, editing
-/// the global layer. Writes the same defaults the screen
-/// behind the sheet resolves its theme from, so the
-/// background preview updates live. Fields the effective
-/// theme specifies are disabled (theme wins).
-struct TextWidgetCustomizationSection: View {
+/// One group of text widgets in a half sheet's text tab
+/// (e.g. the post row's title, then its meta widgets).
+struct TextWidgetGroup {
+    let title: String
     let elements: [String]
-    /// Effective theme for the screen (site override
-    /// included), for theme-specified field disabling.
+}
+
+/// List customization half sheet: the title is a segmented
+/// control with eye / style / text icons. Eye lists the
+/// screen's display toggles, style edits the global list
+/// style, text lists the screen's text widgets grouped —
+/// reorderable, hideable, and customizable per widget.
+/// All three write the same defaults the screen behind the
+/// sheet reads, so the background preview updates live.
+struct ListCustomizationSheetScaffold<EyeContent: View>: View {
     let theme: AppTheme
-    @AppStorage(GlobalTextStyleSettings.key)
+    let groups: [TextWidgetGroup]
+    /// Groups whose order the theme already fixes (e.g. a
+    /// theme postMetaOrder for the meta group): rows there
+    /// cannot be reordered from the sheet.
+    var reorderDisabledGroups: Set<String> = []
+    @ViewBuilder let eyeContent: () -> EyeContent
+    @Environment(\.dismiss) private var dismiss
+    @State private var tab: Tab = .eye
+
+    enum Tab: String, CaseIterable {
+        case eye, style, text
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                switch tab {
+                case .eye:
+                    eyeContent()
+                case .style:
+                    ListStyleCustomizationSection(theme: theme)
+                case .text:
+                    TextWidgetGroupsSection(
+                        groups: groups, theme: theme,
+                        reorderDisabledGroups:
+                            reorderDisabledGroups)
+                }
+            }
+            .themedList()
+            .inlineTitleDisplayMode()
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Picker("목록 커스터마이징", selection: $tab) {
+                        Image(systemName: "eye")
+                            .accessibilityLabel("표시")
+                            .tag(Tab.eye)
+                        Image(systemName: "paintpalette")
+                            .accessibilityLabel("스타일")
+                            .tag(Tab.style)
+                        Image(systemName: "textformat")
+                            .accessibilityLabel("텍스트")
+                            .tag(Tab.text)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 180)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("완료") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+/// Style tab: global list-style settings. Fields the
+/// effective theme specifies show disabled with a badge;
+/// edit those in the theme.
+struct ListStyleCustomizationSection: View {
+    let theme: AppTheme
+    @AppStorage(GlobalListStyleSettings.key)
     private var globalJSON = "{}"
+
+    private var settings: GlobalListStyleSettings {
+        GlobalListStyleSettings.settings(from: globalJSON)
+    }
+    private var specified: Set<String> {
+        theme.themeSpecifiedListStyleFields
+    }
 
     var body: some View {
         Section {
-            ForEach(elements, id: \.self) { element in
-                let disabled = theme
-                    .themeSpecifiedFields(for: element)
-                DisclosureGroup {
-                    ThemeTextStyleEditor(
-                        style: styleBinding(element),
-                        disabledFields: disabled)
-                } label: {
-                    HStack {
-                        Text(LocalizedStringKey(
-                            AppTheme.textElementLabel(element)))
-                        Spacer()
-                        if !disabled.isEmpty {
-                            Text("테마 지정")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else if GlobalTextStyleSettings
-                            .styles(from: globalJSON)[element]?
-                            .isEmpty == false {
-                            Text("사용자 지정")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+            enumPicker("목록 스타일", field: "listStyle",
+                       value: binding(\.listStyle),
+                       options: [("automatic", "자동"),
+                                 ("plain", "일반"),
+                                 ("grouped", "그룹"),
+                                 ("insetGrouped", "인셋 그룹")])
+            enumPicker("행 스타일", field: "rowStyle",
+                       value: binding(\.rowStyle),
+                       options: [("plain", "일반"),
+                                 ("card", "카드")])
+            enumPicker("구분선", field: "rowSeparator",
+                       value: binding(\.rowSeparator),
+                       options: [("automatic", "자동"),
+                                 ("visible", "표시"),
+                                 ("hidden", "숨김")])
+            colorRow("구분선 색상", field: "separatorHex",
+                     hex: binding(\.separatorHex))
+            colorRow("행 배경 색상", field: "rowBackgroundHex",
+                     hex: binding(\.rowBackgroundHex))
+            enumPicker("섹션 제목", field: "sectionHeaderStyle",
+                       value: binding(\.sectionHeaderStyle),
+                       options: [("automatic", "자동"),
+                                 ("accent", "강조 색상"),
+                                 ("uppercase", "대문자"),
+                                 ("small", "작게")])
+            doublePicker("행 위아래 여백",
+                         field: "rowVerticalPadding",
+                         value: binding(\.rowVerticalPadding),
+                         options: [0, 4, 8, 12, 16])
+            doublePicker("행 좌우 여백",
+                         field: "rowHorizontalPadding",
+                         value: binding(\.rowHorizontalPadding),
+                         options: [0, 8, 16, 20, 24])
+            doublePicker("위젯 간격", field: "rowSpacing",
+                         value: binding(\.rowSpacing),
+                         options: [4, 8, 12, 16, 20])
+            enumPicker("행 정렬", field: "rowAlignment",
+                       value: binding(\.rowAlignment),
+                       options: [("top", "위"),
+                                 ("center", "가운데")])
+            if !settings.isEmpty {
+                Button("목록 스타일 기본값으로") {
+                    globalJSON = "{}"
                 }
             }
         } header: {
-            Text("텍스트 위젯")
+            Text("목록 스타일")
         } footer: {
-            Text("여기서 바꾼 값은 모든 화면에 적용됩니다. 테마에서 지정한 항목은 여기서 바꿀 수 없으니 테마 편집에서 조정하세요.")
+            Text("여기서 바꾼 값은 모든 목록에 적용됩니다. 테마에서 지정한 항목은 여기서 바꿀 수 없으니 테마 편집에서 조정하세요.")
         }
+    }
+
+    private func binding<T>(
+        _ keyPath: WritableKeyPath<GlobalListStyleSettings, T?>)
+        -> Binding<T?> {
+        Binding(
+            get: { settings[keyPath: keyPath] },
+            set: { value in
+                var updated = settings
+                updated[keyPath: keyPath] = value
+                globalJSON = GlobalListStyleSettings
+                    .encode(updated)
+            })
+    }
+
+    private func enumPicker(_ label: String, field: String,
+                            value: Binding<String?>,
+                            options: [(String, String)])
+        -> some View {
+        HStack {
+            Picker(LocalizedStringKey(label), selection: value) {
+                Text("기본 설정 따르기").tag(String?.none)
+                ForEach(options, id: \.0) { option in
+                    Text(LocalizedStringKey(option.1))
+                        .tag(String?.some(option.0))
+                }
+            }
+            if specified.contains(field) {
+                Text("테마 지정")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .disabled(specified.contains(field))
+    }
+
+    private func doublePicker(_ label: String, field: String,
+                              value: Binding<Double?>,
+                              options: [Double]) -> some View {
+        HStack {
+            Picker(LocalizedStringKey(label), selection: value) {
+                Text("기본 설정 따르기").tag(Double?.none)
+                ForEach(options, id: \.self) { option in
+                    Text("\(Int(option))")
+                        .tag(Double?.some(option))
+                }
+            }
+            if specified.contains(field) {
+                Text("테마 지정")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .disabled(specified.contains(field))
+    }
+
+    @ViewBuilder
+    private func colorRow(_ label: String, field: String,
+                          hex: Binding<String?>) -> some View {
+        HStack {
+            ColorPicker(LocalizedStringKey(label),
+                        selection: Binding(
+                            get: { Color(hex: hex.wrappedValue
+                                         ?? "")
+                                ?? Color.accentColor },
+                            set: { hex.wrappedValue
+                                = $0.hexString }),
+                        supportsOpacity: false)
+            if specified.contains(field) {
+                Text("테마 지정")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if hex.wrappedValue != nil {
+                Button("기본값") { hex.wrappedValue = nil }
+                    .font(.caption)
+            }
+        }
+        .disabled(specified.contains(field))
+    }
+}
+
+/// Text tab: the screen's text widgets, grouped. Rows can
+/// be reordered within their group (drag handle or the
+/// up/down buttons), hidden with the eye button, and
+/// expanded to customize font/size/weight/color. Edits go
+/// to the global layer; fields the theme specifies are
+/// disabled.
+struct TextWidgetGroupsSection: View {
+    let groups: [TextWidgetGroup]
+    let theme: AppTheme
+    var reorderDisabledGroups: Set<String> = []
+    @AppStorage(GlobalTextStyleSettings.key)
+    private var globalJSON = "{}"
+    @AppStorage(GlobalTextOrderSettings.key)
+    private var orderJSON = "[]"
+
+    /// Effective widget order (theme > global > default).
+    private var effectiveOrder: [String] { theme.textOrder }
+    private var reorderDisabled: Bool {
+        theme.textElementOrder != nil
+    }
+
+    var body: some View {
+        ForEach(groups, id: \.title) { group in
+            Section {
+                ForEach(ordered(group), id: \.self) { element in
+                    widgetRow(element, group: group)
+                }
+                .onMove { offsets, destination in
+                    move(group, from: offsets, to: destination)
+                }
+            } header: {
+                Text(LocalizedStringKey(group.title))
+            } footer: {
+                if group.title == groups.last?.title {
+                    Text("순서를 바꾸면 행 안 위젯 순서에 반영됩니다. 여기서 바꾼 값은 모든 화면에 적용되고, 테마에서 지정한 항목은 테마 편집에서 조정하세요.")
+                }
+            }
+        }
+    }
+
+    private func ordered(_ group: TextWidgetGroup) -> [String] {
+        effectiveOrder.filter { group.elements.contains($0) }
+    }
+
+    @ViewBuilder
+    private func widgetRow(_ element: String,
+                           group: TextWidgetGroup) -> some View {
+        let disabled = theme.themeSpecifiedFields(for: element)
+        let hidden = theme.isTextHidden(element)
+        let elements = ordered(group)
+        let index = elements.firstIndex(of: element) ?? 0
+        let canReorder = !reorderDisabled
+            && !reorderDisabledGroups.contains(group.title)
+        DisclosureGroup {
+            ThemeTextStyleEditor(
+                style: styleBinding(element),
+                disabledFields: disabled)
+        } label: {
+            HStack(spacing: 8) {
+                Text(LocalizedStringKey(
+                    AppTheme.textElementLabel(element)))
+                    .foregroundStyle(hidden
+                                     ? Color.secondary
+                                     : Color.primary)
+                if !disabled.isEmpty {
+                    Text("테마 지정")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if GlobalTextStyleSettings
+                    .styles(from: globalJSON)[element]?
+                    .isEmpty == false {
+                    Text("사용자 지정")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    move(element, in: group, by: -1)
+                } label: {
+                    Image(systemName: "chevron.up")
+                }
+                .disabled(!canReorder || index == 0)
+                .accessibilityLabel("위로 이동")
+                Button {
+                    move(element, in: group, by: 1)
+                } label: {
+                    Image(systemName: "chevron.down")
+                }
+                .disabled(!canReorder
+                          || index == elements.count - 1)
+                .accessibilityLabel("아래로 이동")
+                Button {
+                    setHidden(element, !hidden)
+                } label: {
+                    Image(systemName: hidden
+                          ? "eye.slash" : "eye")
+                }
+                .disabled(disabled.contains("hidden"))
+                .accessibilityLabel(hidden
+                                    ? "표시하기" : "숨기기")
+            }
+            .buttonStyle(.borderless)
+        }
+    }
+
+    /// Swap a widget with its group neighbour in the global
+    /// order, seeding the stored order from the effective
+    /// one so untouched widgets keep their places.
+    private func move(_ element: String,
+                      in group: TextWidgetGroup, by offset: Int) {
+        let elements = ordered(group)
+        guard let index = elements.firstIndex(of: element),
+              elements.indices.contains(index + offset)
+        else { return }
+        var order = effectiveOrder
+        guard let a = order.firstIndex(of: element),
+              let b = order.firstIndex(
+                of: elements[index + offset])
+        else { return }
+        order.swapAt(a, b)
+        orderJSON = GlobalTextOrderSettings.encode(order)
+    }
+
+    private func move(_ group: TextWidgetGroup,
+                      from offsets: IndexSet, to destination: Int) {
+        var elements = ordered(group)
+        elements.move(fromOffsets: offsets,
+                      toOffset: destination)
+        var order = effectiveOrder
+        // Rewrite the group's slots in the full order with
+        // the group's new sequence.
+        var iterator = elements.makeIterator()
+        order = order.map { element in
+            group.elements.contains(element)
+                ? iterator.next() ?? element
+                : element
+        }
+        orderJSON = GlobalTextOrderSettings.encode(order)
+    }
+
+    private func setHidden(_ element: String, _ hidden: Bool) {
+        var styles = GlobalTextStyleSettings
+            .styles(from: globalJSON)
+        var style = styles[element] ?? ThemeTextStyle()
+        // Explicit false so unhiding wins over a hidden
+        // fallback element (e.g. meta) in the global layer.
+        style.hidden = hidden ? true : false
+        styles[element] = style
+        globalJSON = GlobalTextStyleSettings.encode(styles)
     }
 
     /// Binding to one element's global style; writing an
@@ -1814,7 +2427,7 @@ private struct ThemeEditView: View {
 /// import can tell a theme apart from a site config.
 struct ThemeExport: Codable {
     var kind: String = "commuse-theme"
-    var version: Int = 4
+    var version: Int = 5
     var theme: AppTheme
 }
 
@@ -1852,22 +2465,23 @@ extension ThemeStore {
     static func effective(selectedID: String, customJSON: String,
                           overridesJSON: String,
                           urlString: String,
-                          globalJSON: String? = nil) -> AppTheme {
+                          globalJSON: String? = nil,
+                          listStyleJSON: String? = nil,
+                          textOrderJSON: String? = nil) -> AppTheme {
         if let key = hostKey(for: urlString),
            let overrideID = overrides(from: overridesJSON)[key],
-           var theme = all(customJSON: customJSON)
+           let theme = all(customJSON: customJSON)
                .first(where: { $0.id == overrideID }) {
-            if let globalJSON {
-                let global = GlobalTextStyleSettings
-                    .styles(from: globalJSON)
-                theme.globalTextStyles = global.isEmpty
-                    ? nil : global
-            }
-            return theme
+            return attachingGlobals(
+                to: theme, globalJSON: globalJSON,
+                listStyleJSON: listStyleJSON,
+                textOrderJSON: textOrderJSON)
         }
         return current(selectedID: selectedID,
                        customJSON: customJSON,
-                       globalJSON: globalJSON)
+                       globalJSON: globalJSON,
+                       listStyleJSON: listStyleJSON,
+                       textOrderJSON: textOrderJSON)
     }
 
     /// Validate/normalize an imported theme. Returns nil for
@@ -1877,6 +2491,18 @@ extension ThemeStore {
         // The global layer is local display state, never
         // part of an imported/exported theme.
         theme.globalTextStyles = nil
+        theme.globalTextElementOrder = nil
+        theme.themeSpecifiedListStyleFields = []
+        if let order = theme.textElementOrder {
+            var cleaned: [String] = []
+            for element in order
+            where AppTheme.textElements.contains(element)
+                && !cleaned.contains(element) {
+                cleaned.append(element)
+            }
+            theme.textElementOrder =
+                cleaned.isEmpty ? nil : cleaned
+        }
         theme.name = theme.name
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !theme.name.isEmpty, theme.name.count <= 60
@@ -2112,12 +2738,18 @@ struct SiteThemeModifier: ViewModifier {
     private var overridesJSON = "{}"
     @AppStorage(GlobalTextStyleSettings.key)
     private var globalTextStylesJSON = "{}"
+    @AppStorage(GlobalListStyleSettings.key)
+    private var globalListStyleJSON = "{}"
+    @AppStorage(GlobalTextOrderSettings.key)
+    private var globalTextOrderJSON = "[]"
 
     func body(content: Content) -> some View {
         let theme = ThemeStore.effective(
             selectedID: selectedID, customJSON: customJSON,
             overridesJSON: overridesJSON, urlString: urlString,
-            globalJSON: globalTextStylesJSON)
+            globalJSON: globalTextStylesJSON,
+            listStyleJSON: globalListStyleJSON,
+            textOrderJSON: globalTextOrderJSON)
         content
             .environment(\.appTheme, theme)
             .tint(theme.accent)

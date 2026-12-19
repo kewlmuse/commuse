@@ -17,10 +17,16 @@ struct CommunityApp: App {
     // re-render the list behind it live.
     @AppStorage(GlobalTextStyleSettings.key)
     private var globalTextStylesJSON = "{}"
+    @AppStorage(GlobalListStyleSettings.key)
+    private var globalListStyleJSON = "{}"
+    @AppStorage(GlobalTextOrderSettings.key)
+    private var globalTextOrderJSON = "[]"
     private var theme: AppTheme {
         ThemeStore.current(selectedID: themeID,
                            customJSON: customThemesJSON,
-                           globalJSON: globalTextStylesJSON)
+                           globalJSON: globalTextStylesJSON,
+                           listStyleJSON: globalListStyleJSON,
+                           textOrderJSON: globalTextOrderJSON)
     }
     init() { WebViewModel.warmUp() }
     var body: some Scene {
