@@ -2954,6 +2954,14 @@ struct SiteThemeModifier: ViewModifier {
             .environment(\.appTheme, theme)
             .tint(theme.accent)
             .preferredColorScheme(theme.scheme)
+            // The navigation bar belongs to the stack, whose
+            // scheme follows the master theme; without this a
+            // dark site theme under a light master leaves a
+            // dark title over the dark list. iOS-only: macOS
+            // has no navigationBar toolbar placement.
+#if os(iOS)
+            .toolbarColorScheme(theme.scheme, for: .navigationBar)
+#endif
     }
 }
 
