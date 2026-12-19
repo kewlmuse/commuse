@@ -172,7 +172,10 @@ communityDescription → meta.
 
 내보내기 형식(`ThemeExport`): `{ "kind": "commuse-theme",
 "version": 5, "theme": { …AppTheme… } }`. `.commuse-theme.json`
-파일이나 `commuse://theme?data=…` 딥링크로 공유합니다.
+파일이나 `commuse://theme?data=…` 딥링크로 공유합니다. 링크
+페이로드는 JSON을 zlib 압축해 `z.` 접두사와 함께 base64url로
+인코딩하며, 기존 비압축 링크(plain base64url JSON)도 그대로
+가져와집니다.
 `AppTheme`의 커스터마이징 필드는 전부 optional이라 구버전(v1
 색상/글꼴부터 v5 텍스트 순서/숨김까지)도 지정되지 않은 항목은
 기본으로 가져와집니다. 가져오기는 `ThemeStore.sanitized(_:)`를

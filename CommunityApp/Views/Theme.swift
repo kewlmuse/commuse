@@ -1,4 +1,5 @@
 import SwiftUI
+import Compression
 import CoreTransferable
 import UniformTypeIdentifiers
 
@@ -2705,21 +2706,32 @@ extension ThemeStore {
     }
 }
 
-/// commuse://theme?data=<base64url> sharing, same shape and
-/// size cap as the site-config deep link. Themes carry no
+/// commuse://theme?data=<payload> sharing. Themes carry no
 /// code, so the link channel is safe; import still previews.
+/// New links compress the JSON (zlib) before base64url and
+/// mark the payload with a "z." prefix — the dot cannot occur
+/// in a legacy payload, so old uncompressed links (plain
+/// base64url JSON) keep parsing unchanged. Long uncompressed
+/// links were getting truncated when pasted/shared; the
+/// compressed form is roughly 60% shorter.
 enum ThemeDeepLink {
     static let maxPayloadBytes = 32 * 1024
+    private static let compressedPrefix = "z."
 
     static func makeURL(for theme: AppTheme) -> URL? {
-        guard let data = try? JSONEncoder()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder
             .encode(ThemeExport(theme: theme)),
               data.count <= maxPayloadBytes else { return nil }
-        let payload = data.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-        return URL(string: "commuse://theme?data=\(payload)")
+        // Only use the compressed form when it actually wins
+        // (tiny themes can grow); the plain form stays valid.
+        if let compressed = zlib(data, operation: COMPRESSION_STREAM_ENCODE),
+           compressed.count + compressedPrefix.count < data.count {
+            return URL(string: "commuse://theme?data="
+                + compressedPrefix + base64URL(compressed))
+        }
+        return URL(string: "commuse://theme?data=\(base64URL(data))")
     }
 
     static func parse(_ text: String) -> AppTheme? {
@@ -2732,21 +2744,92 @@ enum ThemeDeepLink {
         }
         guard !payload.isEmpty, payload.count <= maxPayloadBytes * 2
         else { return nil }
+        let isCompressed = payload.hasPrefix(compressedPrefix)
+        if isCompressed {
+            payload = String(payload.dropFirst(compressedPrefix.count))
+        }
         var base64 = payload
             .replacingOccurrences(of: "-", with: "+")
             .replacingOccurrences(of: "_", with: "/")
         while base64.count % 4 != 0 { base64 += "=" }
-        guard let data = Data(base64Encoded: base64),
-              data.count <= maxPayloadBytes,
+        guard let decoded = Data(base64Encoded: base64),
+              decoded.count <= maxPayloadBytes else { return nil }
+        let data: Data
+        if isCompressed {
+            // Decompression is capped at maxPayloadBytes, so a
+            // crafted payload cannot expand without bound.
+            guard let inflated = zlib(
+                decoded, operation: COMPRESSION_STREAM_DECODE)
+            else { return nil }
+            data = inflated
+        } else {
+            data = decoded
+        }
+        guard data.count <= maxPayloadBytes,
               let json = String(data: data, encoding: .utf8)
         else { return nil }
         return ThemeStore.parseExport(json)
     }
 
     static func looksImportable(_ text: String) -> Bool {
-        text.range(of: "commuse://theme\\?data=[A-Za-z0-9_-]{20,}",
-                   options: .regularExpression) != nil
+        text.range(
+            of: "commuse://theme\\?data=(z\\.)?[A-Za-z0-9_-]{20,}",
+            options: .regularExpression) != nil
             || (text.contains("\"commuse-theme\""))
+    }
+
+    private static func base64URL(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    /// zlib encode/decode via the Compression framework.
+    /// Output is capped at maxPayloadBytes; nil on error or
+    /// when the output would exceed the cap.
+    private static func zlib(
+        _ input: Data,
+        operation: compression_stream_operation
+    ) -> Data? {
+        var stream = compression_stream(
+            dst_ptr: UnsafeMutablePointer<UInt8>(bitPattern: 1)!,
+            dst_size: 0,
+            src_ptr: UnsafePointer<UInt8>(bitPattern: 1)!,
+            src_size: 0, state: nil)
+        guard compression_stream_init(
+            &stream, operation, COMPRESSION_ZLIB)
+            == COMPRESSION_STATUS_OK else { return nil }
+        defer { compression_stream_destroy(&stream) }
+
+        var output = Data()
+        let chunkSize = 16 * 1024
+        let chunk = UnsafeMutablePointer<UInt8>
+            .allocate(capacity: chunkSize)
+        defer { chunk.deallocate() }
+        var status = COMPRESSION_STATUS_OK
+        input.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            stream.src_ptr = raw.bindMemory(to: UInt8.self).baseAddress
+                ?? UnsafePointer<UInt8>(bitPattern: 1)!
+            stream.src_size = input.count
+            repeat {
+                stream.dst_ptr = chunk
+                stream.dst_size = chunkSize
+                status = compression_stream_process(
+                    &stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+                let produced = chunkSize - stream.dst_size
+                if produced > 0 {
+                    output.append(chunk, count: produced)
+                }
+                if output.count > maxPayloadBytes {
+                    status = COMPRESSION_STATUS_ERROR
+                    break
+                }
+            } while status == COMPRESSION_STATUS_OK
+        }
+        guard status == COMPRESSION_STATUS_END,
+              output.count <= maxPayloadBytes else { return nil }
+        return output
     }
 }
 

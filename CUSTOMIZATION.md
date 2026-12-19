@@ -188,6 +188,9 @@ globally customized widgets show 사용자 지정.
 Export format (`ThemeExport`): `{ "kind": "commuse-theme",
 "version": 5, "theme": { …AppTheme… } }`, shared as
 `.commuse-theme.json` or a `commuse://theme?data=…` deep link.
+Link payloads are zlib-compressed JSON, base64url-encoded with a
+`z.` prefix; legacy uncompressed links (plain base64url JSON) still
+import.
 Every customization field on `AppTheme` is optional, so older
 versions (v1 colors/fonts through v5 text order/hidden) import with
 unspecified items at 기본. Import runs `ThemeStore.sanitized(_:)`:
