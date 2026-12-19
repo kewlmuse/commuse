@@ -118,6 +118,14 @@ Other theme actions:
   (including any custom CSS) with the
   import actions. Nothing saves until you confirm there. Older theme
   files still import, with unspecified items left at 기본.
+- **Bundles** (번들): Settings → Bundle exports any combination of
+  the master theme, per-site themes, and site configs as a
+  `.commuse-bundle.json` file or a `commuse://bundle` link
+  (file only when a script config is included). Import switches
+  into bundle preview mode — master theme everywhere, site
+  themes on their sites — and ending the preview shows a
+  summary where each part can be left out. Site configs apply
+  only after a live preview finds boards.
 
 ## For developers
 
@@ -199,6 +207,18 @@ rejects the theme, CSS is capped at 20,000 characters, and the global
 layer is stripped. When adding a field: make it optional, add it to
 `CodingKeys`, sanitize it, expose it in `ThemeEditView`, and bump
 the export version only if older apps would misread the file.
+
+### Bundle files
+
+Format (`CommuseBundle`, `CommunityApp/Views/Bundle.swift`):
+`{ "kind": "commuse-bundle", "version": 1, "name": …,
+"themes": […AppTheme…], "masterThemeID": …, "siteThemes":
+{host: theme id}, "siteConfigs": […SiteConfig…] }`. Themes are
+stored once and referenced by id. Links use the same zlib `z.`
+payload as theme links (128 KB cap); a bundle carrying a
+script config is refused on the link channel. Preview resolves
+through `ThemeStore.previewOverride` (master) and
+`previewSiteThemes` (per host).
 
 ### Adding a customizable field or widget
 

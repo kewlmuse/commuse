@@ -106,6 +106,13 @@ English: [CUSTOMIZATION.md](CUSTOMIZATION.md)
   가져오기 동작이 나옵니다. 거기서 확인하기 전에는 저장되지
   않습니다. 구버전 테마 파일도 지정되지 않은 항목은 기본으로
   가져와집니다.
+- **번들**: 설정 → 번들에서 마스터 테마, 사이트별 테마, 사이트
+  설정 중 원하는 것만 골라 `.commuse-bundle.json` 파일이나
+  `commuse://bundle` 링크로 내보냅니다(스크립트 설정 포함 시
+  파일만). 가져오기는 번들 미리보기 모드(마스터 테마는 전체에,
+  사이트 테마는 해당 사이트에)로 전환되고, 미리보기 종료 후
+  요약에서 항목별로 골라 적용합니다. 사이트 설정은 실제 사이트로
+  미리보기해 게시판을 찾은 것만 적용됩니다.
 
 ## 개발자용
 
@@ -184,6 +191,17 @@ communityDescription → meta.
 optional로 만들고, `CodingKeys`에 넣고, sanitize하고,
 `ThemeEditView`에 노출하세요. 내보내기 버전은 구버전 앱이 파일을
 잘못 읽을 때만 올립니다.
+
+### 번들 파일
+
+형식(`CommuseBundle`, `CommunityApp/Views/Bundle.swift`):
+`{ "kind": "commuse-bundle", "version": 1, "name": …,
+"themes": […AppTheme…], "masterThemeID": …, "siteThemes":
+{호스트: 테마 id}, "siteConfigs": […SiteConfig…] }`. 테마는 한 번만
+저장하고 id로 참조합니다. 링크는 테마 링크와 같은 zlib `z.`
+페이로드(상한 128KB)이며 스크립트 설정이 든 번들은 링크가
+거부됩니다. 미리보기는 `ThemeStore.previewOverride`(마스터)와
+`previewSiteThemes`(호스트별)로 해결됩니다.
 
 ### 커스터마이징 필드/위젯 추가하기
 

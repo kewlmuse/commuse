@@ -214,6 +214,24 @@ struct CommunityWebView: View {
     /// deep-link entry points in ContentView. Nothing applies
     /// until the user confirms in the preview.
     private func handleImportLink(_ url: URL) {
+        // Bundle / theme links tapped in a post preview on
+        // the running app, like the deep-link entry points.
+        if url.host == "bundle" {
+            if let bundle = BundleDeepLink.parse(url.absoluteString) {
+                ThemeStore.beginBundlePreview(bundle)
+            } else {
+                importError = String(localized: "번들 링크를 해독할 수 없습니다.")
+            }
+            return
+        }
+        if url.host == "theme" {
+            if let theme = ThemeDeepLink.parse(url.absoluteString) {
+                ThemeStore.beginPreview(theme)
+            } else {
+                importError = String(localized: "테마 링크를 해독할 수 없습니다.")
+            }
+            return
+        }
         do {
             let config = try SiteConfigDeepLink.parse(url.absoluteString)
             let problems = config.validationProblems

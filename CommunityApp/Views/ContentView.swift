@@ -48,7 +48,7 @@ struct ContentView: View {
     /// so previewing cannot mutate the community list.
     /// Navigation and search stay working.
     private var isThemePreview: Bool {
-        ThemeStore.previewOverride != nil
+        ThemeStore.isPreviewing
     }
     #if os(iOS)
     @Environment(\.editMode) private var editMode
@@ -332,6 +332,12 @@ struct ContentView: View {
                    targetURL.scheme == "http" || targetURL.scheme == "https" {
                     sharedLink = SharedLink(url: targetURL, communities: store.communities)
                 }
+            case "bundle":
+                if let bundle = BundleDeepLink.parse(url.absoluteString) {
+                    ThemeStore.beginBundlePreview(bundle)
+                } else {
+                    importError = String(localized: "번들 링크를 해독할 수 없습니다.")
+                }
             case "theme":
                 if let theme = ThemeDeepLink.parse(url.absoluteString) {
                     ThemeStore.beginPreview(theme)
@@ -364,6 +370,10 @@ struct ContentView: View {
     }
 
     private func handleImportText(_ text: String) {
+        if let bundle = BundleDeepLink.parse(text) {
+            ThemeStore.beginBundlePreview(bundle)
+            return
+        }
         if let theme = ThemeDeepLink.parse(text) {
             ThemeStore.beginPreview(theme)
             return
@@ -410,7 +420,8 @@ struct ContentView: View {
         #endif
         guard let text, text != dismissedClipboard,
               SiteConfigDeepLink.looksImportable(text)
-                || ThemeDeepLink.looksImportable(text) else { return }
+                || ThemeDeepLink.looksImportable(text)
+                || BundleDeepLink.looksImportable(text) else { return }
         clipboardCandidate = text
     }
 
@@ -1507,6 +1518,9 @@ struct SettingsView: View {
     private var readerLineHeight = 0.0
     @AppStorage(ReaderFontSettings.customCSSKey)
     private var readerCustomCSS = ""
+    @State private var showBundleExport = false
+    @State private var showBundleImporter = false
+    @State private var bundleImportError: String?
     @State private var showCommunityListCustomization = false
     @State private var showFavoritesCustomization = false
     @State private var showHistoryCustomization = false
@@ -1537,6 +1551,20 @@ struct SettingsView: View {
                     ListChevronNavigationLink(
                         destination: ThemeSettingsView()) {
                         Label("테마", systemImage: "paintpalette")
+                    }
+                }
+                Section("번들") {
+                    Button {
+                        showBundleExport = true
+                    } label: {
+                        Label("번들 내보내기",
+                              systemImage: "shippingbox")
+                    }
+                    Button {
+                        showBundleImporter = true
+                    } label: {
+                        Label("번들 파일에서 가져오기",
+                              systemImage: "square.and.arrow.down")
                     }
                 }
                 Section("목록") {
@@ -1658,6 +1686,42 @@ struct SettingsView: View {
             }
             .themedList()
             .navigationTitle("설정")
+            .sheet(isPresented: $showBundleExport) {
+                BundleExportView()
+            }
+            .fileImporter(isPresented: $showBundleImporter,
+                          allowedContentTypes: [.json]) { result in
+                switch result {
+                case .success(let url):
+                    let scoped = url
+                        .startAccessingSecurityScopedResource()
+                    defer {
+                        if scoped {
+                            url.stopAccessingSecurityScopedResource()
+                        }
+                    }
+                    if let text = try? String(
+                        contentsOf: url, encoding: .utf8),
+                       let bundle = BundleDeepLink.parse(text) {
+                        ThemeStore.beginBundlePreview(bundle)
+                    } else {
+                        bundleImportError = String(localized:
+                            "번들 파일을 읽을 수 없습니다.")
+                    }
+                case .failure(let error):
+                    bundleImportError = error.localizedDescription
+                }
+            }
+            .alert("번들을 가져오지 못했습니다", isPresented: Binding(
+                get: { bundleImportError != nil },
+                set: { if !$0 { bundleImportError = nil } }
+            )) {
+                Button("확인", role: .cancel) {
+                    bundleImportError = nil
+                }
+            } message: {
+                Text(LocalizedStringKey(bundleImportError ?? ""))
+            }
             .customizationPreview(
                 isPresented: $showCommunityListCustomization) {
                 ContentView(selectedTab: .constant(0),

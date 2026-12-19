@@ -713,6 +713,39 @@ enum ThemeStore {
                 name: .themePreviewOverrideChanged, object: nil)
         }
     }
+    /// Per-site themes of a bundle being previewed, by
+    /// host. While set they win over previewOverride on
+    /// their sites, so a bundle preview shows the master
+    /// theme globally and each site theme on its site —
+    /// exactly as applying the bundle would.
+    static var previewSiteThemes: [String: AppTheme] = [:] {
+        didSet {
+            NotificationCenter.default.post(
+                name: .themePreviewOverrideChanged, object: nil)
+        }
+    }
+    /// A preview (theme or bundle) is running. A bundle
+    /// with only site themes/configs has no master
+    /// override, so this flag — not previewOverride —
+    /// drives the floating 미리보기 종료 button and the
+    /// edit/add/menu hiding.
+    static var previewActive = false {
+        didSet {
+            NotificationCenter.default.post(
+                name: .themePreviewOverrideChanged, object: nil)
+        }
+    }
+    static var isPreviewing: Bool {
+        previewActive || previewOverride != nil
+            || !previewSiteThemes.isEmpty
+    }
+
+    /// Clear every preview layer (theme or bundle).
+    static func endPreview() {
+        previewSiteThemes = [:]
+        previewOverride = nil
+        previewActive = false
+    }
 
     /// Switch the running app into theme preview mode:
     /// the imported theme applies to the existing view
@@ -720,7 +753,9 @@ enum ThemeStore {
     /// app root shows the floating 미리보기 종료 button.
     /// Ending the preview presents the import summary.
     static func beginPreview(_ theme: AppTheme) {
+        previewSiteThemes = [:]
         previewOverride = theme
+        previewActive = true
         NotificationCenter.default.post(
             name: .themePreviewBegan, object: theme)
     }
@@ -1943,6 +1978,9 @@ struct ThemeSettingsView: View {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 if let text = try? String(contentsOf: url, encoding: .utf8),
+                   let bundle = BundleDeepLink.parse(text) {
+                    ThemeStore.beginBundlePreview(bundle)
+                } else if let text = try? String(contentsOf: url, encoding: .utf8),
                    let theme = ThemeDeepLink.parse(text) {
                     ThemeStore.beginPreview(theme)
                 } else {
@@ -2505,6 +2543,15 @@ extension ThemeStore {
                           globalJSON: String? = nil,
                           listStyleJSON: String? = nil,
                           textOrderJSON: String? = nil) -> AppTheme {
+        // A bundle preview's per-site theme wins on its
+        // site; the preview master wins everywhere else.
+        if let key = hostKey(for: urlString),
+           let sitePreview = previewSiteThemes[key] {
+            return attachingGlobals(
+                to: sitePreview, globalJSON: globalJSON,
+                listStyleJSON: listStyleJSON,
+                textOrderJSON: textOrderJSON)
+        }
         // A theme import preview wins over site overrides:
         // the point is seeing the imported theme everywhere.
         if previewOverride != nil {
@@ -2778,7 +2825,7 @@ enum ThemeDeepLink {
             || (text.contains("\"commuse-theme\""))
     }
 
-    private static func base64URL(_ data: Data) -> String {
+    static func base64URL(_ data: Data) -> String {
         data.base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
@@ -2788,9 +2835,10 @@ enum ThemeDeepLink {
     /// zlib encode/decode via the Compression framework.
     /// Output is capped at maxPayloadBytes; nil on error or
     /// when the output would exceed the cap.
-    private static func zlib(
+    static func zlib(
         _ input: Data,
-        operation: compression_stream_operation
+        operation: compression_stream_operation,
+        cap: Int = maxPayloadBytes
     ) -> Data? {
         var stream = compression_stream(
             dst_ptr: UnsafeMutablePointer<UInt8>(bitPattern: 1)!,
@@ -2821,14 +2869,14 @@ enum ThemeDeepLink {
                 if produced > 0 {
                     output.append(chunk, count: produced)
                 }
-                if output.count > maxPayloadBytes {
+                if output.count > cap {
                     status = COMPRESSION_STATUS_ERROR
                     break
                 }
             } while status == COMPRESSION_STATUS_OK
         }
         guard status == COMPRESSION_STATUS_END,
-              output.count <= maxPayloadBytes else { return nil }
+              output.count <= cap else { return nil }
         return output
     }
 }
@@ -3025,7 +3073,7 @@ struct ThemeImportView: View {
         custom.append(imported)
         customJSON = ThemeStore.encode(custom)
         if select { selectedID = imported.id }
-        ThemeStore.previewOverride = nil
+        ThemeStore.endPreview()
         dismiss()
     }
 }

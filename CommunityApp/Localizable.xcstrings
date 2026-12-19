@@ -4817,6 +4817,281 @@
           }
         }
       }
+    },
+    "번들": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundle"
+          }
+        }
+      }
+    },
+    "내 번들": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My bundle"
+          }
+        }
+      }
+    },
+    "번들 이름": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundle name"
+          }
+        }
+      }
+    },
+    "포함할 항목": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include"
+          }
+        }
+      }
+    },
+    "마스터 테마": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master theme"
+          }
+        }
+      }
+    },
+    "지정된 사이트 테마 없음": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No site themes set"
+          }
+        }
+      }
+    },
+    "%lld개 사이트": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sites"
+          }
+        }
+      }
+    },
+    "사이트 설정": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Site configs"
+          }
+        }
+      }
+    },
+    "저장된 사이트 설정 없음": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved site configs"
+          }
+        }
+      }
+    },
+    "사이트 설정 선택": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose site configs"
+          }
+        }
+      }
+    },
+    "번들 파일 내보내기 (.commuse-bundle.json)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export bundle file (.commuse-bundle.json)"
+          }
+        }
+      }
+    },
+    "번들 링크 공유 (%lld자)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share bundle link (%lld chars)"
+          }
+        }
+      }
+    },
+    "번들 내보내기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export bundle"
+          }
+        }
+      }
+    },
+    "번들 파일에서 가져오기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from bundle file"
+          }
+        }
+      }
+    },
+    "번들을 가져오지 못했습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not import bundle"
+          }
+        }
+      }
+    },
+    "번들 파일을 읽을 수 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the bundle file."
+          }
+        }
+      }
+    },
+    "번들 링크를 해독할 수 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not decode the bundle link."
+          }
+        }
+      }
+    },
+    "스크립트(v2) 사이트 설정이 포함되어 링크로는 공유할 수 없습니다. 파일로 공유해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contains a script (v2) site config, so it cannot be shared as a link. Share it as a file."
+          }
+        }
+      }
+    },
+    "번들이 커서 링크로는 공유할 수 없습니다. 파일로 공유해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The bundle is too large to share as a link. Share it as a file."
+          }
+        }
+      }
+    },
+    "번들 가져오기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import bundle"
+          }
+        }
+      }
+    },
+    "사이트 테마 %lld개": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld site themes"
+          }
+        }
+      }
+    },
+    "사이트 설정 %lld개": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld site configs"
+          }
+        }
+      }
+    },
+    "선택 항목 적용": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply selected"
+          }
+        }
+      }
+    },
+    "게시판 %lld개 · 샘플 글 %lld개": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld boards · %lld sample posts"
+          }
+        }
+      }
+    },
+    "게시판을 찾지 못했습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No boards found"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

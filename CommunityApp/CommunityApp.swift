@@ -25,8 +25,12 @@ struct CommunityApp: App {
     /// Theme being tried on the running app; non-nil shows
     /// the floating 미리보기 종료 button over every tab.
     @State private var previewingTheme: AppTheme?
+    /// Bundle being previewed on the running app (master
+    /// + per-site themes), like previewingTheme.
+    @State private var previewingBundle: CommuseBundle?
     /// Import summary presented when the preview ends.
     @State private var summaryTheme: AppTheme?
+    @State private var summaryBundle: CommuseBundle?
     private var theme: AppTheme {
         _ = themePreviewTick
         return ThemeStore.current(selectedID: themeID,
@@ -83,7 +87,18 @@ struct CommunityApp: App {
                 for: .themePreviewBegan)) { note in
                 if let theme = note.object as? AppTheme {
                     summaryTheme = nil
+                    summaryBundle = nil
+                    previewingBundle = nil
                     previewingTheme = theme
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(
+                for: .bundlePreviewBegan)) { note in
+                if let bundle = note.object as? CommuseBundle {
+                    summaryTheme = nil
+                    summaryBundle = nil
+                    previewingTheme = nil
+                    previewingBundle = bundle
                 }
             }
             // Floating above the whole app (every tab and
@@ -91,7 +106,8 @@ struct CommunityApp: App {
             // the root list has. The bottom padding clears
             // the tab bar and the post view's bottom bar.
             .overlay(alignment: .bottom) {
-                if previewingTheme != nil {
+                if previewingTheme != nil
+                    || previewingBundle != nil {
                     Button {
                         endThemePreview()
                     } label: {
@@ -116,6 +132,11 @@ struct CommunityApp: App {
                     ThemeStore.beginPreview(theme)
                 }
             }
+            .sheet(item: $summaryBundle) { bundle in
+                BundleImportView(bundle: bundle) {
+                    ThemeStore.beginBundlePreview(bundle)
+                }
+            }
             .tint(theme.accent)
             .preferredColorScheme(theme.scheme)
             .environment(\.appTheme, theme)
@@ -129,8 +150,11 @@ struct CommunityApp: App {
 
     private func endThemePreview() {
         let theme = previewingTheme
+        let bundle = previewingBundle
         previewingTheme = nil
-        ThemeStore.previewOverride = nil
+        previewingBundle = nil
+        ThemeStore.endPreview()
         summaryTheme = theme
+        summaryBundle = bundle
     }
 }
