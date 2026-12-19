@@ -123,7 +123,10 @@ struct PostListView: View {
                 .refreshable { await load() }
             }
         }
+        // themedList must sit INSIDE siteTheme so it reads the
+        // site-override theme from the environment, not the global.
         .themedList()
+        .siteTheme(urlString: forum.url)
             .navigationTitle(forum.name)
         .inlineTitleDisplayMode()
         .toolbar {

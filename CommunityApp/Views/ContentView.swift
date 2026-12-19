@@ -68,6 +68,7 @@ struct ContentView: View {
     @State private var pendingAnalysis: Community?
     @State private var pendingAnalysisSource: Community?
     @State private var pendingImport: SiteConfig?
+    @State private var pendingThemeImport: AppTheme?
     @State private var sharedLink: SharedLink?
     @State private var importError: String?
     @State private var clipboardCandidate: String?
@@ -217,6 +218,9 @@ struct ContentView: View {
                 SiteConfigImportView(config: config)
                     .environmentObject(store)
             }
+            .sheet(item: $pendingThemeImport) { theme in
+                ThemeImportView(theme: theme)
+            }
             .navigationDestination(isPresented: Binding(
                 get: { sharedLink != nil },
                 set: { if !$0 { sharedLink = nil } }
@@ -241,7 +245,7 @@ struct ContentView: View {
                 if let candidate = clipboardCandidate {
                     HStack {
                         Image(systemName: "sparkles")
-                        Text("클립보드에 사이트 설정이 있습니다")
+                        Text("클립보드에 가져올 설정이 있습니다")
                             .font(.footnote)
                         Spacer()
                         Button("가져오기") {
@@ -288,6 +292,12 @@ struct ContentView: View {
                    targetURL.scheme == "http" || targetURL.scheme == "https" {
                     sharedLink = SharedLink(url: targetURL, communities: store.communities)
                 }
+            case "theme":
+                if let theme = ThemeDeepLink.parse(url.absoluteString) {
+                    pendingThemeImport = theme
+                } else {
+                    importError = String(localized: "테마 링크를 해독할 수 없습니다.")
+                }
             case "share":
                 // Config file forwarded by the share extension:
                 // base64url JSON, treated as a file import so
@@ -314,6 +324,10 @@ struct ContentView: View {
     }
 
     private func handleImportText(_ text: String) {
+        if let theme = ThemeDeepLink.parse(text) {
+            pendingThemeImport = theme
+            return
+        }
         do {
             let config = try SiteConfigDeepLink.parse(text)
             let problems = config.validationProblems
@@ -355,7 +369,8 @@ struct ContentView: View {
         let text = NSPasteboard.general.string(forType: .string)
         #endif
         guard let text, text != dismissedClipboard,
-              SiteConfigDeepLink.looksImportable(text) else { return }
+              SiteConfigDeepLink.looksImportable(text)
+                || ThemeDeepLink.looksImportable(text) else { return }
         clipboardCandidate = text
     }
 

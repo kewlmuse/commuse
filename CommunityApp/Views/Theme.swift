@@ -1,4 +1,6 @@
 import SwiftUI
+import CoreTransferable
+import UniformTypeIdentifiers
 
 /// A user-selectable app theme: colors, font design, and
 /// layout density/corner radius. Built-in samples ship with
@@ -175,6 +177,12 @@ struct ThemeSettingsView: View {
     @AppStorage(ThemeStore.customKey)
     private var customJSON = "[]"
     @State private var editing: AppTheme?
+    @EnvironmentObject private var store: CommunityStore
+    @AppStorage(ThemeStore.siteOverridesKey)
+    private var overridesJSON = "{}"
+    @State private var showThemeImporter = false
+    @State private var pendingThemeImport: AppTheme?
+    @State private var themeImportError: String?
 
     private var themes: [AppTheme] {
         ThemeStore.all(customJSON: customJSON)
@@ -210,6 +218,16 @@ struct ThemeSettingsView: View {
                     .buttonStyle(.plain)
                     .contentShape(Rectangle())
                     .contextMenu {
+                        if let link = ThemeDeepLink.makeURL(for: theme) {
+                            ShareLink(item: link.absoluteString) {
+                                Label("테마 링크 공유", systemImage: "link")
+                            }
+                        }
+                        ShareLink(item: ThemeFile(theme: theme),
+                                  preview: SharePreview(ThemeFile(theme: theme).fileName)) {
+                            Label("테마 파일 내보내기 (.commuse-theme.json)",
+                                  systemImage: "square.and.arrow.up")
+                        }
                         Button("복제해서 편집") {
                             var copy = theme
                             copy.id = UUID().uuidString
@@ -238,14 +256,81 @@ struct ThemeSettingsView: View {
                           systemImage: "plus.circle")
                 }
             }
+            Section("사이트별 테마") {
+                ForEach(store.communities) { community in
+                    Picker(community.name,
+                           selection: overrideBinding(for: community)) {
+                        Text("전체 테마 따르기").tag("")
+                        ForEach(themes) { theme in
+                            Text(LocalizedStringKey(theme.name))
+                                .tag(theme.id)
+                        }
+                    }
+                }
+            }
+            Section("가져오기") {
+                Button {
+                    showThemeImporter = true
+                } label: {
+                    Label("테마 파일에서 가져오기",
+                          systemImage: "square.and.arrow.down")
+                }
+            }
         }
         .themedList()
         .navigationTitle("테마")
+        .fileImporter(isPresented: $showThemeImporter,
+                      allowedContentTypes: [.json]) { result in
+            switch result {
+            case .success(let url):
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                if let text = try? String(contentsOf: url, encoding: .utf8),
+                   let theme = ThemeDeepLink.parse(text) {
+                    pendingThemeImport = theme
+                } else {
+                    themeImportError = String(localized: "테마 파일을 읽을 수 없습니다.")
+                }
+            case .failure(let error):
+                themeImportError = error.localizedDescription
+            }
+        }
+        .sheet(item: $pendingThemeImport) { theme in
+            ThemeImportView(theme: theme)
+        }
+        .alert("테마를 가져오지 못했습니다", isPresented: Binding(
+            get: { themeImportError != nil },
+            set: { if !$0 { themeImportError = nil } }
+        )) {
+            Button("확인", role: .cancel) { themeImportError = nil }
+        } message: {
+            Text(LocalizedStringKey(themeImportError ?? ""))
+        }
         .sheet(item: $editing) { theme in
             ThemeEditView(theme: theme) { saved in
                 save(saved)
             }
         }
+    }
+
+    private func overrideBinding(for community: Community) -> Binding<String> {
+        Binding(
+            get: {
+                guard let key = ThemeStore.hostKey(for: community.url)
+                else { return "" }
+                return ThemeStore.overrides(from: overridesJSON)[key] ?? ""
+            },
+            set: { themeID in
+                guard let key = ThemeStore.hostKey(for: community.url)
+                else { return }
+                var dict = ThemeStore.overrides(from: overridesJSON)
+                if themeID.isEmpty {
+                    dict.removeValue(forKey: key)
+                } else {
+                    dict[key] = themeID
+                }
+                overridesJSON = ThemeStore.encodeOverrides(dict)
+            })
     }
 
     private func swatches(_ theme: AppTheme) -> some View {
@@ -377,5 +462,271 @@ private struct ThemeEditView: View {
                     .font(.caption)
             }
         }
+    }
+}
+
+/// Wrapper for an exported theme file / deep-link payload, so
+/// import can tell a theme apart from a site config.
+struct ThemeExport: Codable {
+    var kind: String = "commuse-theme"
+    var version: Int = 1
+    var theme: AppTheme
+}
+
+extension ThemeStore {
+    static let siteOverridesKey = "theme.siteOverridesJSON"
+
+    static func overrides(from json: String) -> [String: String] {
+        guard let data = json.data(using: .utf8),
+              let dict = try? JSONDecoder()
+                .decode([String: String].self, from: data)
+        else { return [:] }
+        return dict
+    }
+
+    static func encodeOverrides(_ dict: [String: String]) -> String {
+        guard let data = try? JSONEncoder().encode(dict),
+              let json = String(data: data, encoding: .utf8)
+        else { return "{}" }
+        return json
+    }
+
+    /// Host key for a site override: lowercased host without a
+    /// leading www./m. so mobile and desktop hosts share one.
+    static func hostKey(for urlString: String) -> String? {
+        guard var host = URL(string: urlString)?.host?.lowercased()
+        else { return nil }
+        for prefix in ["www.", "m."] where host.hasPrefix(prefix) {
+            host.removeFirst(prefix.count)
+        }
+        return host
+    }
+
+    /// Effective theme for a site: its override when set and
+    /// still existing, otherwise the globally selected theme.
+    static func effective(selectedID: String, customJSON: String,
+                          overridesJSON: String,
+                          urlString: String) -> AppTheme {
+        if let key = hostKey(for: urlString),
+           let overrideID = overrides(from: overridesJSON)[key],
+           let theme = all(customJSON: customJSON)
+               .first(where: { $0.id == overrideID }) {
+            return theme
+        }
+        return current(selectedID: selectedID, customJSON: customJSON)
+    }
+
+    /// Validate/normalize an imported theme. Returns nil for
+    /// anything unusable; unknown enum values fall back.
+    static func sanitized(_ theme: AppTheme) -> AppTheme? {
+        var theme = theme
+        theme.name = theme.name
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !theme.name.isEmpty, theme.name.count <= 60
+        else { return nil }
+        for hex in [theme.accentHex, theme.backgroundHex,
+                    theme.textHex]
+        where !hex.isEmpty && Color(hex: hex) == nil {
+            return nil
+        }
+        if !["default", "serif", "rounded", "monospaced"]
+            .contains(theme.fontDesign) { theme.fontDesign = "default" }
+        if !["compact", "regular", "roomy"]
+            .contains(theme.density) { theme.density = "regular" }
+        if !["system", "light", "dark"]
+            .contains(theme.colorScheme) { theme.colorScheme = "system" }
+        theme.cornerRadius = min(max(theme.cornerRadius, 0), 20)
+        theme.isBuiltIn = false
+        return theme
+    }
+
+    static func exportJSON(_ theme: AppTheme) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(ThemeExport(theme: theme)),
+              let json = String(data: data, encoding: .utf8)
+        else { return "{}" }
+        return json
+    }
+
+    /// Parse theme JSON (wrapper or bare theme). Nil when the
+    /// text is not a theme (e.g. a site config).
+    static func parseExport(_ text: String) -> AppTheme? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("{"),
+              let data = trimmed.data(using: .utf8) else { return nil }
+        if let wrapper = try? JSONDecoder()
+            .decode(ThemeExport.self, from: data),
+           wrapper.kind == "commuse-theme" {
+            return sanitized(wrapper.theme)
+        }
+        if trimmed.contains("accentHex") || trimmed.contains("fontDesign"),
+           let theme = try? JSONDecoder().decode(AppTheme.self, from: data) {
+            return sanitized(theme)
+        }
+        return nil
+    }
+}
+
+/// commuse://theme?data=<base64url> sharing, same shape and
+/// size cap as the site-config deep link. Themes carry no
+/// code, so the link channel is safe; import still previews.
+enum ThemeDeepLink {
+    static let maxPayloadBytes = 32 * 1024
+
+    static func makeURL(for theme: AppTheme) -> URL? {
+        guard let data = try? JSONEncoder()
+            .encode(ThemeExport(theme: theme)),
+              data.count <= maxPayloadBytes else { return nil }
+        let payload = data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        return URL(string: "commuse://theme?data=\(payload)")
+    }
+
+    static func parse(_ text: String) -> AppTheme? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let theme = ThemeStore.parseExport(trimmed) { return theme }
+        guard let range = trimmed.range(of: "data=") else { return nil }
+        var payload = String(trimmed[range.upperBound...])
+        if let end = payload.firstIndex(where: { $0 == "&" || $0.isWhitespace }) {
+            payload = String(payload[..<end])
+        }
+        guard !payload.isEmpty, payload.count <= maxPayloadBytes * 2
+        else { return nil }
+        var base64 = payload
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        while base64.count % 4 != 0 { base64 += "=" }
+        guard let data = Data(base64Encoded: base64),
+              data.count <= maxPayloadBytes,
+              let json = String(data: data, encoding: .utf8)
+        else { return nil }
+        return ThemeStore.parseExport(json)
+    }
+
+    static func looksImportable(_ text: String) -> Bool {
+        text.range(of: "commuse://theme\\?data=[A-Za-z0-9_-]{20,}",
+                   options: .regularExpression) != nil
+            || (text.contains("\"commuse-theme\""))
+    }
+}
+
+/// A theme as a shareable `이름.commuse-theme.json` file.
+struct ThemeFile: Transferable {
+    let theme: AppTheme
+
+    var fileName: String {
+        let cleaned = theme.name
+            .components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>"))
+            .joined(separator: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return "\(cleaned.isEmpty ? "theme" : cleaned).commuse-theme.json"
+    }
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .json) { file in
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent(file.fileName)
+            try Data(ThemeStore.exportJSON(file.theme).utf8)
+                .write(to: url, options: .atomic)
+            return SentTransferredFile(url)
+        }
+    }
+}
+
+/// Applies the effective theme for a site (override or global)
+/// to a pushed view and everything under it.
+struct SiteThemeModifier: ViewModifier {
+    let urlString: String
+    @AppStorage(ThemeStore.selectedKey) private var selectedID = "system"
+    @AppStorage(ThemeStore.customKey) private var customJSON = "[]"
+    @AppStorage(ThemeStore.siteOverridesKey)
+    private var overridesJSON = "{}"
+
+    func body(content: Content) -> some View {
+        let theme = ThemeStore.effective(
+            selectedID: selectedID, customJSON: customJSON,
+            overridesJSON: overridesJSON, urlString: urlString)
+        content
+            .environment(\.appTheme, theme)
+            .tint(theme.accent)
+            .preferredColorScheme(theme.scheme)
+    }
+}
+
+extension View {
+    func siteTheme(urlString: String) -> some View {
+        modifier(SiteThemeModifier(urlString: urlString))
+    }
+}
+
+/// Import preview for a theme arriving by link, file, or
+/// clipboard. Nothing saves until the user confirms.
+struct ThemeImportView: View {
+    let theme: AppTheme
+    @AppStorage(ThemeStore.selectedKey) private var selectedID = "system"
+    @AppStorage(ThemeStore.customKey) private var customJSON = "[]"
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("테마 가져오기") {
+                    HStack(spacing: 12) {
+                        HStack(spacing: 4) {
+                            ForEach([theme.accent, theme.background,
+                                     theme.text], id: \.self) { color in
+                                RoundedRectangle(
+                                    cornerRadius: min(theme.cornerRadius, 8))
+                                    .fill(color ?? Color.secondary.opacity(0.25))
+                                    .frame(width: 22, height: 22)
+                                    .overlay(RoundedRectangle(
+                                        cornerRadius: min(theme.cornerRadius, 8))
+                                        .strokeBorder(Color.primary.opacity(0.12)))
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(theme.name)
+                                .font(.system(.body, design: theme.design))
+                            Text(verbatim: "\(theme.fontDesign) · \(theme.density) · \(theme.colorScheme)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical,
+                             theme.density == "roomy" ? 10
+                             : theme.density == "compact" ? 0 : 5)
+                    .listRowBackground(theme.background)
+                    .foregroundStyle(theme.text ?? Color.primary)
+                }
+                Section {
+                    Button("가져와서 적용") { save(select: true) }
+                    Button("가져오기만") { save(select: false) }
+                }
+            }
+            .navigationTitle("테마 가져오기")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("취소") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func save(select: Bool) {
+        var imported = theme
+        var custom = ThemeStore.customThemes(from: customJSON)
+        // Never overwrite a built-in or an existing custom theme
+        // that happens to share the id.
+        if ThemeStore.builtIns.contains(where: { $0.id == imported.id })
+            || custom.contains(where: { $0.id == imported.id }) {
+            imported.id = UUID().uuidString
+        }
+        custom.append(imported)
+        customJSON = ThemeStore.encode(custom)
+        if select { selectedID = imported.id }
+        dismiss()
     }
 }

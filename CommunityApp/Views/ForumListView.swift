@@ -176,7 +176,10 @@ struct ForumListView: View {
                 .refreshable { await refresh() }
             }
         }
+        // themedList must sit INSIDE siteTheme so it reads the
+        // site-override theme from the environment, not the global.
         .themedList()
+        .siteTheme(urlString: community.url)
             .navigationTitle(community.name)
         .inlineTitleDisplayMode()
         .toolbar {

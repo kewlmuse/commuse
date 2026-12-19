@@ -122,6 +122,7 @@ struct CommunityWebView: View {
 
     var body: some View {
         content
+            .siteTheme(urlString: urlString)
             .modifier(LinkRoutingModifier(pushedLink: $pushedLink,
                                           safariLink: $safariLink))
             .onAppear { wireLinkRouting() }
