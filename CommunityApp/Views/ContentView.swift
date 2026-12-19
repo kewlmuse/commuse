@@ -41,13 +41,15 @@ struct ContentView: View {
     /// Non-interactive copy shown behind the customization
     /// half sheet; skips clipboard import checks.
     var previewOnly = false
-    /// Set only for the theme import preview: hides the
-    /// edit/add/menu items (the floating 미리보기 종료
-    /// button lives in ThemeImportView), and disables
-    /// row swipe/delete
+    /// Theme preview mode (an imported theme being tried
+    /// on the real app, ended from the floating 미리보기
+    /// 종료 button at the app root) hides the
+    /// edit/add/menu items and disables row swipe/delete
     /// so previewing cannot mutate the community list.
     /// Navigation and search stay working.
-    var onEndThemePreview: (() -> Void)? = nil
+    private var isThemePreview: Bool {
+        ThemeStore.previewOverride != nil
+    }
     #if os(iOS)
     @Environment(\.editMode) private var editMode
     #else
@@ -80,7 +82,6 @@ struct ContentView: View {
     @State private var pendingAnalysis: Community?
     @State private var pendingAnalysisSource: Community?
     @State private var pendingImport: SiteConfig?
-    @State private var pendingThemeImport: AppTheme?
     @State private var sharedLink: SharedLink?
     @State private var importError: String?
     @State private var clipboardCandidate: String?
@@ -154,7 +155,7 @@ struct ContentView: View {
                                 let targets = offsets.map { others[$0] }
                                 for target in targets { store.remove(target) }
                             }
-                            .deleteDisabled(onEndThemePreview != nil)
+                            .deleteDisabled(isThemePreview)
                         } header: {
                             ThemedSectionHeader(title: "커뮤니티")
                         }
@@ -169,17 +170,17 @@ struct ContentView: View {
                 // `.topBarLeading` / `.topBarTrailing` are iOS-only; on macOS
                 // the same items use `.navigation` / `.primaryAction`.
                 #if os(iOS)
-                if onEndThemePreview == nil && showEditButton {
+                if !isThemePreview && showEditButton {
                     ToolbarItem(placement: .topBarLeading) {
                         EditButton()
                     }
                 }
-                if showAddButton && onEndThemePreview == nil {
+                if showAddButton && !isThemePreview {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: { showAdd = true }) { Image(systemName: "plus") }
                     }
                 }
-                if onEndThemePreview == nil {
+                if !isThemePreview {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             Button {
@@ -193,17 +194,17 @@ struct ContentView: View {
                     }
                 }
                 #else
-                if onEndThemePreview == nil && showEditButton {
+                if !isThemePreview && showEditButton {
                     ToolbarItem(placement: .navigation) {
                         Button(macEditing ? LocalizedStringKey("완료") : LocalizedStringKey("편집")) { macEditing.toggle() }
                     }
                 }
-                if showAddButton && onEndThemePreview == nil {
+                if showAddButton && !isThemePreview {
                     ToolbarItem(placement: .primaryAction) {
                         Button(action: { showAdd = true }) { Image(systemName: "plus") }
                     }
                 }
-                if onEndThemePreview == nil {
+                if !isThemePreview {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
                             Button {
@@ -259,9 +260,6 @@ struct ContentView: View {
             .sheet(item: $pendingImport) { config in
                 SiteConfigImportView(config: config)
                     .environmentObject(store)
-            }
-            .sheet(item: $pendingThemeImport) { theme in
-                ThemeImportView(theme: theme)
             }
             .navigationDestination(isPresented: Binding(
                 get: { sharedLink != nil },
@@ -336,7 +334,7 @@ struct ContentView: View {
                 }
             case "theme":
                 if let theme = ThemeDeepLink.parse(url.absoluteString) {
-                    pendingThemeImport = theme
+                    ThemeStore.beginPreview(theme)
                 } else {
                     importError = String(localized: "테마 링크를 해독할 수 없습니다.")
                 }
@@ -367,7 +365,7 @@ struct ContentView: View {
 
     private func handleImportText(_ text: String) {
         if let theme = ThemeDeepLink.parse(text) {
-            pendingThemeImport = theme
+            ThemeStore.beginPreview(theme)
             return
         }
         do {
@@ -484,14 +482,14 @@ struct ContentView: View {
         }
         .themedListRow()
         .swipeActions(edge: .leading) {
-            if onEndThemePreview == nil {
+            if !isThemePreview {
                 Button(action: { store.toggleFavorite(community) }) {
                     Label(community.isFavorite ? LocalizedStringKey("즐겨찾기 해제") : LocalizedStringKey("즐겨찾기"), systemImage: "star")
                 }.tint(.yellow)
             }
         }
         .swipeActions(edge: .trailing) {
-            if onEndThemePreview == nil {
+            if !isThemePreview {
                 Button(action: { editingCommunity = community }) {
                     Label("편집", systemImage: "pencil")
                 }.tint(.blue)

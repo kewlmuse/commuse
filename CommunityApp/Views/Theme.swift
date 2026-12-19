@@ -713,6 +713,17 @@ enum ThemeStore {
         }
     }
 
+    /// Switch the running app into theme preview mode:
+    /// the imported theme applies to the existing view
+    /// hierarchy (no separate preview hierarchy), and the
+    /// app root shows the floating 미리보기 종료 button.
+    /// Ending the preview presents the import summary.
+    static func beginPreview(_ theme: AppTheme) {
+        previewOverride = theme
+        NotificationCenter.default.post(
+            name: .themePreviewBegan, object: theme)
+    }
+
     static let builtIns: [AppTheme] = [
         AppTheme(id: "system", name: "기본", isBuiltIn: true),
         AppTheme(id: "hanji", name: "한지", accentHex: "#B03A2E",
@@ -1134,6 +1145,8 @@ enum ThemeStore {
 extension Notification.Name {
     static let themePreviewOverrideChanged =
         Notification.Name("theme.previewOverrideChanged")
+    static let themePreviewBegan =
+        Notification.Name("theme.previewBegan")
 }
 
 private struct AppThemeKey: EnvironmentKey {
@@ -1816,7 +1829,6 @@ struct ThemeSettingsView: View {
     @AppStorage(ThemeStore.siteOverridesKey)
     private var overridesJSON = "{}"
     @State private var showThemeImporter = false
-    @State private var pendingThemeImport: AppTheme?
     @State private var themeImportError: String?
     @State private var showSaveCurrent = false
     @State private var saveCurrentName = ""
@@ -1931,16 +1943,13 @@ struct ThemeSettingsView: View {
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 if let text = try? String(contentsOf: url, encoding: .utf8),
                    let theme = ThemeDeepLink.parse(text) {
-                    pendingThemeImport = theme
+                    ThemeStore.beginPreview(theme)
                 } else {
                     themeImportError = String(localized: "테마 파일을 읽을 수 없습니다.")
                 }
             case .failure(let error):
                 themeImportError = error.localizedDescription
             }
-        }
-        .sheet(item: $pendingThemeImport) { theme in
-            ThemeImportView(theme: theme)
         }
         .alert("테마를 가져오지 못했습니다", isPresented: Binding(
             get: { themeImportError != nil },
@@ -2799,84 +2808,22 @@ extension View {
     }
 }
 
-/// Import preview for a theme arriving by link, file, or
-/// clipboard. Opens as a working preview: the real root
-/// view (community list, navigable into forums/posts)
-/// wearing the imported theme. The floating 미리보기 종료
-/// button ends the preview and reveals the summary with
-/// the import actions. Nothing saves until the user
-/// confirms there.
+/// Import summary for a theme arriving by link, file, or
+/// clipboard, presented when the theme preview mode ends.
+/// The preview itself is the running app wearing the
+/// imported theme (ThemeStore.beginPreview); this sheet
+/// only carries the summary and the import actions.
+/// Nothing saves until the user confirms here.
 struct ThemeImportView: View {
     let theme: AppTheme
+    /// Re-enter theme preview mode with this theme.
+    var onPreview: () -> Void = {}
     @AppStorage(ThemeStore.selectedKey) private var selectedID = "system"
     @AppStorage(ThemeStore.customKey) private var customJSON = "[]"
-    @AppStorage(GlobalTextStyleSettings.key)
-    private var globalTextStylesJSON = "{}"
-    @AppStorage(GlobalListStyleSettings.key)
-    private var globalListStyleJSON = "{}"
-    @AppStorage(GlobalTextOrderSettings.key)
-    private var globalTextOrderJSON = "[]"
     @Environment(\.dismiss) private var dismiss
-    @State private var previewing = true
-
-    private var previewTheme: AppTheme {
-        ThemeStore.attachingGlobals(
-            to: theme, globalJSON: globalTextStylesJSON,
-            listStyleJSON: globalListStyleJSON,
-            textOrderJSON: globalTextOrderJSON)
-    }
 
     var body: some View {
-        Group {
-            if previewing {
-                ContentView(selectedTab: .constant(0),
-                            previewOnly: true,
-                            onEndThemePreview: endPreview)
-                    .environment(\.appTheme, previewTheme)
-                    .tint(previewTheme.accent)
-                    .preferredColorScheme(previewTheme.scheme)
-                    // Floating above the preview (and its pushed
-                    // forum/post screens) instead of taking a
-                    // toolbar slot only the root view has. The
-                    // bottom padding clears the post view's
-                    // bottom bar.
-                    .overlay(alignment: .bottom) {
-                        Button {
-                            endPreview()
-                        } label: {
-                            Label("미리보기 종료",
-                                  systemImage: "xmark.circle.fill")
-                                .font(.body.weight(.semibold))
-                                .padding(.horizontal, 18)
-                                .padding(.vertical, 12)
-                                .background(.regularMaterial,
-                                            in: Capsule())
-                                .overlay(Capsule().strokeBorder(
-                                    Color.primary.opacity(0.15)))
-                                .shadow(color: .black.opacity(0.25),
-                                        radius: 10, y: 4)
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.bottom, 68)
-                    }
-            } else {
-                summary
-            }
-        }
-        .onAppear {
-            if previewing { ThemeStore.previewOverride = theme }
-        }
-        .onDisappear { ThemeStore.previewOverride = nil }
-    }
-
-    private func startPreview() {
-        ThemeStore.previewOverride = theme
-        previewing = true
-    }
-
-    private func endPreview() {
-        ThemeStore.previewOverride = nil
-        previewing = false
+        summary
     }
 
     private var summary: some View {
@@ -2930,7 +2877,8 @@ struct ThemeImportView: View {
                 }
                 Section {
                     Button {
-                        startPreview()
+                        dismiss()
+                        onPreview()
                     } label: {
                         Label("미리보기", systemImage: "eye")
                     }

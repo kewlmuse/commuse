@@ -111,10 +111,11 @@ Other theme actions:
 - **Export / share**: long-press a theme row → export a
   `.commuse-theme.json` file or share a `commuse://theme` link.
 - **Import**: Settings → Theme → import from a theme file, or open a
-  shared link/file. Import opens a working preview — the real root
-  view (community list, navigable into forums and posts) wearing the
-  imported theme; the floating 미리보기 종료 (End Preview) button
-  ends it and shows the summary (including any custom CSS) with the
+  shared link/file. Import switches the running app into theme
+  preview mode — the current tabs and navigation wearing the
+  imported theme, no separate preview hierarchy; the floating
+  미리보기 종료 (End Preview) button ends it and shows the summary
+  (including any custom CSS) with the
   import actions. Nothing saves until you confirm there. Older theme
   files still import, with unspecified items left at 기본.
 

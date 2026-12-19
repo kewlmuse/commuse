@@ -22,6 +22,11 @@ struct CommunityApp: App {
     @AppStorage(GlobalTextOrderSettings.key)
     private var globalTextOrderJSON = "[]"
     @State private var themePreviewTick = 0
+    /// Theme being tried on the running app; non-nil shows
+    /// the floating 미리보기 종료 button over every tab.
+    @State private var previewingTheme: AppTheme?
+    /// Import summary presented when the preview ends.
+    @State private var summaryTheme: AppTheme?
     private var theme: AppTheme {
         _ = themePreviewTick
         return ThemeStore.current(selectedID: themeID,
@@ -74,6 +79,43 @@ struct CommunityApp: App {
                 for: .themePreviewOverrideChanged)) { _ in
                 themePreviewTick += 1
             }
+            .onReceive(NotificationCenter.default.publisher(
+                for: .themePreviewBegan)) { note in
+                if let theme = note.object as? AppTheme {
+                    summaryTheme = nil
+                    previewingTheme = theme
+                }
+            }
+            // Floating above the whole app (every tab and
+            // pushed screen) instead of a toolbar slot only
+            // the root list has. The bottom padding clears
+            // the tab bar and the post view's bottom bar.
+            .overlay(alignment: .bottom) {
+                if previewingTheme != nil {
+                    Button {
+                        endThemePreview()
+                    } label: {
+                        Label("미리보기 종료",
+                              systemImage: "xmark.circle.fill")
+                            .font(.body.weight(.semibold))
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 12)
+                            .background(.regularMaterial,
+                                        in: Capsule())
+                            .overlay(Capsule().strokeBorder(
+                                Color.primary.opacity(0.15)))
+                            .shadow(color: .black.opacity(0.25),
+                                    radius: 10, y: 4)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 68)
+                }
+            }
+            .sheet(item: $summaryTheme) { theme in
+                ThemeImportView(theme: theme) {
+                    ThemeStore.beginPreview(theme)
+                }
+            }
             .tint(theme.accent)
             .preferredColorScheme(theme.scheme)
             .environment(\.appTheme, theme)
@@ -83,5 +125,12 @@ struct CommunityApp: App {
             .environmentObject(forumStore)
             .copyToast()
         }
+    }
+
+    private func endThemePreview() {
+        let theme = previewingTheme
+        previewingTheme = nil
+        ThemeStore.previewOverride = nil
+        summaryTheme = theme
     }
 }
