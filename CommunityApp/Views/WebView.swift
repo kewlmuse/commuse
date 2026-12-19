@@ -258,6 +258,8 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
             ? nil
             : safeSelectors.joined(separator: ",") + "{display:none!important}"
         self.readerHideCSS = initialReaderHideCSS
+        let theme = ThemeStore.effectiveFromDefaults(
+            urlString: url.absoluteString)
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.defaultWebpagePreferences.allowsContentJavaScript = true
