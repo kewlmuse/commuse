@@ -4410,6 +4410,39 @@
           }
         }
       }
+    },
+    "내 테마": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Theme"
+          }
+        }
+      }
+    },
+    "현재 커스터마이징을 테마로 저장": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Current Customization as Theme"
+          }
+        }
+      }
+    },
+    "현재 테마와 목록·글·리더 커스터마이징 설정을 새 테마로 저장하고 바로 적용합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saves the current theme plus list, post, and reader customization settings as a new theme and applies it right away."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

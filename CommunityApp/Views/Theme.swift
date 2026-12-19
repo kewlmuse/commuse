@@ -354,6 +354,90 @@ enum ThemeStore {
             .first { $0.id == selectedID } ?? builtIns[0]
     }
 
+    /// Snapshot of the current look as a new theme: the
+    /// selected theme plus every global customization value
+    /// baked into the axes the theme left unspecified, so
+    /// the saved theme reproduces the current forum/post
+    /// list, community description, and reader settings
+    /// even after the global settings change.
+    static func snapshotCurrent(name: String,
+                                selectedID: String,
+                                customJSON: String) -> AppTheme {
+        let defaults = UserDefaults.standard
+        func bool(_ key: String, default fallback: Bool) -> Bool {
+            defaults.object(forKey: key) as? Bool ?? fallback
+        }
+        var theme = current(selectedID: selectedID,
+                            customJSON: customJSON)
+        theme.id = UUID().uuidString
+        theme.name = name
+        theme.isBuiltIn = false
+        if theme.showForumIcon == nil {
+            theme.showForumIcon = bool(
+                ForumListDisplaySettings.showIconKey, default: true)
+        }
+        if theme.showFavoriteStar == nil {
+            theme.showFavoriteStar = bool(
+                ForumListDisplaySettings.showStarKey, default: true)
+        }
+        if theme.showListChevron == nil {
+            theme.showListChevron = bool(
+                ListDisplaySettings.showChevronKey, default: true)
+        }
+        if theme.showPostAvatar == nil {
+            theme.showPostAvatar = bool("postList.showAvatar",
+                                        default: true)
+        }
+        if theme.showPostAuthor == nil {
+            theme.showPostAuthor = bool("postList.showAuthor",
+                                        default: true)
+        }
+        if theme.showPostDate == nil {
+            theme.showPostDate = bool("postList.showDate",
+                                      default: true)
+        }
+        if theme.showPostViews == nil {
+            theme.showPostViews = bool("postList.showViews",
+                                       default: true)
+        }
+        if theme.showPostLikes == nil {
+            theme.showPostLikes = bool("postList.showLikes",
+                                       default: true)
+        }
+        if theme.showPostComments == nil {
+            theme.showPostComments = bool("postList.showComments",
+                                          default: true)
+        }
+        if theme.hideNotices == nil {
+            theme.hideNotices = bool("postList.hideNotices",
+                                     default: false)
+        }
+        if theme.showCommunityDescription == nil {
+            theme.showCommunityDescription = bool(
+                CommunityListSettings.showDescriptionKey,
+                default: true)
+        }
+        if theme.readerFont == nil {
+            theme.readerFont = defaults.string(
+                forKey: ReaderFontSettings.fontKey) ?? "site"
+        }
+        if theme.readerFontSize == nil {
+            theme.readerFontSize = defaults.object(
+                forKey: ReaderFontSettings.sizeKey) as? Double ?? 0
+        }
+        if theme.readerLineHeight == nil {
+            theme.readerLineHeight = defaults.object(
+                forKey: ReaderFontSettings.lineHeightKey)
+                as? Double ?? 0
+        }
+        if theme.readerCSS == nil {
+            let css = defaults.string(
+                forKey: ReaderFontSettings.customCSSKey) ?? ""
+            if !css.isEmpty { theme.readerCSS = css }
+        }
+        return theme
+    }
+
     /// Effective theme for a URL straight from UserDefaults,
     /// for non-view code (the reader web view model) and
     /// views whose environment theme is the global one.
@@ -525,6 +609,8 @@ struct ThemeSettingsView: View {
     @State private var showThemeImporter = false
     @State private var pendingThemeImport: AppTheme?
     @State private var themeImportError: String?
+    @State private var showSaveCurrent = false
+    @State private var saveCurrentName = ""
 
     private var themes: [AppTheme] {
         ThemeStore.all(customJSON: customJSON)
@@ -597,6 +683,13 @@ struct ThemeSettingsView: View {
                     Label("새 테마 만들기",
                           systemImage: "plus.circle")
                 }
+                Button {
+                    saveCurrentName = String(localized: "내 테마")
+                    showSaveCurrent = true
+                } label: {
+                    Label("현재 커스터마이징을 테마로 저장",
+                          systemImage: "square.and.arrow.down.on.square")
+                }
             }
             Section("사이트별 테마") {
                 ForEach(store.communities) { community in
@@ -652,6 +745,22 @@ struct ThemeSettingsView: View {
             ThemeEditView(theme: theme) { saved in
                 save(saved)
             }
+        }
+        .alert("현재 커스터마이징을 테마로 저장",
+               isPresented: $showSaveCurrent) {
+            TextField("테마 이름", text: $saveCurrentName)
+            Button("저장") {
+                let name = saveCurrentName
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                save(ThemeStore.snapshotCurrent(
+                    name: name.isEmpty
+                        ? String(localized: "내 테마") : name,
+                    selectedID: selectedID,
+                    customJSON: customJSON))
+            }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("현재 테마와 목록·글·리더 커스터마이징 설정을 새 테마로 저장하고 바로 적용합니다.")
         }
     }
 
