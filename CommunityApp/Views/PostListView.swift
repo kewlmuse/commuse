@@ -30,8 +30,14 @@ struct PostListView: View {
     @AppStorage(ThemeStore.customKey) private var themeCustomJSON = "[]"
     @AppStorage(ThemeStore.siteOverridesKey)
     private var themeOverridesJSON = "{}"
+    @AppStorage(GlobalTextStyleSettings.key)
+    private var globalTextStylesJSON = "{}"
     private var theme: AppTheme {
-        ThemeStore.effectiveFromDefaults(urlString: forum.url)
+        // Referenced so global text-widget edits in the
+        // half sheet re-render the rows behind it live;
+        // the value itself is read from defaults.
+        _ = globalTextStylesJSON
+        return ThemeStore.effectiveFromDefaults(urlString: forum.url)
     }
     @State private var visited: Set<String> = Set(
         UserDefaults.standard.stringArray(forKey: "postList.visited") ?? [])
@@ -503,8 +509,6 @@ struct PostRowView: View {
                 noticeBadge
             }
             Text(post.title)
-                .font(theme.titleFont)
-                .fontWeight(.semibold)
                 .themedText("title", base: theme.titleBaseStyle,
                             baseWeight: .semibold)
                 .lineLimit(lineLimit)
@@ -919,6 +923,10 @@ struct PostListCustomizationSheet: View {
                         set: { showChevron = $0 }))
                         .disabled(theme.showListChevron != nil)
                 }
+                TextWidgetCustomizationSection(
+                    elements: ["title", "meta", "author",
+                               "date", "count"],
+                    theme: theme)
             }
             .themedList()
             .navigationTitle("목록 커스터마이징")

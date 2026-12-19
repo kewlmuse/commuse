@@ -26,6 +26,30 @@ struct ThemeTextStyle: Codable, Equatable {
     var hasFont: Bool {
         design != nil || sizeOffset != nil || weight != nil
     }
+    /// Field names this style specifies ("design",
+    /// "sizeOffset", "weight", "color"; colorHex counts as
+    /// color). Used to disable the fields a theme already
+    /// specifies in the half-sheet editors.
+    var specifiedFields: Set<String> {
+        var fields: Set<String> = []
+        if design != nil { fields.insert("design") }
+        if sizeOffset != nil { fields.insert("sizeOffset") }
+        if weight != nil { fields.insert("weight") }
+        if color != nil || colorHex != nil {
+            fields.insert("color")
+        }
+        return fields
+    }
+    /// This style merged field by field over a lower layer:
+    /// specified fields win, the rest fall through.
+    func merging(over base: ThemeTextStyle) -> ThemeTextStyle {
+        ThemeTextStyle(
+            design: design ?? base.design,
+            sizeOffset: sizeOffset ?? base.sizeOffset,
+            weight: weight ?? base.weight,
+            color: color ?? base.color,
+            colorHex: colorHex ?? base.colorHex)
+    }
 }
 
 /// A user-selectable app theme: colors, font design, and
@@ -128,6 +152,13 @@ struct AppTheme: Codable, Identifiable, Equatable {
     /// forumName fall back to title; communityDescription
     /// falls back to meta (their previous shared fonts).
     var textStyles: [String: ThemeTextStyle]?
+    /// Global text-widget styles from the half sheets,
+    /// attached when the theme is resolved for display
+    /// (ThemeStore.current / effective). Not part of the
+    /// theme itself: excluded from CodingKeys, so exports
+    /// and stored themes never carry it. Resolution is
+    /// theme > global > app default, field by field.
+    var globalTextStyles: [String: ThemeTextStyle]? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, accentHex, backgroundHex, textHex
@@ -204,28 +235,64 @@ struct AppTheme: Codable, Identifiable, Equatable {
         "date", "count", "communityName",
         "communityDescription", "forumName", "sectionHeader"]
 
-    /// Element style merged over its fallback element, field
-    /// by field (author/date/count over meta, community and
-    /// forum names over title, description over meta).
-    func textStyle(for element: String) -> ThemeTextStyle {
-        let fallback: String?
+    /// Fallback element whose style an element inherits
+    /// field by field (author/date/count and the community
+    /// description over meta, community and forum names
+    /// over title), matching their previous shared fonts.
+    static func fallbackElement(for element: String) -> String? {
         switch element {
         case "author", "date", "count", "communityDescription":
-            fallback = "meta"
+            return "meta"
         case "communityName", "forumName":
-            fallback = "title"
+            return "title"
         default:
-            fallback = nil
+            return nil
         }
-        let own = textStyles?[element] ?? ThemeTextStyle()
-        guard let fallback,
-              let base = textStyles?[fallback] else { return own }
-        return ThemeTextStyle(
-            design: own.design ?? base.design,
-            sizeOffset: own.sizeOffset ?? base.sizeOffset,
-            weight: own.weight ?? base.weight,
-            color: own.color ?? base.color,
-            colorHex: own.colorHex ?? base.colorHex)
+    }
+
+    /// Fields the theme itself specifies for an element,
+    /// including through its fallback element. The half
+    /// sheets disable exactly these fields, since the
+    /// theme wins over the global layer there.
+    func themeSpecifiedFields(for element: String) -> Set<String> {
+        var fields = textStyles?[element]?.specifiedFields ?? []
+        if let fallback = Self.fallbackElement(for: element) {
+            fields.formUnion(
+                textStyles?[fallback]?.specifiedFields ?? [])
+        }
+        return fields
+    }
+
+    /// Effective element style, field by field:
+    /// theme element > theme fallback > global element >
+    /// global fallback > app default (empty).
+    func textStyle(for element: String) -> ThemeTextStyle {
+        let fallback = Self.fallbackElement(for: element)
+        var style = fallback.flatMap { globalTextStyles?[$0] }
+            ?? ThemeTextStyle()
+        style = (globalTextStyles?[element] ?? ThemeTextStyle())
+            .merging(over: style)
+        if let fallback {
+            style = (textStyles?[fallback] ?? ThemeTextStyle())
+                .merging(over: style)
+        }
+        return (textStyles?[element] ?? ThemeTextStyle())
+            .merging(over: style)
+    }
+
+    /// Editor label for a text element key.
+    static func textElementLabel(_ element: String) -> String {
+        switch element {
+        case "title": return "글 제목"
+        case "meta": return "메타 (일반)"
+        case "author": return "작성자"
+        case "date": return "날짜"
+        case "count": return "숫자 (조회·공감·댓글)"
+        case "communityName": return "커뮤니티 이름"
+        case "communityDescription": return "커뮤니티 설명"
+        case "forumName": return "게시판 이름"
+        default: return "섹션 제목"
+        }
     }
 
     var hasTextStyles: Bool {
@@ -390,8 +457,66 @@ init(from decoder: Decoder) throws {
     communityLayout = try c.decodeIfPresent(String.self, forKey: .communityLayout)
     showCommunityDescription = try c.decodeIfPresent(Bool.self, forKey: .showCommunityDescription)
     textStyles = try c.decodeIfPresent([String: ThemeTextStyle].self, forKey: .textStyles)
+    globalTextStyles = nil
 }
 
+}
+
+/// Global text-widget styles edited from the screen half
+/// sheets, stored as JSON in UserDefaults. This is the
+/// layer under the theme: a field the theme specifies
+/// (directly or through the element's fallback) wins over
+/// the global value, exactly like the display toggles.
+enum GlobalTextStyleSettings {
+    static let key = "textStyles.globalJSON"
+
+    static func styles(from json: String)
+        -> [String: ThemeTextStyle] {
+        guard let data = json.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(
+                [String: ThemeTextStyle].self, from: data)
+        else { return [:] }
+        var cleaned: [String: ThemeTextStyle] = [:]
+        for (element, style) in decoded
+        where AppTheme.textElements.contains(element) {
+            var style = style
+            if let design = style.design,
+               !["default", "serif", "rounded", "monospaced"]
+                .contains(design) { style.design = nil }
+            if let offset = style.sizeOffset {
+                style.sizeOffset = min(max(offset, -4), 8)
+            }
+            if let weight = style.weight,
+               AppTheme.weightValue(weight) == nil {
+                style.weight = nil
+            }
+            if let color = style.color,
+               !["text", "secondary", "tertiary", "accent",
+                 "custom"].contains(color) {
+                style.color = nil
+            }
+            if let hex = style.colorHex, Color(hex: hex) == nil {
+                style.colorHex = nil
+            }
+            if !style.isEmpty { cleaned[element] = style }
+        }
+        return cleaned
+    }
+
+    static func encode(_ styles: [String: ThemeTextStyle])
+        -> String {
+        let cleaned = styles.filter { !$0.value.isEmpty }
+        guard !cleaned.isEmpty,
+              let data = try? JSONEncoder().encode(cleaned),
+              let json = String(data: data, encoding: .utf8)
+        else { return "{}" }
+        return json
+    }
+
+    static func fromDefaults() -> [String: ThemeTextStyle] {
+        styles(from: UserDefaults.standard.string(forKey: key)
+               ?? "{}")
+    }
 }
 
 enum ThemeStore {
@@ -543,10 +668,22 @@ enum ThemeStore {
         builtIns + customThemes(from: customJSON)
     }
 
+    /// Selected theme with the global text-widget layer
+    /// attached for display. Pass globalJSON from an
+    /// @AppStorage observation so half-sheet edits
+    /// re-render the screen behind the sheet live; nil
+    /// leaves the layer off (theme editing / export).
     static func current(selectedID: String,
-                        customJSON: String) -> AppTheme {
-        all(customJSON: customJSON)
+                        customJSON: String,
+                        globalJSON: String? = nil) -> AppTheme {
+        var theme = all(customJSON: customJSON)
             .first { $0.id == selectedID } ?? builtIns[0]
+        if let globalJSON {
+            let global = GlobalTextStyleSettings
+                .styles(from: globalJSON)
+            theme.globalTextStyles = global.isEmpty ? nil : global
+        }
+        return theme
     }
 
     /// Snapshot of the current look as a new theme: the
@@ -630,6 +767,43 @@ enum ThemeStore {
                 forKey: ReaderFontSettings.customCSSKey) ?? ""
             if !css.isEmpty { theme.readerCSS = css }
         }
+        // Bake the global text-widget layer into the axes
+        // the theme left unspecified, field by field. A
+        // global field is skipped when the theme specifies
+        // it through the element's fallback, since the
+        // theme value already wins there and baking the
+        // global one onto the element would flip it.
+        let global = GlobalTextStyleSettings.fromDefaults()
+        if !global.isEmpty {
+            var baked = theme.textStyles ?? [:]
+            for element in AppTheme.textElements {
+                guard let globalStyle = global[element],
+                      !globalStyle.isEmpty else { continue }
+                let themeFields = theme
+                    .themeSpecifiedFields(for: element)
+                var style = baked[element] ?? ThemeTextStyle()
+                if !themeFields.contains("design") {
+                    style.design = globalStyle.design
+                }
+                if !themeFields.contains("sizeOffset") {
+                    style.sizeOffset = globalStyle.sizeOffset
+                }
+                if !themeFields.contains("weight") {
+                    style.weight = globalStyle.weight
+                }
+                if !themeFields.contains("color") {
+                    style.color = globalStyle.color
+                    style.colorHex = globalStyle.colorHex
+                }
+                if style.isEmpty {
+                    baked.removeValue(forKey: element)
+                } else {
+                    baked[element] = style
+                }
+            }
+            theme.textStyles = baked.isEmpty ? nil : baked
+        }
+        theme.globalTextStyles = nil
         return theme
     }
 
@@ -642,7 +816,9 @@ enum ThemeStore {
             selectedID: defaults.string(forKey: selectedKey) ?? "system",
             customJSON: defaults.string(forKey: customKey) ?? "[]",
             overridesJSON: defaults.string(forKey: siteOverridesKey) ?? "{}",
-            urlString: urlString)
+            urlString: urlString,
+            globalJSON: defaults.string(
+                forKey: GlobalTextStyleSettings.key) ?? "{}")
     }
 }
 
@@ -763,28 +939,31 @@ struct ThemedRowModifier: ViewModifier {
     }
 }
 
-/// Applies one text element's theme style over the caller's
-/// existing font/color. Unspecified fields change nothing:
-/// no font is set (Dynamic Type kept) and no color overrides
-/// the inherited one.
+/// Applies one text element's effective style (theme over
+/// global, see AppTheme.textStyle) over the element's base
+/// text style. The modifier owns the font and color:
+/// callers must not set .font/.foregroundStyle on the text
+/// itself, since an inner font/color wins over this
+/// modifier's and the element style would never show.
+/// Unspecified fields keep the base style (theme font
+/// design, Dynamic Type) and the caller's base color.
 struct ThemedTextModifier: ViewModifier {
     let element: String
     var base: Font.TextStyle
     var baseWeight: Font.Weight = .regular
+    var baseColor: Color? = nil
     @Environment(\.appTheme) private var theme
     func body(content: Content) -> some View {
         let font = theme.textFont(for: element, base: base,
                                   baseWeight: baseWeight)
-        let color = theme.textColor(for: element)
+            ?? .system(base, design: theme.design)
+                .weight(baseWeight)
+        let color = theme.textColor(for: element) ?? baseColor
         return Group {
-            if let font, let color {
+            if let color {
                 content.font(font).foregroundStyle(color)
-            } else if let font {
-                content.font(font)
-            } else if let color {
-                content.foregroundStyle(color)
             } else {
-                content
+                content.font(font)
             }
         }
     }
@@ -799,22 +978,20 @@ struct ThemedSectionHeader: View {
         switch theme.sectionHeaderStyle {
         case "accent":
             Text(LocalizedStringKey(title))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(theme.accent ?? Color.accentColor)
                 .themedText("sectionHeader", base: .subheadline,
-                            baseWeight: .semibold)
+                            baseWeight: .semibold,
+                            baseColor: theme.accent
+                                ?? Color.accentColor)
                 .textCase(nil)
         case "uppercase":
             Text(verbatim: NSLocalizedString(title, comment: "").uppercased())
-                .font(.caption.weight(.bold))
                 .themedText("sectionHeader", base: .caption,
                             baseWeight: .bold)
                 .textCase(nil)
         case "small":
             Text(LocalizedStringKey(title))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .themedText("sectionHeader", base: .caption2)
+                .themedText("sectionHeader", base: .caption2,
+                            baseColor: .secondary)
                 .textCase(nil)
         default:
             Text(LocalizedStringKey(title))
@@ -831,12 +1008,160 @@ extension View {
     func themedListRow() -> some View {
         modifier(ThemedRowModifier())
     }
-    /// Theme text style for one row text element over the
-    /// view's existing font/color (see ThemeTextStyle).
+    /// Effective text style for one row text element over
+    /// its base text style (see ThemeTextStyle). Do not set
+    /// .font/.foregroundStyle on the same text; pass the
+    /// defaults as baseWeight/baseColor instead.
     func themedText(_ element: String, base: Font.TextStyle,
-                    baseWeight: Font.Weight = .regular) -> some View {
+                    baseWeight: Font.Weight = .regular,
+                    baseColor: Color? = nil) -> some View {
         modifier(ThemedTextModifier(element: element, base: base,
-                                    baseWeight: baseWeight))
+                                    baseWeight: baseWeight,
+                                    baseColor: baseColor))
+    }
+}
+
+
+/// Editor for one text element's style, shared by the
+/// theme editor (editing the theme's own layer) and the
+/// screen half sheets (editing the global layer). Fields
+/// in disabledFields are specified by the theme, so the
+/// global value would not apply; they show disabled.
+struct ThemeTextStyleEditor: View {
+    @Binding var style: ThemeTextStyle
+    var disabledFields: Set<String> = []
+
+    var body: some View {
+        enumPicker("글꼴 디자인", value: $style.design,
+                   options: [("default", "기본"), ("serif", "명조"),
+                             ("rounded", "둥근 글꼴"),
+                             ("monospaced", "고정폭")])
+            .disabled(disabledFields.contains("design"))
+        Picker("크기 조절", selection: $style.sizeOffset) {
+            Text("기본 설정 따르기").tag(Double?.none)
+            ForEach([-4.0, -3, -2, -1, 0, 1, 2, 3, 4, 6, 8],
+                    id: \.self) { offset in
+                Text(offset == 0 ? "±0pt"
+                     : String(format: "%+gpt", offset))
+                    .tag(Double?.some(offset))
+            }
+        }
+        .disabled(disabledFields.contains("sizeOffset"))
+        enumPicker("굵기", value: $style.weight,
+                   options: [("light", "가늘게"),
+                             ("regular", "보통"),
+                             ("medium", "중간"),
+                             ("semibold", "약간 굵게"),
+                             ("bold", "굵게"),
+                             ("heavy", "아주 굵게")])
+            .disabled(disabledFields.contains("weight"))
+        enumPicker("색상", value: $style.color,
+                   options: [("text", "테마 텍스트"),
+                             ("secondary", "보조"),
+                             ("tertiary", "흐리게"),
+                             ("accent", "강조 색상"),
+                             ("custom", "사용자 지정")])
+            .disabled(disabledFields.contains("color"))
+        if style.color == "custom" {
+            ColorPicker("사용자 지정 색상", selection: Binding(
+                get: { Color(hex: style.colorHex ?? "")
+                    ?? Color.accentColor },
+                set: { style.colorHex = $0.hexString }),
+                supportsOpacity: false)
+                .disabled(disabledFields.contains("color"))
+        }
+        if !style.isEmpty {
+            Button("이 요소 기본값으로") {
+                style = ThemeTextStyle()
+            }
+        }
+    }
+
+    /// Optional enum picker: nil follows the layer below.
+    private func enumPicker(_ label: String,
+                            value: Binding<String?>,
+                            options: [(String, String)])
+        -> some View {
+        Picker(LocalizedStringKey(label), selection: value) {
+            Text("기본 설정 따르기").tag(String?.none)
+            ForEach(options, id: \.0) { option in
+                Text(LocalizedStringKey(option.1))
+                    .tag(String?.some(option.0))
+            }
+        }
+    }
+}
+
+/// Text-widget section for a screen customization half
+/// sheet: the elements that screen actually shows, editing
+/// the global layer. Writes the same defaults the screen
+/// behind the sheet resolves its theme from, so the
+/// background preview updates live. Fields the effective
+/// theme specifies are disabled (theme wins).
+struct TextWidgetCustomizationSection: View {
+    let elements: [String]
+    /// Effective theme for the screen (site override
+    /// included), for theme-specified field disabling.
+    let theme: AppTheme
+    @AppStorage(GlobalTextStyleSettings.key)
+    private var globalJSON = "{}"
+
+    var body: some View {
+        Section {
+            ForEach(elements, id: \.self) { element in
+                let disabled = theme
+                    .themeSpecifiedFields(for: element)
+                DisclosureGroup {
+                    ThemeTextStyleEditor(
+                        style: styleBinding(element),
+                        disabledFields: disabled)
+                } label: {
+                    HStack {
+                        Text(LocalizedStringKey(
+                            AppTheme.textElementLabel(element)))
+                        Spacer()
+                        if !disabled.isEmpty {
+                            Text("테마 지정")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else if GlobalTextStyleSettings
+                            .styles(from: globalJSON)[element]?
+                            .isEmpty == false {
+                            Text("사용자 지정")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text("텍스트 위젯")
+        } footer: {
+            Text("여기서 바꾼 값은 모든 화면에 적용됩니다. 테마에서 지정한 항목은 여기서 바꿀 수 없으니 테마 편집에서 조정하세요.")
+        }
+    }
+
+    /// Binding to one element's global style; writing an
+    /// empty style removes it, so unspecified stays
+    /// unspecified.
+    private func styleBinding(
+        _ element: String) -> Binding<ThemeTextStyle> {
+        Binding(
+            get: {
+                GlobalTextStyleSettings.styles(from: globalJSON)[element]
+                    ?? ThemeTextStyle()
+            },
+            set: { style in
+                var styles = GlobalTextStyleSettings
+                    .styles(from: globalJSON)
+                if style.isEmpty {
+                    styles.removeValue(forKey: element)
+                } else {
+                    styles[element] = style
+                }
+                globalJSON = GlobalTextStyleSettings
+                    .encode(styles)
+            })
     }
 }
 
@@ -1294,11 +1619,12 @@ private struct ThemeEditView: View {
                 Section("텍스트 위젯") {
                     ForEach(AppTheme.textElements, id: \.self) { element in
                         DisclosureGroup {
-                            textStyleEditor(element)
+                            ThemeTextStyleEditor(
+                                style: textStyleBinding(element))
                         } label: {
                             HStack {
                                 Text(LocalizedStringKey(
-                                    textElementLabel(element)))
+                                    AppTheme.textElementLabel(element)))
                                 Spacer()
                                 if theme.textStyles?[element]?
                                         .isEmpty == false {
@@ -1318,14 +1644,12 @@ private struct ThemeEditView: View {
                             .frame(width: 36, height: 36)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("커뮤니티 이름")
-                                .font(theme.titleFont)
                                 .themedText("communityName",
                                             base: theme.titleBaseStyle)
                             Text("설명 문구 미리보기")
-                                .font(theme.metaFont)
-                                .foregroundStyle(.secondary)
                                 .themedText("communityDescription",
-                                            base: theme.metaBaseStyle)
+                                            base: theme.metaBaseStyle,
+                                            baseColor: .secondary)
                         }
                         .environment(\.appTheme, theme)
                     }
@@ -1352,7 +1676,6 @@ private struct ThemeEditView: View {
                         ThemedSectionHeader(title: "섹션 제목")
                         Spacer()
                         Text("게시판 이름")
-                            .font(theme.titleFont)
                             .themedText("forumName",
                                         base: theme.titleBaseStyle)
                     }
@@ -1379,19 +1702,6 @@ private struct ThemeEditView: View {
         }
     }
 
-    private func textElementLabel(_ element: String) -> String {
-        switch element {
-        case "title": return "글 제목"
-        case "meta": return "메타 (일반)"
-        case "author": return "작성자"
-        case "date": return "날짜"
-        case "count": return "숫자 (조회·공감·댓글)"
-        case "communityName": return "커뮤니티 이름"
-        case "communityDescription": return "커뮤니티 설명"
-        case "forumName": return "게시판 이름"
-        default: return "섹션 제목"
-        }
-    }
 
     /// Binding to one element's style; writing an empty style
     /// removes it, so unspecified stays unspecified.
@@ -1408,54 +1718,6 @@ private struct ThemeEditView: View {
                 }
                 theme.textStyles = styles.isEmpty ? nil : styles
             })
-    }
-
-    @ViewBuilder
-    private func textStyleEditor(_ element: String) -> some View {
-        let style = textStyleBinding(element)
-        enumPicker("글꼴 디자인", value: Binding(
-            get: { style.wrappedValue.design },
-            set: { style.wrappedValue.design = $0 }),
-            options: [("default", "기본"), ("serif", "명조"),
-                      ("rounded", "둥근 글꼴"),
-                      ("monospaced", "고정폭")])
-        Picker("크기 조절", selection: Binding(
-            get: { style.wrappedValue.sizeOffset },
-            set: { style.wrappedValue.sizeOffset = $0 })) {
-            Text("기본 설정 따르기").tag(Double?.none)
-            ForEach([-4.0, -3, -2, -1, 0, 1, 2, 3, 4, 6, 8],
-                    id: \.self) { offset in
-                Text(offset == 0 ? "±0pt"
-                     : String(format: "%+gpt", offset))
-                    .tag(Double?.some(offset))
-            }
-        }
-        enumPicker("굵기", value: Binding(
-            get: { style.wrappedValue.weight },
-            set: { style.wrappedValue.weight = $0 }),
-            options: [("light", "가늘게"), ("regular", "보통"),
-                      ("medium", "중간"), ("semibold", "약간 굵게"),
-                      ("bold", "굵게"), ("heavy", "아주 굵게")])
-        enumPicker("색상", value: Binding(
-            get: { style.wrappedValue.color },
-            set: { style.wrappedValue.color = $0 }),
-            options: [("text", "테마 텍스트"),
-                      ("secondary", "보조"),
-                      ("tertiary", "흐리게"),
-                      ("accent", "강조 색상"),
-                      ("custom", "사용자 지정")])
-        if style.wrappedValue.color == "custom" {
-            ColorPicker("사용자 지정 색상", selection: Binding(
-                get: { Color(hex: style.wrappedValue.colorHex ?? "")
-                    ?? Color.accentColor },
-                set: { style.wrappedValue.colorHex = $0.hexString }),
-                supportsOpacity: false)
-        }
-        if !style.wrappedValue.isEmpty {
-            Button("이 요소 기본값으로") {
-                style.wrappedValue = ThemeTextStyle()
-            }
-        }
     }
 
     /// nil = follow the global setting, so a theme only
@@ -1589,20 +1851,32 @@ extension ThemeStore {
     /// still existing, otherwise the globally selected theme.
     static func effective(selectedID: String, customJSON: String,
                           overridesJSON: String,
-                          urlString: String) -> AppTheme {
+                          urlString: String,
+                          globalJSON: String? = nil) -> AppTheme {
         if let key = hostKey(for: urlString),
            let overrideID = overrides(from: overridesJSON)[key],
-           let theme = all(customJSON: customJSON)
+           var theme = all(customJSON: customJSON)
                .first(where: { $0.id == overrideID }) {
+            if let globalJSON {
+                let global = GlobalTextStyleSettings
+                    .styles(from: globalJSON)
+                theme.globalTextStyles = global.isEmpty
+                    ? nil : global
+            }
             return theme
         }
-        return current(selectedID: selectedID, customJSON: customJSON)
+        return current(selectedID: selectedID,
+                       customJSON: customJSON,
+                       globalJSON: globalJSON)
     }
 
     /// Validate/normalize an imported theme. Returns nil for
     /// anything unusable; unknown enum values fall back.
     static func sanitized(_ theme: AppTheme) -> AppTheme? {
         var theme = theme
+        // The global layer is local display state, never
+        // part of an imported/exported theme.
+        theme.globalTextStyles = nil
         theme.name = theme.name
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !theme.name.isEmpty, theme.name.count <= 60
@@ -1836,11 +2110,14 @@ struct SiteThemeModifier: ViewModifier {
     @AppStorage(ThemeStore.customKey) private var customJSON = "[]"
     @AppStorage(ThemeStore.siteOverridesKey)
     private var overridesJSON = "{}"
+    @AppStorage(GlobalTextStyleSettings.key)
+    private var globalTextStylesJSON = "{}"
 
     func body(content: Content) -> some View {
         let theme = ThemeStore.effective(
             selectedID: selectedID, customJSON: customJSON,
-            overridesJSON: overridesJSON, urlString: urlString)
+            overridesJSON: overridesJSON, urlString: urlString,
+            globalJSON: globalTextStylesJSON)
         content
             .environment(\.appTheme, theme)
             .tint(theme.accent)

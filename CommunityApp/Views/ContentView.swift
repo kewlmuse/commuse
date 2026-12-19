@@ -499,31 +499,27 @@ struct ContentView: View {
             }
             if theme.communityLayout == "oneLine" {
                 Text(community.name)
-                    .font(theme.titleFont)
                     .themedText("communityName",
                                 base: theme.titleBaseStyle)
                     .lineLimit(1)
                 if showDesc {
                     Text(LocalizedStringKey(community.description))
-                        .font(theme.metaFont)
-                        .foregroundStyle(.secondary)
                         .themedText("communityDescription",
-                                    base: theme.metaBaseStyle)
+                                    base: theme.metaBaseStyle,
+                                    baseColor: .secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(community.name)
-                        .font(theme.titleFont)
                         .themedText("communityName",
                                     base: theme.titleBaseStyle)
                     if showDesc {
                         Text(LocalizedStringKey(community.description))
-                            .font(theme.metaFont)
-                            .foregroundStyle(.secondary)
                             .themedText("communityDescription",
-                                        base: theme.metaBaseStyle)
+                                        base: theme.metaBaseStyle,
+                                        baseColor: .secondary)
                     }
                 }
             }
@@ -1005,6 +1001,7 @@ extension View {
 /// history list; same AppStorage keys the list reads.
 struct HistoryCustomizationSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.appTheme) private var theme
     @AppStorage(HistoryDisplaySettings.showIconKey)
     private var showIcon = true
     @AppStorage(HistoryDisplaySettings.showMetaKey)
@@ -1024,6 +1021,8 @@ struct HistoryCustomizationSheet: View {
                     Toggle("검색 표시", isOn: $showSearch)
                     Toggle("목록 꺾쇠 표시", isOn: $showChevron)
                 }
+                TextWidgetCustomizationSection(
+                    elements: ["title", "meta"], theme: theme)
             }
             .themedList()
             .navigationTitle("목록 커스터마이징")
@@ -1040,6 +1039,7 @@ struct HistoryCustomizationSheet: View {
 /// Favorites display toggles, same half-sheet pattern.
 struct FavoritesCustomizationSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.appTheme) private var theme
     @AppStorage(FavoritesDisplaySettings.showStarKey)
     private var showStar = true
     @AppStorage(FavoritesDisplaySettings.showCommunityIconKey)
@@ -1059,6 +1059,9 @@ struct FavoritesCustomizationSheet: View {
                     Toggle("검색 표시", isOn: $showSearch)
                     Toggle("목록 꺾쇠 표시", isOn: $showChevron)
                 }
+                TextWidgetCustomizationSection(
+                    elements: ["forumName", "sectionHeader"],
+                    theme: theme)
             }
             .themedList()
             .navigationTitle("목록 커스터마이징")
@@ -1087,14 +1090,12 @@ private struct HistoryRowLabel: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title)
-                    .font(theme.titleFont)
                     .themedText("title", base: theme.titleBaseStyle)
                     .lineLimit(theme.titleLineLimit ?? 2)
                 if showMeta {
                     Text("\(entry.community.map { $0 + " · " } ?? "")\(entry.forum) · \(entry.visitedAt.formatted(date: .abbreviated, time: .shortened))")
-                        .font(theme.metaFont)
-                        .foregroundStyle(.secondary)
-                        .themedText("meta", base: theme.metaBaseStyle)
+                        .themedText("meta", base: theme.metaBaseStyle,
+                                    baseColor: .secondary)
                 }
             }
             if showIcon, theme.communityIconPosition == "trailing" {
@@ -1163,12 +1164,12 @@ struct FavoriteForumsView: View {
                                     ListChevronNavigationLink(destination: PostListView(forum: forum)) {
                                         if showStar {
                                             Label(forum.name, systemImage: "star.fill")
-                                                .foregroundStyle(.primary)
-                                                .themedText("forumName", base: .body)
+                                                .themedText("forumName", base: .body,
+                                                            baseColor: .primary)
                                         } else {
                                             Text(forum.name)
-                                                .foregroundStyle(.primary)
-                                                .themedText("forumName", base: .body)
+                                                .themedText("forumName", base: .body,
+                                                            baseColor: .primary)
                                         }
                                     }
                                     .themedListRow()
@@ -1640,6 +1641,7 @@ struct SettingsView: View {
 /// change updates the list visible behind the sheet live.
 struct CommunityListCustomizationSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.appTheme) private var theme
     @AppStorage(CommunityListSettings.showEditButtonKey)
     private var showEditButton = true
     @AppStorage(CommunityListSettings.showAddButtonKey)
@@ -1662,6 +1664,11 @@ struct CommunityListCustomizationSheet: View {
                            isOn: $showNonFavorites)
                     Toggle("설명 표시", isOn: $showDescription)
                 }
+                TextWidgetCustomizationSection(
+                    elements: ["communityName",
+                               "communityDescription",
+                               "sectionHeader"],
+                    theme: theme)
             }
             .themedList()
             .navigationTitle("목록 커스터마이징")

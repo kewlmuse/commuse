@@ -34,8 +34,14 @@ struct ForumListView: View {
     @AppStorage(ThemeStore.customKey) private var themeCustomJSON = "[]"
     @AppStorage(ThemeStore.siteOverridesKey)
     private var themeOverridesJSON = "{}"
+    @AppStorage(GlobalTextStyleSettings.key)
+    private var globalTextStylesJSON = "{}"
     private var theme: AppTheme {
-        ThemeStore.effectiveFromDefaults(urlString: community.url)
+        // Referenced so global text-widget edits in the
+        // half sheet re-render the rows behind it live;
+        // the value itself is read from defaults.
+        _ = globalTextStylesJSON
+        return ThemeStore.effectiveFromDefaults(urlString: community.url)
     }
     private var effectiveShowIcon: Bool { theme.showForumIcon ?? showIcon }
     private var effectiveShowStar: Bool { theme.showFavoriteStar ?? showStar }
@@ -317,7 +323,6 @@ struct ForumListView: View {
                     .foregroundStyle(theme.accent ?? Color.accentColor)
             }
             Text(forum.name)
-                .font(theme.titleFont)
                 .themedText("forumName", base: theme.titleBaseStyle)
             if effectiveShowIcon, theme.forumIconPosition == "trailing" {
                 Image(systemName: "list.bullet")
@@ -567,6 +572,9 @@ struct ForumListCustomizationSheet: View {
                         set: { showChevron = $0 }))
                         .disabled(theme.showListChevron != nil)
                 }
+                TextWidgetCustomizationSection(
+                    elements: ["forumName", "sectionHeader"],
+                    theme: theme)
             }
             .themedList()
             .navigationTitle("목록 커스터마이징")

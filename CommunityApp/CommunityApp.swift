@@ -13,9 +13,14 @@ struct CommunityApp: App {
     private var themeID = "system"
     @AppStorage(ThemeStore.customKey)
     private var customThemesJSON = "[]"
+    // Observed so global text-widget edits in a half sheet
+    // re-render the list behind it live.
+    @AppStorage(GlobalTextStyleSettings.key)
+    private var globalTextStylesJSON = "{}"
     private var theme: AppTheme {
         ThemeStore.current(selectedID: themeID,
-                           customJSON: customThemesJSON)
+                           customJSON: customThemesJSON,
+                           globalJSON: globalTextStylesJSON)
     }
     init() { WebViewModel.warmUp() }
     var body: some Scene {

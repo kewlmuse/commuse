@@ -4663,6 +4663,28 @@
           }
         }
       }
+    },
+    "테마 지정": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set by theme"
+          }
+        }
+      }
+    },
+    "여기서 바꾼 값은 모든 화면에 적용됩니다. 테마에서 지정한 항목은 여기서 바꿀 수 없으니 테마 편집에서 조정하세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes here apply on every screen. Items set by the theme can't be changed here; adjust them in theme editing."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
