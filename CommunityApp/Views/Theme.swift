@@ -20,6 +20,40 @@ struct AppTheme: Codable, Identifiable, Equatable {
     /// system / light / dark
     var colorScheme: String = "system"
     var isBuiltIn: Bool = false
+    // List / reader customization. Optional: nil means the
+    // theme does not specify it and the global setting applies.
+    // Old exported themes (no such keys) decode as nil.
+    /// Forum list row icon / favorite star / list chevron.
+    var showForumIcon: Bool?
+    var showFavoriteStar: Bool?
+    var showListChevron: Bool?
+    /// Post row avatar and meta items; hideNotices drops
+    /// notice rows from the post list.
+    var showPostAvatar: Bool?
+    var showPostAuthor: Bool?
+    var showPostDate: Bool?
+    var showPostViews: Bool?
+    var showPostLikes: Bool?
+    var showPostComments: Bool?
+    var hideNotices: Bool?
+    /// Reader typography: same raw values as
+    /// ReaderFontSettings (font raw, size value incl.
+    /// Dynamic Type negatives, line height, custom CSS
+    /// appended after the global CSS so it wins).
+    var readerFont: String?
+    var readerFontSize: Double?
+    var readerLineHeight: Double?
+    var readerCSS: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, accentHex, backgroundHex, textHex
+        case fontDesign, density, cornerRadius, colorScheme
+        case isBuiltIn, showForumIcon, showFavoriteStar
+        case showListChevron, showPostAvatar, showPostAuthor
+        case showPostDate, showPostViews, showPostLikes
+        case showPostComments, hideNotices, readerFont
+        case readerFontSize, readerLineHeight, readerCSS
+    }
 
     var accent: Color? { Color(hex: accentHex) }
     var background: Color? { Color(hex: backgroundHex) }
@@ -48,6 +82,41 @@ struct AppTheme: Codable, Identifiable, Equatable {
     }
 }
 
+extension AppTheme {
+/// Lenient decoding: every field falls back to its
+/// default when absent, so themes exported by older
+/// builds (and hand-written ones) still import.
+init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decodeIfPresent(String.self, forKey: .id)
+        ?? UUID().uuidString
+    name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+    accentHex = try c.decodeIfPresent(String.self, forKey: .accentHex) ?? ""
+    backgroundHex = try c.decodeIfPresent(String.self, forKey: .backgroundHex) ?? ""
+    textHex = try c.decodeIfPresent(String.self, forKey: .textHex) ?? ""
+    fontDesign = try c.decodeIfPresent(String.self, forKey: .fontDesign) ?? "default"
+    density = try c.decodeIfPresent(String.self, forKey: .density) ?? "regular"
+    cornerRadius = try c.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 8
+    colorScheme = try c.decodeIfPresent(String.self, forKey: .colorScheme) ?? "system"
+    isBuiltIn = try c.decodeIfPresent(Bool.self, forKey: .isBuiltIn) ?? false
+    showForumIcon = try c.decodeIfPresent(Bool.self, forKey: .showForumIcon)
+    showFavoriteStar = try c.decodeIfPresent(Bool.self, forKey: .showFavoriteStar)
+    showListChevron = try c.decodeIfPresent(Bool.self, forKey: .showListChevron)
+    showPostAvatar = try c.decodeIfPresent(Bool.self, forKey: .showPostAvatar)
+    showPostAuthor = try c.decodeIfPresent(Bool.self, forKey: .showPostAuthor)
+    showPostDate = try c.decodeIfPresent(Bool.self, forKey: .showPostDate)
+    showPostViews = try c.decodeIfPresent(Bool.self, forKey: .showPostViews)
+    showPostLikes = try c.decodeIfPresent(Bool.self, forKey: .showPostLikes)
+    showPostComments = try c.decodeIfPresent(Bool.self, forKey: .showPostComments)
+    hideNotices = try c.decodeIfPresent(Bool.self, forKey: .hideNotices)
+    readerFont = try c.decodeIfPresent(String.self, forKey: .readerFont)
+    readerFontSize = try c.decodeIfPresent(Double.self, forKey: .readerFontSize)
+    readerLineHeight = try c.decodeIfPresent(Double.self, forKey: .readerLineHeight)
+    readerCSS = try c.decodeIfPresent(String.self, forKey: .readerCSS)
+}
+
+}
+
 enum ThemeStore {
     static let selectedKey = "theme.selectedID"
     static let customKey = "theme.customJSON"
@@ -58,27 +127,39 @@ enum ThemeStore {
                  backgroundHex: "#F7F0E1", textHex: "#2B2118",
                  fontDesign: "serif", density: "roomy",
                  cornerRadius: 4, colorScheme: "light",
-                 isBuiltIn: true),
+                 isBuiltIn: true, showForumIcon: false,
+                 readerFont: "serif", readerFontSize: 18,
+                 readerLineHeight: 1.8),
         AppTheme(id: "ink", name: "다크 잉크", accentHex: "#E0B34C",
                  backgroundHex: "#101014", textHex: "#EDEAE2",
                  fontDesign: "serif", density: "regular",
                  cornerRadius: 10, colorScheme: "dark",
-                 isBuiltIn: true),
+                 isBuiltIn: true, showPostViews: false,
+                 readerFont: "serif", readerFontSize: 17,
+                 readerLineHeight: 1.7),
         AppTheme(id: "pastel", name: "파스텔", accentHex: "#E07AA5",
                  backgroundHex: "#FDF2F7", textHex: "#4A3542",
                  fontDesign: "rounded", density: "roomy",
                  cornerRadius: 16, colorScheme: "light",
-                 isBuiltIn: true),
+                 isBuiltIn: true, showFavoriteStar: false,
+                 showListChevron: false, showPostLikes: false,
+                 readerFont: "sans", readerLineHeight: 1.6),
         AppTheme(id: "contrast", name: "고대비", accentHex: "#0033CC",
                  backgroundHex: "#FFFFFF", textHex: "#000000",
                  fontDesign: "default", density: "compact",
                  cornerRadius: 0, colorScheme: "light",
-                 isBuiltIn: true),
+                 isBuiltIn: true, showPostAvatar: false,
+                 showPostLikes: false, hideNotices: true,
+                 readerFont: "sans",
+                 readerFontSize: ReaderFontSettings.followSystemValue,
+                 readerLineHeight: 1.6),
         AppTheme(id: "forest", name: "숲", accentHex: "#2E7D4F",
                  backgroundHex: "#EEF5EE", textHex: "#1E3325",
                  fontDesign: "rounded", density: "regular",
                  cornerRadius: 12, colorScheme: "light",
-                 isBuiltIn: true),
+                 isBuiltIn: true, showPostComments: false,
+                 readerFont: "sans", readerFontSize: 16,
+                 readerLineHeight: 1.6),
     ]
 
     static func customThemes(from json: String) -> [AppTheme] {
@@ -104,6 +185,18 @@ enum ThemeStore {
                         customJSON: String) -> AppTheme {
         all(customJSON: customJSON)
             .first { $0.id == selectedID } ?? builtIns[0]
+    }
+
+    /// Effective theme for a URL straight from UserDefaults,
+    /// for non-view code (the reader web view model) and
+    /// views whose environment theme is the global one.
+    static func effectiveFromDefaults(urlString: String) -> AppTheme {
+        let defaults = UserDefaults.standard
+        return effective(
+            selectedID: defaults.string(forKey: selectedKey) ?? "system",
+            customJSON: defaults.string(forKey: customKey) ?? "[]",
+            overridesJSON: defaults.string(forKey: siteOverridesKey) ?? "{}",
+            urlString: urlString)
     }
 }
 
@@ -407,6 +500,60 @@ private struct ThemeEditView: View {
                                in: 0...20, step: 1)
                     }
                 }
+                Section("게시판 목록") {
+                    triState("아이콘 표시", value: $theme.showForumIcon)
+                    triState("즐겨찾기 별 표시",
+                             value: $theme.showFavoriteStar)
+                    triState("목록 꺾쇠 표시",
+                             value: $theme.showListChevron)
+                }
+                Section("글 목록") {
+                    triState("아바타 표시", value: $theme.showPostAvatar)
+                    triState("작성자 표시", value: $theme.showPostAuthor)
+                    triState("날짜 표시", value: $theme.showPostDate)
+                    triState("조회수 표시", value: $theme.showPostViews)
+                    triState("공감수 표시", value: $theme.showPostLikes)
+                    triState("댓글수 표시", value: $theme.showPostComments)
+                    triState("공지 숨기기", value: $theme.hideNotices)
+                }
+                Section("리더 모드") {
+                    Picker("글꼴", selection: $theme.readerFont) {
+                        Text("기본 설정 따르기").tag(String?.none)
+                        ForEach(ReaderFontSettings.fonts,
+                                id: \.raw) { font in
+                            Text(LocalizedStringKey(font.label))
+                                .tag(String?.some(font.raw))
+                        }
+                    }
+                    Picker("글자 크기 (최소)",
+                           selection: $theme.readerFontSize) {
+                        Text("기본 설정 따르기").tag(Double?.none)
+                        ForEach(ReaderFontSettings.sizeOptions,
+                                id: \.value) { option in
+                            Text(LocalizedStringKey(option.label))
+                                .tag(Double?.some(option.value))
+                        }
+                    }
+                    Picker("줄간격", selection: $theme.readerLineHeight) {
+                        Text("기본 설정 따르기").tag(Double?.none)
+                        Text("사이트 기본").tag(Double?.some(0))
+                        ForEach([1.4, 1.6, 1.8, 2.0], id: \.self) { h in
+                            Text(String(format: "%.1f", h))
+                                .tag(Double?.some(h))
+                        }
+                    }
+                    Toggle("사용자 지정 CSS 포함", isOn: Binding(
+                        get: { theme.readerCSS != nil },
+                        set: { theme.readerCSS = $0 ? (theme.readerCSS ?? "") : nil }))
+                    if theme.readerCSS != nil {
+                        TextEditor(text: Binding(
+                            get: { theme.readerCSS ?? "" },
+                            set: { theme.readerCSS = $0 }))
+                            .font(.system(.footnote, design: .monospaced))
+                            .frame(minHeight: 90)
+                            .autocorrectionDisabled()
+                    }
+                }
                 Section("미리보기") {
                     HStack(spacing: 12) {
                         RoundedRectangle(
@@ -447,6 +594,17 @@ private struct ThemeEditView: View {
         }
     }
 
+    /// nil = follow the global setting, so a theme only
+    /// overrides the axes it explicitly specifies.
+    private func triState(_ label: String,
+                          value: Binding<Bool?>) -> some View {
+        Picker(LocalizedStringKey(label), selection: value) {
+            Text("기본 설정 따르기").tag(Bool?.none)
+            Text("표시").tag(Bool?.some(true))
+            Text("숨김").tag(Bool?.some(false))
+        }
+    }
+
     @ViewBuilder
     private func colorRow(_ label: String,
                           hex: Binding<String>) -> some View {
@@ -469,7 +627,7 @@ private struct ThemeEditView: View {
 /// import can tell a theme apart from a site config.
 struct ThemeExport: Codable {
     var kind: String = "commuse-theme"
-    var version: Int = 1
+    var version: Int = 2
     var theme: AppTheme
 }
 
@@ -536,6 +694,22 @@ extension ThemeStore {
         if !["system", "light", "dark"]
             .contains(theme.colorScheme) { theme.colorScheme = "system" }
         theme.cornerRadius = min(max(theme.cornerRadius, 0), 20)
+        if let font = theme.readerFont,
+           !ReaderFontSettings.fonts.contains(where: { $0.raw == font }) {
+            theme.readerFont = nil
+        }
+        if let size = theme.readerFontSize,
+           !(size == ReaderFontSettings.followSystemValue
+             || (-12...60).contains(size)) {
+            theme.readerFontSize = nil
+        }
+        if let height = theme.readerLineHeight,
+           !(0...2.4).contains(height) {
+            theme.readerLineHeight = nil
+        }
+        if let css = theme.readerCSS {
+            theme.readerCSS = String(css.prefix(20_000))
+        }
         theme.isBuiltIn = false
         return theme
     }
@@ -700,6 +874,24 @@ struct ThemeImportView: View {
                              : theme.density == "compact" ? 0 : 5)
                     .listRowBackground(theme.background)
                     .foregroundStyle(theme.text ?? Color.primary)
+                    if let summary = customizationSummary {
+                        Text(summary)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let css = theme.readerCSS,
+                       !css.trimmingCharacters(
+                           in: .whitespacesAndNewlines).isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("리더 사용자 지정 CSS 포함",
+                                  systemImage: "curlybraces")
+                                .font(.footnote.weight(.semibold))
+                            Text(css)
+                                .font(.system(.caption2,
+                                              design: .monospaced))
+                                .lineLimit(8)
+                        }
+                    }
                 }
                 Section {
                     Button("가져와서 적용") { save(select: true) }
@@ -713,6 +905,26 @@ struct ThemeImportView: View {
                 }
             }
         }
+    }
+
+    private var customizationSummary: String? {
+        var parts: [String] = []
+        if theme.showForumIcon != nil || theme.showFavoriteStar != nil
+            || theme.showListChevron != nil {
+            parts.append(String(localized: "게시판 목록 표시"))
+        }
+        if theme.showPostAvatar != nil || theme.showPostAuthor != nil
+            || theme.showPostDate != nil || theme.showPostViews != nil
+            || theme.showPostLikes != nil
+            || theme.showPostComments != nil
+            || theme.hideNotices != nil {
+            parts.append(String(localized: "글 목록 메타"))
+        }
+        if theme.readerFont != nil || theme.readerFontSize != nil
+            || theme.readerLineHeight != nil {
+            parts.append(String(localized: "리더 글꼴"))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func save(select: Bool) {

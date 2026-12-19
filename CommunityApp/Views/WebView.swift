@@ -140,17 +140,22 @@ enum ReaderFontSettings {
     /// a large title paragraph would still shrink. Measuring
     /// computed sizes and only raising the ones below the
     /// floor keeps headings and large text untouched.
-    static func minFontSize(defaults: UserDefaults = .standard) -> Int? {
-        resolvedSize(defaults.double(forKey: sizeKey))
+    static func minFontSize(defaults: UserDefaults = .standard,
+                            theme: AppTheme? = nil) -> Int? {
+        resolvedSize(theme?.readerFontSize
+                     ?? defaults.double(forKey: sizeKey))
     }
 
     /// CSS for the current settings, or nil when every axis is
     /// at the site default. Family and line height apply
     /// broadly (icon fonts excluded). Size is not here — it
     /// is a floor applied by measurement, above.
-    static func css(defaults: UserDefaults = .standard) -> String? {
-        let family = fontFamily(defaults.string(forKey: fontKey) ?? "site")
-        let lineHeight = defaults.double(forKey: lineHeightKey)
+    static func css(defaults: UserDefaults = .standard,
+                    theme: AppTheme? = nil) -> String? {
+        let family = fontFamily(theme?.readerFont
+            ?? defaults.string(forKey: fontKey) ?? "site")
+        let lineHeight = theme?.readerLineHeight
+            ?? defaults.double(forKey: lineHeightKey)
         var rules: [String] = []
         if family != nil || lineHeight > 0 {
             var decls: [String] = []
@@ -171,6 +176,13 @@ enum ReaderFontSettings {
         if !custom.isEmpty {
             rules.append(String(custom.prefix(20_000)))
         }
+        // Theme CSS last, so a theme can override the global
+        // custom CSS; shown in the import preview.
+        let themeCSS = (theme?.readerCSS ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !themeCSS.isEmpty {
+            rules.append(String(themeCSS.prefix(20_000)))
+        }
         return rules.isEmpty ? nil : rules.joined()
     }
 }
@@ -190,6 +202,13 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
     /// without a community context (import preview, history,
     /// pushed links) share the same per-site setting.
     private let readerEnabledKey: String
+    private let pageURLString: String
+    /// Effective theme (site override or global), re-read on
+    /// every apply so theme switches hit the open post via
+    /// the defaults-change observer below.
+    private var theme: AppTheme {
+        ThemeStore.effectiveFromDefaults(urlString: pageURLString)
+    }
 
     /// Per-site preference key. www./m. prefixes are stripped so
     /// a site's desktop and mobile hosts (www.ppomppu.co.kr /
@@ -222,6 +241,7 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
     /// keeping post metadata, content, comments, and ads.
     init(url: URL, readerMode: Bool = false, readerHideSelectors: [String] = []) {
         self.currentURL = url
+        self.pageURLString = url.absoluteString
         self.readerMode = readerMode
         self.readerEnabledKey = Self.readerEnabledKey(for: url)
         // The old global "postView.readerMode" value is not
@@ -274,7 +294,7 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
             // Reader typography override, applied from the first
             // paint so text doesn't reflow after reveal. Tagged
             // so the toggle / settings change can swap it live.
-            if let css = ReaderFontSettings.css() {
+            if let css = ReaderFontSettings.css(theme: theme) {
                 let fontScript = WKUserScript(
                     source: "(function(){if(window.__commuseReaderEnabled===false)return;"
                         + "var st=document.createElement('style');st.id='commuse-reader-font';st.textContent="
@@ -287,7 +307,7 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
             // Minimum font size floor: needs a parsed body to
             // measure, so documentEnd; the observer inside
             // catches later SPA content.
-            if let minSize = ReaderFontSettings.minFontSize() {
+            if let minSize = ReaderFontSettings.minFontSize(theme: theme) {
                 let minScript = WKUserScript(
                     source: Self.minFontScript
                         + "if(window.__commuseReaderEnabled!==false)"
@@ -456,9 +476,10 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
     /// at the site default.
     func applyReaderFont() {
         guard readerMode else { return }
-        let css = readerEnabled ? ReaderFontSettings.css() : nil
+        let css = readerEnabled
+            ? ReaderFontSettings.css(theme: theme) : nil
         let minSize = readerEnabled
-            ? (ReaderFontSettings.minFontSize() ?? 0) : 0
+            ? (ReaderFontSettings.minFontSize(theme: theme) ?? 0) : 0
         var js = Self.minFontScript
             + "window.__commuseMinFont(\(minSize));"
         if let css {

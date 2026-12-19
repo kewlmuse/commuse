@@ -25,6 +25,22 @@ struct ForumListView: View {
     private var showStar = true
     @AppStorage(ForumListDisplaySettings.showChevronKey)
     private var showChevron = true
+    // Observed so a theme switch re-renders the rows; the
+    // effective theme itself is read from defaults because
+    // this view's environment theme is the global one (the
+    // site override wraps its content, below).
+    @AppStorage(ThemeStore.selectedKey) private var themeID = "system"
+    @AppStorage(ThemeStore.customKey) private var themeCustomJSON = "[]"
+    @AppStorage(ThemeStore.siteOverridesKey)
+    private var themeOverridesJSON = "{}"
+    private var theme: AppTheme {
+        ThemeStore.effectiveFromDefaults(urlString: community.url)
+    }
+    private var effectiveShowIcon: Bool { theme.showForumIcon ?? showIcon }
+    private var effectiveShowStar: Bool { theme.showFavoriteStar ?? showStar }
+    private var effectiveShowChevron: Bool {
+        theme.showListChevron ?? showChevron
+    }
     @State private var editingForum: Forum?
     @State private var editName = ""
     @State private var editFavorite = false
@@ -254,9 +270,18 @@ struct ForumListView: View {
     /// and disclosure chevron. Persisted via AppStorage.
     private var displayMenu: some View {
         Menu {
-            Toggle("아이콘 표시", isOn: $showIcon)
-            Toggle("즐겨찾기 별 표시", isOn: $showStar)
-            Toggle("목록 꺾쇠 표시", isOn: $showChevron)
+            // A theme-specified axis shows its effective value
+            // and is disabled here; edit it in the theme.
+            Toggle("아이콘 표시", isOn: Binding(
+                get: { effectiveShowIcon }, set: { showIcon = $0 }))
+                .disabled(theme.showForumIcon != nil)
+            Toggle("즐겨찾기 별 표시", isOn: Binding(
+                get: { effectiveShowStar }, set: { showStar = $0 }))
+                .disabled(theme.showFavoriteStar != nil)
+            Toggle("목록 꺾쇠 표시", isOn: Binding(
+                get: { effectiveShowChevron },
+                set: { showChevron = $0 }))
+                .disabled(theme.showListChevron != nil)
         } label: {
             Image(systemName: "slider.horizontal.3")
         }
@@ -287,7 +312,7 @@ struct ForumListView: View {
 
     @ViewBuilder
     private func rowLabel(_ forum: Forum) -> some View {
-        if showIcon {
+        if effectiveShowIcon {
             Label(forum.name, systemImage: "list.bullet")
         } else {
             Text(forum.name)
@@ -309,14 +334,14 @@ struct ForumListView: View {
                 HStack {
                     rowLabel(forum)
                     Spacer()
-                    if showStar {
+                    if effectiveShowStar {
                         Button(action: { forumStore.toggleFavorite(forum) }) {
                             Image(systemName: forumStore.isFavorite(forum) ? "star.fill" : "star")
                                 .foregroundStyle(forumStore.isFavorite(forum) ? .yellow : .secondary)
                         }
                         .buttonStyle(.plain)
                     }
-                    if showChevron {
+                    if effectiveShowChevron {
                         Image(systemName: "chevron.right")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.tertiary)
@@ -434,6 +459,7 @@ struct ListChevronNavigationLink<Destination: View,
                                  Label: View>: View {
     @AppStorage(ListDisplaySettings.showChevronKey)
     private var showChevron = true
+    @Environment(\.appTheme) private var theme
     let destination: Destination
     let label: Label
 
@@ -447,7 +473,7 @@ struct ListChevronNavigationLink<Destination: View,
         HStack(spacing: 8) {
             label
             Spacer(minLength: 8)
-            if showChevron {
+            if theme.showListChevron ?? showChevron {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)

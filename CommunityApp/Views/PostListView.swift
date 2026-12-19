@@ -22,6 +22,13 @@ struct PostListView: View {
     @AppStorage("postList.showViews") private var showViews = true
     @AppStorage("postList.showLikes") private var showLikes = true
     @AppStorage("postList.showComments") private var showComments = true
+    @AppStorage(ThemeStore.selectedKey) private var themeID = "system"
+    @AppStorage(ThemeStore.customKey) private var themeCustomJSON = "[]"
+    @AppStorage(ThemeStore.siteOverridesKey)
+    private var themeOverridesJSON = "{}"
+    private var theme: AppTheme {
+        ThemeStore.effectiveFromDefaults(urlString: forum.url)
+    }
     @State private var visited: Set<String> = Set(
         UserDefaults.standard.stringArray(forKey: "postList.visited") ?? [])
 
@@ -36,7 +43,8 @@ struct PostListView: View {
     }
 
     private var visiblePosts: [Post] {
-        hideNotices ? posts.filter { !$0.isNotice } : posts
+        (theme.hideNotices ?? hideNotices)
+            ? posts.filter { !$0.isNotice } : posts
     }
 
     init(forum: Forum, previewPosts: [Post]? = nil) {
@@ -139,10 +147,22 @@ struct PostListView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Toggle("공지 숨기기", isOn: $hideNotices)
-                    Toggle("조회수", isOn: $showViews)
-                    Toggle("공감수", isOn: $showLikes)
-                    Toggle("댓글수", isOn: $showComments)
+                    Toggle("공지 숨기기", isOn: Binding(
+                        get: { theme.hideNotices ?? hideNotices },
+                        set: { hideNotices = $0 }))
+                        .disabled(theme.hideNotices != nil)
+                    Toggle("조회수", isOn: Binding(
+                        get: { theme.showPostViews ?? showViews },
+                        set: { showViews = $0 }))
+                        .disabled(theme.showPostViews != nil)
+                    Toggle("공감수", isOn: Binding(
+                        get: { theme.showPostLikes ?? showLikes },
+                        set: { showLikes = $0 }))
+                        .disabled(theme.showPostLikes != nil)
+                    Toggle("댓글수", isOn: Binding(
+                        get: { theme.showPostComments ?? showComments },
+                        set: { showComments = $0 }))
+                        .disabled(theme.showPostComments != nil)
                 } label: {
                     Label("설정", systemImage: "ellipsis.circle")
                 }
@@ -412,8 +432,13 @@ struct PostListView: View {
     }
 
     private func postRow(_ post: Post) -> some View {
-        PostRowView(post: post, showViews: showViews,
-                    showLikes: showLikes, showComments: showComments)
+        PostRowView(post: post,
+                    showViews: theme.showPostViews ?? showViews,
+                    showLikes: theme.showPostLikes ?? showLikes,
+                    showComments: theme.showPostComments ?? showComments,
+                    showAvatar: theme.showPostAvatar ?? true,
+                    showAuthor: theme.showPostAuthor ?? true,
+                    showDate: theme.showPostDate ?? true)
     }
 }
 
@@ -425,10 +450,15 @@ struct PostRowView: View {
     var showViews = true
     var showLikes = true
     var showComments = true
+    var showAvatar = true
+    var showAuthor = true
+    var showDate = true
 
 var body: some View {
     HStack(alignment: .top, spacing: 12) {
-        avatar(for: post)
+        if showAvatar {
+            avatar(for: post)
+        }
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if post.isNotice {
@@ -513,13 +543,13 @@ private func avatarColor(for author: String?) -> Color {
 private func metaLine(for post: Post) -> some View {
     // (icon, text, isAuthor) triples in display order.
     var items: [(icon: String?, text: String, isAuthor: Bool)] = []
-    if let author = post.author, !author.isEmpty {
+    if showAuthor, let author = post.author, !author.isEmpty {
         items.append((icon: nil, text: author, isAuthor: true))
     }
     if let memo = post.memo, !memo.isEmpty {
         items.append((icon: "note.text", text: memo, isAuthor: false))
     }
-    if let date = post.dateText, !date.isEmpty {
+    if showDate, let date = post.dateText, !date.isEmpty {
         items.append((icon: nil, text: date, isAuthor: false))
     }
     if showViews, let views = post.viewsText, !views.isEmpty {

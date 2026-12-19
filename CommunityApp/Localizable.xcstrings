@@ -3288,6 +3288,182 @@
           }
         }
       }
+    },
+    "게시판 목록": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forum list"
+          }
+        }
+      }
+    },
+    "게시판 목록 표시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forum list display"
+          }
+        }
+      }
+    },
+    "공감수 표시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show like counts"
+          }
+        }
+      }
+    },
+    "글 목록": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post list"
+          }
+        }
+      }
+    },
+    "글 목록 메타": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post list meta"
+          }
+        }
+      }
+    },
+    "기본 설정 따르기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow global settings"
+          }
+        }
+      }
+    },
+    "날짜 표시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show dates"
+          }
+        }
+      }
+    },
+    "댓글수 표시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show comment counts"
+          }
+        }
+      }
+    },
+    "리더 글꼴": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reader typography"
+          }
+        }
+      }
+    },
+    "리더 사용자 지정 CSS 포함": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes reader custom CSS"
+          }
+        }
+      }
+    },
+    "사용자 지정 CSS 포함": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include custom CSS"
+          }
+        }
+      }
+    },
+    "숨김": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide"
+          }
+        }
+      }
+    },
+    "아바타 표시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show avatars"
+          }
+        }
+      }
+    },
+    "작성자 표시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show authors"
+          }
+        }
+      }
+    },
+    "조회수 표시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show view counts"
+          }
+        }
+      }
+    },
+    "표시": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
