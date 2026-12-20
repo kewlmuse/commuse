@@ -735,15 +735,29 @@ enum ThemeStore {
                 name: .themePreviewOverrideChanged, object: nil)
         }
     }
+    /// Ordered hosts a preset preview filters the
+    /// community list to; nil = no filtering.
+    static var previewSiteFilter: [String]? {
+        didSet {
+            NotificationCenter.default.post(
+                name: .themePreviewOverrideChanged, object: nil)
+        }
+    }
+    /// Name of what is being previewed (preset / skin),
+    /// for the community-list banner.
+    static var previewLabel: String?
     static var isPreviewing: Bool {
         previewActive || previewOverride != nil
             || !previewSiteThemes.isEmpty
+            || previewSiteFilter != nil
     }
 
-    /// Clear every preview layer (theme or bundle).
+    /// Clear every preview layer (theme or package).
     static func endPreview() {
         previewSiteThemes = [:]
         previewOverride = nil
+        previewSiteFilter = nil
+        previewLabel = nil
         previewActive = false
     }
 
@@ -754,6 +768,8 @@ enum ThemeStore {
     /// Ending the preview presents the import summary.
     static func beginPreview(_ theme: AppTheme) {
         previewSiteThemes = [:]
+        previewSiteFilter = nil
+        previewLabel = theme.name
         previewOverride = theme
         previewActive = true
         NotificationCenter.default.post(
@@ -1867,6 +1883,7 @@ struct ThemeSettingsView: View {
     @State private var showThemeImporter = false
     @State private var themeImportError: String?
     @State private var showSaveCurrent = false
+    @State private var showSkinPackExport = false
     @State private var saveCurrentName = ""
 
     private var themes: [AppTheme] {
@@ -1964,8 +1981,14 @@ struct ThemeSettingsView: View {
                 Button {
                     showThemeImporter = true
                 } label: {
-                    Label("테마 파일에서 가져오기",
+                    Label("테마·스킨 팩 파일에서 가져오기",
                           systemImage: "square.and.arrow.down")
+                }
+                Button {
+                    showSkinPackExport = true
+                } label: {
+                    Label("스킨 팩 내보내기",
+                          systemImage: "shippingbox")
                 }
             }
         }
@@ -1978,8 +2001,8 @@ struct ThemeSettingsView: View {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 if let text = try? String(contentsOf: url, encoding: .utf8),
-                   let bundle = BundleDeepLink.parse(text) {
-                    ThemeStore.beginBundlePreview(bundle)
+                   let package = PackImport.parseAny(text) {
+                    ThemeStore.beginPackPreview(package)
                 } else if let text = try? String(contentsOf: url, encoding: .utf8),
                    let theme = ThemeDeepLink.parse(text) {
                     ThemeStore.beginPreview(theme)
@@ -2002,6 +2025,9 @@ struct ThemeSettingsView: View {
             ThemeEditView(theme: theme) { saved in
                 save(saved)
             }
+        }
+        .sheet(isPresented: $showSkinPackExport) {
+            SkinPackExportView()
         }
         .alert("현재 커스터마이징을 테마로 저장",
                isPresented: $showSaveCurrent) {

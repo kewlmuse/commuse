@@ -86,6 +86,7 @@ struct ContentView: View {
     @State private var importError: String?
     @State private var clipboardCandidate: String?
     @State private var dismissedClipboard: String?
+    @State private var previewTick = 0
     @Environment(\.scenePhase) private var scenePhase
 
     static let iconChoices = [
@@ -102,8 +103,20 @@ struct ContentView: View {
         #endif
     }
 
+    /// Communities shown: during a preset preview, only
+    /// the preset's sites, in preset order.
+    private var listedCommunities: [Community] {
+        guard let filter = ThemeStore.previewSiteFilter
+        else { return store.communities }
+        return filter.compactMap { host in
+            store.communities.first {
+                ThemeStore.hostKey(for: $0.url) == host
+            }
+        }
+    }
+
     private var favorites: [Community] {
-        store.communities.filter { $0.isFavorite }
+        listedCommunities.filter { $0.isFavorite }
     }
     // Favorites filtered by the search text, so the favorites section can
     // stay in the List (possibly empty) instead of appearing/disappearing
@@ -114,7 +127,7 @@ struct ContentView: View {
         return favorites.filter { $0.name.localizedCaseInsensitiveContains(searchText) || $0.description.localizedCaseInsensitiveContains(searchText) }
     }
     private var others: [Community] {
-        let list = store.communities.filter { !$0.isFavorite }
+        let list = listedCommunities.filter { !$0.isFavorite }
         guard !searchText.isEmpty else { return list }
         return list.filter { $0.name.localizedCaseInsensitiveContains(searchText) || $0.description.localizedCaseInsensitiveContains(searchText) }
     }
@@ -126,7 +139,7 @@ struct ContentView: View {
                     // Edit mode: one flat list in store order, so reorder
                     // and delete apply to the stored order directly.
                     Section("순서 변경 · 삭제") {
-                        ForEach(store.communities) { community in
+                        ForEach(listedCommunities) { community in
                             communityRow(community, navigate: false)
                         }
                         .onDelete { store.remove(at: $0) }
@@ -282,6 +295,18 @@ struct ContentView: View {
                 Text(LocalizedStringKey(importError ?? ""))
             }
             .safeAreaInset(edge: .top) {
+                VStack(spacing: 0) {
+                if ThemeStore.previewSiteFilter != nil {
+                    HStack {
+                        Image(systemName: "eye")
+                        Text("프리셋 미리보기 · \(ThemeStore.previewLabel ?? "") · 사이트 \(listedCommunities.count)개")
+                            .font(.footnote)
+                        Spacer()
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+                    .background(.thinMaterial)
+                }
                 if let candidate = clipboardCandidate {
                     HStack {
                         Image(systemName: "sparkles")
@@ -301,6 +326,11 @@ struct ContentView: View {
                     .padding(.vertical, 8)
                     .background(.thinMaterial)
                 }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(
+                for: .themePreviewOverrideChanged)) { _ in
+                previewTick += 1
             }
             .onOpenURL { url in handleOpenURL(url) }
             .onChange(of: scenePhase) { _, phase in
@@ -332,11 +362,17 @@ struct ContentView: View {
                    targetURL.scheme == "http" || targetURL.scheme == "https" {
                     sharedLink = SharedLink(url: targetURL, communities: store.communities)
                 }
-            case "bundle":
-                if let bundle = BundleDeepLink.parse(url.absoluteString) {
-                    ThemeStore.beginBundlePreview(bundle)
+            case "bundle", "sitepack", "skinpack":
+                if let package = PackImport.parseAny(
+                    url.absoluteString) {
+                    ThemeStore.beginPackPreview(package)
                 } else {
-                    importError = String(localized: "번들 링크를 해독할 수 없습니다.")
+                    importError = String(localized:
+                        url.host == "sitepack"
+                        ? "사이트 팩 링크를 해독할 수 없습니다."
+                        : url.host == "skinpack"
+                        ? "스킨 팩 링크를 해독할 수 없습니다."
+                        : "번들 링크를 해독할 수 없습니다.")
                 }
             case "theme":
                 if let theme = ThemeDeepLink.parse(url.absoluteString) {
@@ -370,8 +406,8 @@ struct ContentView: View {
     }
 
     private func handleImportText(_ text: String) {
-        if let bundle = BundleDeepLink.parse(text) {
-            ThemeStore.beginBundlePreview(bundle)
+        if let package = PackImport.parseAny(text) {
+            ThemeStore.beginPackPreview(package)
             return
         }
         if let theme = ThemeDeepLink.parse(text) {
@@ -396,9 +432,9 @@ struct ContentView: View {
             .replacingOccurrences(of: "-", with: "+")
             .replacingOccurrences(of: "_", with: "/")
         while base64.count % 4 != 0 { base64 += "=" }
-        guard payload.count <= 256 * 1024 * 2,
+        guard payload.count <= 1024 * 1024 * 2,
               let data = Data(base64Encoded: base64),
-              data.count <= 256 * 1024,
+              data.count <= 1024 * 1024,
               let text = String(data: data, encoding: .utf8) else {
             importError = String(localized: "공유된 설정 파일을 해독할 수 없습니다.")
             return
@@ -421,7 +457,7 @@ struct ContentView: View {
         guard let text, text != dismissedClipboard,
               SiteConfigDeepLink.looksImportable(text)
                 || ThemeDeepLink.looksImportable(text)
-                || BundleDeepLink.looksImportable(text) else { return }
+                || PackDeepLink.looksImportable(text) else { return }
         clipboardCandidate = text
     }
 
@@ -1518,7 +1554,8 @@ struct SettingsView: View {
     private var readerLineHeight = 0.0
     @AppStorage(ReaderFontSettings.customCSSKey)
     private var readerCustomCSS = ""
-    @State private var showBundleExport = false
+    @State private var showSitePackExport = false
+    @State private var showSkinPackExport = false
     @State private var showBundleImporter = false
     @State private var bundleImportError: String?
     @State private var showCommunityListCustomization = false
@@ -1553,17 +1590,34 @@ struct SettingsView: View {
                         Label("테마", systemImage: "paintpalette")
                     }
                 }
-                Section("번들") {
-                    Button {
-                        showBundleExport = true
-                    } label: {
-                        Label("번들 내보내기",
+                Section("프리셋") {
+                    ListChevronNavigationLink(
+                        destination: PresetListView()) {
+                        Label("프리셋", systemImage: "rectangle.stack")
+                    }
+                }
+                Section("팩 · 번들") {
+                    ListChevronNavigationLink(
+                        destination: BundleEditorView()) {
+                        Label("번들 에디터",
                               systemImage: "shippingbox")
+                    }
+                    Button {
+                        showSitePackExport = true
+                    } label: {
+                        Label("사이트 팩 내보내기",
+                              systemImage: "globe")
+                    }
+                    Button {
+                        showSkinPackExport = true
+                    } label: {
+                        Label("스킨 팩 내보내기",
+                              systemImage: "paintpalette")
                     }
                     Button {
                         showBundleImporter = true
                     } label: {
-                        Label("번들 파일에서 가져오기",
+                        Label("팩·번들 파일에서 가져오기",
                               systemImage: "square.and.arrow.down")
                     }
                 }
@@ -1686,8 +1740,11 @@ struct SettingsView: View {
             }
             .themedList()
             .navigationTitle("설정")
-            .sheet(isPresented: $showBundleExport) {
-                BundleExportView()
+            .sheet(isPresented: $showSitePackExport) {
+                SitePackExportView()
+            }
+            .sheet(isPresented: $showSkinPackExport) {
+                SkinPackExportView()
             }
             .fileImporter(isPresented: $showBundleImporter,
                           allowedContentTypes: [.json]) { result in
@@ -1702,17 +1759,17 @@ struct SettingsView: View {
                     }
                     if let text = try? String(
                         contentsOf: url, encoding: .utf8),
-                       let bundle = BundleDeepLink.parse(text) {
-                        ThemeStore.beginBundlePreview(bundle)
+                       let package = PackImport.parseAny(text) {
+                        ThemeStore.beginPackPreview(package)
                     } else {
                         bundleImportError = String(localized:
-                            "번들 파일을 읽을 수 없습니다.")
+                            "팩·번들 파일을 읽을 수 없습니다.")
                     }
                 case .failure(let error):
                     bundleImportError = error.localizedDescription
                 }
             }
-            .alert("번들을 가져오지 못했습니다", isPresented: Binding(
+            .alert("팩·번들을 가져오지 못했습니다", isPresented: Binding(
                 get: { bundleImportError != nil },
                 set: { if !$0 { bundleImportError = nil } }
             )) {

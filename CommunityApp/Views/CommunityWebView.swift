@@ -216,11 +216,18 @@ struct CommunityWebView: View {
     private func handleImportLink(_ url: URL) {
         // Bundle / theme links tapped in a post preview on
         // the running app, like the deep-link entry points.
-        if url.host == "bundle" {
-            if let bundle = BundleDeepLink.parse(url.absoluteString) {
-                ThemeStore.beginBundlePreview(bundle)
+        if url.host == "bundle" || url.host == "sitepack"
+            || url.host == "skinpack" {
+            if let package = PackImport.parseAny(
+                url.absoluteString) {
+                ThemeStore.beginPackPreview(package)
             } else {
-                importError = String(localized: "번들 링크를 해독할 수 없습니다.")
+                importError = String(localized:
+                    url.host == "sitepack"
+                    ? "사이트 팩 링크를 해독할 수 없습니다."
+                    : url.host == "skinpack"
+                    ? "스킨 팩 링크를 해독할 수 없습니다."
+                    : "번들 링크를 해독할 수 없습니다.")
             }
             return
         }

@@ -118,14 +118,53 @@ Other theme actions:
   (including any custom CSS) with the
   import actions. Nothing saves until you confirm there. Older theme
   files still import, with unspecified items left at 기본.
-- **Bundles** (번들): Settings → Bundle exports any combination of
-  the master theme, per-site themes, and site configs as a
-  `.commuse-bundle.json` file or a `commuse://bundle` link
-  (file only when a script config is included). Import switches
-  into bundle preview mode — master theme everywhere, site
-  themes on their sites — and ending the preview shows a
-  summary where each part can be left out. Site configs apply
-  only after a live preview finds boards.
+- **Site packs** (사이트 팩): a package of site configs.
+  Settings → Packs · Bundle → Export site pack picks configs
+  and shares a `.commuse-sitepack.json` file or a
+  `commuse://sitepack` link (file only when a script config
+  is included).
+- **Skin packs** (스킨 팩): a package of skins (themes; the UI
+  keeps calling them 테마). Settings → Packs · Bundle → Export
+  skin pack (also under Settings → Theme) picks themes and
+  shares a `.commuse-skinpack.json` file or a
+  `commuse://skinpack` link.
+- **Presets** (프리셋): a set of sites with a master skin and
+  per-site skins. Settings → Presets lists saved presets with
+  Apply / Preview / Edit / Delete, and can snapshot the
+  current community list + master theme + per-site themes
+  into a new preset. Applying changes the master and
+  per-site skins; sites you don't have are skipped and
+  reported. Previewing filters the community list to the
+  preset's sites (in preset order) with its skins applied,
+  on the running app; the floating End Preview button ends
+  it without saving anything.
+- **Bundles** (번들): a site pack + a skin pack + presets, in
+  any combination. Settings → Packs · Bundle → Bundle editor
+  composes one — name, site-pack inclusion with per-config
+  picks, skin-pack inclusion with per-theme picks (skins a
+  preset references are included automatically), presets
+  picked from the saved ones or written new (name, site
+  multi-select, master skin picker, per-site skin pickers) —
+  and shares it as a `.commuse-bundle.json` file or a
+  `commuse://bundle` link (file only when a script config is
+  included; the editor says why a link is unavailable). The
+  picked site/skin packs can also be shared on their own
+  from the editor.
+- **Pack / bundle import**: open a shared link or file, share
+  it to Commuse, tap it in a post, copy it and accept the
+  clipboard banner, or use Settings → Packs · Bundle →
+  Import from pack/bundle file. Import switches the running
+  app into preview mode — with presets, the first preset's
+  skins apply and the community list filters to its sites
+  (switch presets from the floating menu when there are
+  several); with only skins, the first skin applies. Ending
+  the preview shows a summary where site configs, skins, and
+  presets each toggle on or off, one preset can be chosen
+  to apply now, and Preview re-enters preview mode. Site
+  configs apply only after a live preview finds boards;
+  skins a saved/applied preset references are stored with
+  it, with ids remapped to the imported copies. Bundle v1
+  files/links still import (see below).
 
 ## For developers
 
@@ -209,17 +248,48 @@ layer is stripped. When adding a field: make it optional, add it to
 `CodingKeys`, sanitize it, expose it in `ThemeEditView`, and bump
 the export version only if older apps would misread the file.
 
-### Bundle files
+### Pack, preset, and bundle files
 
-Format (`CommuseBundle`, `CommunityApp/Views/Bundle.swift`):
-`{ "kind": "commuse-bundle", "version": 1, "name": …,
-"themes": […AppTheme…], "masterThemeID": …, "siteThemes":
-{host: theme id}, "siteConfigs": […SiteConfig…] }`. Themes are
-stored once and referenced by id. Links use the same zlib `z.`
-payload as theme links (128 KB cap); a bundle carrying a
-script config is refused on the link channel. Preview resolves
-through `ThemeStore.previewOverride` (master) and
-`previewSiteThemes` (per host).
+All in `CommunityApp/Views/Bundle.swift`:
+
+- Site pack (`SitePack`): `{ "kind": "commuse-site-pack",
+  "version": 1, "name": …, "configs": […SiteConfig…] }`,
+  `.commuse-sitepack.json` / `commuse://sitepack?data=…`.
+- Skin pack (`SkinPack`): `{ "kind": "commuse-skin-pack",
+  "version": 1, "name": …, "skins": […AppTheme…] }`,
+  `.commuse-skinpack.json` / `commuse://skinpack?data=…`.
+- Preset (`Preset`): `{ "id": …, "name": …, "sites":
+  […host keys, ordered…], "masterSkinID": …?, "siteSkins":
+  {host: skin id} }`. Saved presets live in UserDefaults
+  (`presets.v1` JSON) and reference app themes by id; inside
+  a bundle the ids reference the bundle's skin pack (or a
+  built-in skin), and import remaps them to the saved copies.
+- Bundle v2 (`CommuseBundle`): `{ "kind": "commuse-bundle",
+  "version": 2, "name": …, "sitePack": {"name": …,
+  "configs": […]}?, "skinPack": {"name": …, "skins": […]}?,
+  "presets": […Preset…] }` — every part optional, nested
+  packs carry no kind/version of their own.
+  `.commuse-bundle.json` / `commuse://bundle?data=…`.
+- Bundle v1 import compatibility: `{ "version": 1, "themes":
+  […], "masterThemeID": …, "siteThemes": {host: theme id},
+  "siteConfigs": […] }` converts internally to a site pack +
+  skin pack + one preset (master/site skins; sites = config
+  hosts, then site-theme hosts) and follows the same
+  preview → summary flow. Export is always v2.
+
+Links use the same zlib `z.` payload as theme links (128 KB
+cap, wrapped zlib also decodes); any package carrying a
+script config is refused on the link channel — scripts
+travel as files only. Import normalizes every package to an
+`ImportPackage` (bundle + arrival kind) and previews through
+`ThemeStore.previewOverride` (master skin),
+`previewSiteThemes` (per host), and `previewSiteFilter`
+(ordered hosts the community list filters to, with
+`previewLabel` for the banner). Sanitizing caps counts
+(50 configs/skins, 20 presets, 100 sites), normalizes hosts
+to host keys, drops skin references that resolve to neither
+the pack nor a built-in, and keeps config validation
+problems for the summary instead of dropping the config.
 
 ### Adding a customizable field or widget
 

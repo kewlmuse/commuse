@@ -5092,6 +5092,732 @@
           }
         }
       }
+    },
+    "프리셋": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presets"
+          }
+        }
+      }
+    },
+    "프리셋 이름": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preset name"
+          }
+        }
+      }
+    },
+    "프리셋 편집": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit preset"
+          }
+        }
+      }
+    },
+    "프리셋 미리보기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preset preview"
+          }
+        }
+      }
+    },
+    "프리셋 적용": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply preset"
+          }
+        }
+      }
+    },
+    "프리셋 %lld개": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld presets"
+          }
+        }
+      }
+    },
+    "새 프리셋": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New preset"
+          }
+        }
+      }
+    },
+    "새 프리셋 작성": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create new preset"
+          }
+        }
+      }
+    },
+    "새 프리셋 · 사이트 %lld개": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New preset · %lld sites"
+          }
+        }
+      }
+    },
+    "내 프리셋": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My preset"
+          }
+        }
+      }
+    },
+    "사이트 %lld개": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sites"
+          }
+        }
+      }
+    },
+    "사이트 선택": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select sites"
+          }
+        }
+      }
+    },
+    "마스터 스킨(테마)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master skin (theme)"
+          }
+        }
+      }
+    },
+    "사이트별 스킨(테마)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skin (theme) per site"
+          }
+        }
+      }
+    },
+    "바꾸지 않음": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't change"
+          }
+        }
+      }
+    },
+    "현재 상태로 프리셋 만들기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create preset from current state"
+          }
+        }
+      }
+    },
+    "현재 커뮤니티 목록과 마스터 테마, 사이트별 테마를 저장합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saves the current community list, master theme, and per-site themes."
+          }
+        }
+      }
+    },
+    "현재 커뮤니티 목록과 마스터 테마, 사이트별 테마를 프리셋으로 저장합니다. 적용하면 마스터·사이트별 스킨이 바뀌고, 없는 사이트는 건너뜁니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saves the current community list, master theme, and per-site themes as a preset. Applying changes the master and per-site skins; sites you don't have are skipped."
+          }
+        }
+      }
+    },
+    "저장된 프리셋이 없습니다. 현재 상태로 만들거나 번들에서 가져올 수 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved presets. Create one from the current state or import one from a bundle."
+          }
+        }
+      }
+    },
+    "프리셋을 적용했습니다: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applied preset: %@"
+          }
+        }
+      }
+    },
+    "없는 사이트는 건너뛰었습니다: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped sites you don't have: %@"
+          }
+        }
+      }
+    },
+    "없는 스킨 %lld개는 적용하지 못했습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld missing skins could not be applied."
+          }
+        }
+      }
+    },
+    "프리셋 미리보기 · %@ · 사이트 %lld개": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preset preview · %@ · %lld sites"
+          }
+        }
+      }
+    },
+    "마스터 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master %@"
+          }
+        }
+      }
+    },
+    "사이트 스킨 %lld개": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld site skins"
+          }
+        }
+      }
+    },
+    "사이트 팩": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Site pack"
+          }
+        }
+      }
+    },
+    "스킨 팩": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skin pack"
+          }
+        }
+      }
+    },
+    "내 사이트 팩": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My site pack"
+          }
+        }
+      }
+    },
+    "내 스킨 팩": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My skin pack"
+          }
+        }
+      }
+    },
+    "사이트 팩 이름": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Site pack name"
+          }
+        }
+      }
+    },
+    "스킨 팩 이름": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skin pack name"
+          }
+        }
+      }
+    },
+    "사이트 팩 내보내기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export site pack"
+          }
+        }
+      }
+    },
+    "스킨 팩 내보내기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export skin pack"
+          }
+        }
+      }
+    },
+    "사이트 팩 가져오기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import site pack"
+          }
+        }
+      }
+    },
+    "스킨 팩 가져오기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import skin pack"
+          }
+        }
+      }
+    },
+    "사이트 팩 파일 내보내기 (.commuse-sitepack.json)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export site pack file (.commuse-sitepack.json)"
+          }
+        }
+      }
+    },
+    "스킨 팩 파일 내보내기 (.commuse-skinpack.json)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export skin pack file (.commuse-skinpack.json)"
+          }
+        }
+      }
+    },
+    "사이트 팩 링크 공유": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share site pack link"
+          }
+        }
+      }
+    },
+    "스킨 팩 링크 공유": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share skin pack link"
+          }
+        }
+      }
+    },
+    "번들 링크 공유": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share bundle link"
+          }
+        }
+      }
+    },
+    "사이트 팩 링크를 해독할 수 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not decode the site pack link."
+          }
+        }
+      }
+    },
+    "스킨 팩 링크를 해독할 수 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not decode the skin pack link."
+          }
+        }
+      }
+    },
+    "사이트 팩 포함": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include site pack"
+          }
+        }
+      }
+    },
+    "스킨 팩 포함": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include skin pack"
+          }
+        }
+      }
+    },
+    "사이트 팩만 공유": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share site pack only"
+          }
+        }
+      }
+    },
+    "스킨 팩만 공유": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share skin pack only"
+          }
+        }
+      }
+    },
+    "스킨(테마)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skins (themes)"
+          }
+        }
+      }
+    },
+    "스킨(테마) 선택": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select skins (themes)"
+          }
+        }
+      }
+    },
+    "스킨 %lld개": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld skins"
+          }
+        }
+      }
+    },
+    "팩 · 번들": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Packs · Bundle"
+          }
+        }
+      }
+    },
+    "번들 에디터": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundle editor"
+          }
+        }
+      }
+    },
+    "팩·번들 파일에서 가져오기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from pack/bundle file"
+          }
+        }
+      }
+    },
+    "팩·번들 파일을 읽을 수 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the pack/bundle file."
+          }
+        }
+      }
+    },
+    "팩·번들을 가져오지 못했습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not import pack/bundle"
+          }
+        }
+      }
+    },
+    "테마·스킨 팩 파일에서 가져오기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from theme/skin pack file"
+          }
+        }
+      }
+    },
+    "내용이 커서 링크로는 공유할 수 없습니다. 파일로 공유해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too large to share as a link. Share it as a file."
+          }
+        }
+      }
+    },
+    "프리셋이 참조하는 스킨은 자동으로 포함됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skins referenced by presets are included automatically."
+          }
+        }
+      }
+    },
+    "실제 사이트 미리보기에서 게시판을 찾은 설정만 적용됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only configs whose live site preview finds boards are applied."
+          }
+        }
+      }
+    },
+    "켜진 스킨을 보관합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps the skins that are on."
+          }
+        }
+      }
+    },
+    "켜진 프리셋을 저장합니다. 프리셋이 참조하는 스킨은 함께 저장되고, 없는 사이트는 적용에서 건너뜁니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saves the presets that are on. Skins a preset references are saved with it, and sites you don't have are skipped when applying."
+          }
+        }
+      }
+    },
+    "마스터로 적용": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply as master"
+          }
+        }
+      }
+    },
+    "적용 안 함": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't apply"
+          }
+        }
+      }
+    },
+    "지금 적용할 프리셋": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preset to apply now"
+          }
+        }
+      }
+    },
+    "미리보기 스킨": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview skin"
+          }
+        }
+      }
+    },
+    "미리보기 프리셋": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview preset"
+          }
+        }
+      }
+    },
+    "가져오기 완료": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import complete"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

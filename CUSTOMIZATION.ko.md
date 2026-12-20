@@ -106,13 +106,43 @@ English: [CUSTOMIZATION.md](CUSTOMIZATION.md)
   가져오기 동작이 나옵니다. 거기서 확인하기 전에는 저장되지
   않습니다. 구버전 테마 파일도 지정되지 않은 항목은 기본으로
   가져와집니다.
-- **번들**: 설정 → 번들에서 마스터 테마, 사이트별 테마, 사이트
-  설정 중 원하는 것만 골라 `.commuse-bundle.json` 파일이나
-  `commuse://bundle` 링크로 내보냅니다(스크립트 설정 포함 시
-  파일만). 가져오기는 번들 미리보기 모드(마스터 테마는 전체에,
-  사이트 테마는 해당 사이트에)로 전환되고, 미리보기 종료 후
-  요약에서 항목별로 골라 적용합니다. 사이트 설정은 실제 사이트로
-  미리보기해 게시판을 찾은 것만 적용됩니다.
+- **사이트 팩**: 사이트 설정 패키지입니다. 설정 → 팩 · 번들 →
+  사이트 팩 내보내기에서 설정을 골라 `.commuse-sitepack.json`
+  파일이나 `commuse://sitepack` 링크로 공유합니다(스크립트
+  설정 포함 시 파일만).
+- **스킨 팩**: 스킨(테마) 패키지입니다. 설정 → 팩 · 번들 →
+  스킨 팩 내보내기(설정 → 테마에도 있음)에서 테마를 골라
+  `.commuse-skinpack.json` 파일이나 `commuse://skinpack`
+  링크로 공유합니다.
+- **프리셋**: 사이트 집합에 마스터 스킨과 사이트별 스킨을 묶은
+  것입니다. 설정 → 프리셋에서 저장된 프리셋을 적용/미리보기/
+  편집/삭제하고, 현재 커뮤니티 목록+마스터 테마+사이트별
+  테마를 새 프리셋으로 저장할 수 있습니다. 적용하면 마스터·
+  사이트별 스킨이 바뀌고, 없는 사이트는 건너뛰어 안내합니다.
+  미리보기는 실제 앱에서 커뮤니티 목록을 프리셋 사이트만으로
+  (프리셋 순서대로) 필터해 스킨과 함께 보여주며, 떠 있는
+  미리보기 종료 버튼으로 저장 없이 끝납니다.
+- **번들**: 사이트 팩 + 스킨 팩 + 프리셋의 임의 조합입니다.
+  설정 → 팩 · 번들 → 번들 에디터에서 이름, 사이트 팩 포함 여부와
+  설정 개별 선택, 스킨 팩 포함 여부와 테마 개별 선택(프리셋이
+  참조하는 스킨은 자동 포함), 저장된 프리셋 선택 또는 새 프리셋
+  작성(이름, 사이트 다중 선택, 마스터 스킨 피커, 사이트별 스킨
+  피커)으로 구성해 `.commuse-bundle.json` 파일이나
+  `commuse://bundle` 링크로 공유합니다(스크립트 설정 포함 시
+  파일만, 링크 불가 사유 표시). 고른 사이트 팩/스킨 팩만 따로
+  공유할 수도 있습니다.
+- **팩·번들 가져오기**: 공유받은 링크/파일 열기, Commuse로
+  공유, 글 속 링크 탭, 복사 후 클립보드 배너, 또는 설정 →
+  팩 · 번들 → 팩·번들 파일에서 가져오기. 가져오기는 실제 앱을
+  미리보기 모드로 전환합니다. 프리셋이 있으면 첫 프리셋의
+  스킨이 적용되고 커뮤니티 목록이 그 사이트만으로 필터되며
+  (여러 개면 떠 있는 메뉴에서 전환), 스킨만 있으면 첫 스킨이
+  적용됩니다. 미리보기 종료 후 요약에서 사이트 설정/스킨/
+  프리셋을 항목별로 켜고 끄고, 지금 적용할 프리셋을 고르고,
+  미리보기로 다시 들어갈 수 있습니다. 사이트 설정은 실제
+  사이트 미리보기에서 게시판을 찾은 것만 적용되고, 저장/적용
+  프리셋이 참조하는 스킨은 id를 재매핑해 함께 저장됩니다.
+  번들 v1 파일/링크도 그대로 가져와집니다(아래 참고).
 
 ## 개발자용
 
@@ -193,16 +223,46 @@ optional로 만들고, `CodingKeys`에 넣고, sanitize하고,
 `ThemeEditView`에 노출하세요. 내보내기 버전은 구버전 앱이 파일을
 잘못 읽을 때만 올립니다.
 
-### 번들 파일
+### 팩·프리셋·번들 파일
 
-형식(`CommuseBundle`, `CommunityApp/Views/Bundle.swift`):
-`{ "kind": "commuse-bundle", "version": 1, "name": …,
-"themes": […AppTheme…], "masterThemeID": …, "siteThemes":
-{호스트: 테마 id}, "siteConfigs": […SiteConfig…] }`. 테마는 한 번만
-저장하고 id로 참조합니다. 링크는 테마 링크와 같은 zlib `z.`
-페이로드(상한 128KB)이며 스크립트 설정이 든 번들은 링크가
-거부됩니다. 미리보기는 `ThemeStore.previewOverride`(마스터)와
-`previewSiteThemes`(호스트별)로 해결됩니다.
+전부 `CommunityApp/Views/Bundle.swift`에 있습니다.
+
+- 사이트 팩(`SitePack`): `{ "kind": "commuse-site-pack",
+  "version": 1, "name": …, "configs": […SiteConfig…] }`,
+  `.commuse-sitepack.json` / `commuse://sitepack?data=…`.
+- 스킨 팩(`SkinPack`): `{ "kind": "commuse-skin-pack",
+  "version": 1, "name": …, "skins": […AppTheme…] }`,
+  `.commuse-skinpack.json` / `commuse://skinpack?data=…`.
+- 프리셋(`Preset`): `{ "id": …, "name": …, "sites":
+  […호스트 키, 순서 유지…], "masterSkinID": …?, "siteSkins":
+  {호스트: 스킨 id} }`. 저장된 프리셋은 UserDefaults
+  (`presets.v1` JSON)에 앱 테마 id를 참조해 저장되고, 번들
+  안에서는 번들의 스킨 팩(또는 기본 제공 스킨)을 참조하며
+  가져올 때 저장된 복사본 id로 재매핑됩니다.
+- 번들 v2(`CommuseBundle`): `{ "kind": "commuse-bundle",
+  "version": 2, "name": …, "sitePack": {"name": …,
+  "configs": […]}?, "skinPack": {"name": …, "skins": […]}?,
+  "presets": […Preset…] }` — 전부 선택적이고, 중첩 팩은 자체
+  kind/version을 갖지 않습니다. `.commuse-bundle.json` /
+  `commuse://bundle?data=…`.
+- 번들 v1 가져오기 호환: `{ "version": 1, "themes": […],
+  "masterThemeID": …, "siteThemes": {호스트: 테마 id},
+  "siteConfigs": […] }`는 내부적으로 사이트 팩+스킨 팩+프리셋
+  1개(마스터/사이트 스킨, 사이트=설정 호스트 뒤에 사이트 테마
+  호스트)로 변환되어 같은 미리보기 → 요약 흐름을 탑니다.
+  내보내기는 항상 v2입니다.
+
+링크는 테마 링크와 같은 zlib `z.` 페이로드(상한 128KB,
+wrapped zlib도 디코드)이며 스크립트 설정이 든 패키지는 링크가
+거부됩니다 — 스크립트는 파일로만 이동합니다. 가져오기는 모든
+패키지를 `ImportPackage`(번들+도착 종류)로 정규화하고
+`ThemeStore.previewOverride`(마스터 스킨),
+`previewSiteThemes`(호스트별), `previewSiteFilter`(커뮤니티
+목록을 필터할 순서 있는 호스트, 배너용 `previewLabel`)로
+미리보기합니다. sanitize는 개수 상한(설정/스킨 50, 프리셋 20,
+사이트 100), 호스트 키 정규화, 팩에도 기본 제공에도 없는 스킨
+참조 제거를 하고, 설정 검증 문제는 설정을 버리지 않고 요약에
+보여줍니다.
 
 ### 커스터마이징 필드/위젯 추가하기
 

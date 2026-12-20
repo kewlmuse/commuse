@@ -25,12 +25,13 @@ struct CommunityApp: App {
     /// Theme being tried on the running app; non-nil shows
     /// the floating 미리보기 종료 button over every tab.
     @State private var previewingTheme: AppTheme?
-    /// Bundle being previewed on the running app (master
-    /// + per-site themes), like previewingTheme.
-    @State private var previewingBundle: CommuseBundle?
+    /// Package (bundle / pack / preset) being previewed
+    /// on the running app, like previewingTheme.
+    @State private var previewingPackage: ImportPackage?
+    @State private var previewOptionIndex = 0
     /// Import summary presented when the preview ends.
     @State private var summaryTheme: AppTheme?
-    @State private var summaryBundle: CommuseBundle?
+    @State private var summaryPackage: ImportPackage?
     private var theme: AppTheme {
         _ = themePreviewTick
         return ThemeStore.current(selectedID: themeID,
@@ -87,18 +88,23 @@ struct CommunityApp: App {
                 for: .themePreviewBegan)) { note in
                 if let theme = note.object as? AppTheme {
                     summaryTheme = nil
-                    summaryBundle = nil
-                    previewingBundle = nil
+                    summaryPackage = nil
+                    previewingPackage = nil
                     previewingTheme = theme
                 }
             }
             .onReceive(NotificationCenter.default.publisher(
-                for: .bundlePreviewBegan)) { note in
-                if let bundle = note.object as? CommuseBundle {
+                for: .packPreviewBegan)) { note in
+                if let package = note.object as? ImportPackage {
                     summaryTheme = nil
-                    summaryBundle = nil
+                    summaryPackage = nil
                     previewingTheme = nil
-                    previewingBundle = bundle
+                    previewingPackage = package
+                    previewOptionIndex = note.userInfo?[
+                        "optionIndex"] as? Int ?? 0
+                    // A preset preview filters the community
+                    // list; show that tab so it is visible.
+                    selectedTab = 0
                 }
             }
             // Floating above the whole app (every tab and
@@ -107,23 +113,74 @@ struct CommunityApp: App {
             // the tab bar and the post view's bottom bar.
             .overlay(alignment: .bottom) {
                 if previewingTheme != nil
-                    || previewingBundle != nil {
-                    Button {
-                        endThemePreview()
-                    } label: {
-                        Label("미리보기 종료",
-                              systemImage: "xmark.circle.fill")
-                            .font(.body.weight(.semibold))
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 12)
-                            .background(.regularMaterial,
-                                        in: Capsule())
-                            .overlay(Capsule().strokeBorder(
-                                Color.primary.opacity(0.15)))
-                            .shadow(color: .black.opacity(0.25),
-                                    radius: 10, y: 4)
+                    || previewingPackage != nil {
+                    HStack(spacing: 10) {
+                        // Several presets / skins in one
+                        // package: switch the preview
+                        // without ending it.
+                        if let package = previewingPackage,
+                           package.previewOptions.count > 1 {
+                            Menu {
+                                ForEach(Array(package
+                                    .previewOptions.enumerated()),
+                                        id: \.offset) {
+                                    index, option in
+                                    Button {
+                                        previewOptionIndex = index
+                                        ThemeStore.setPreviewOption(
+                                            package,
+                                            optionIndex: index)
+                                    } label: {
+                                        if index
+                                            == previewOptionIndex {
+                                            Label(LocalizedStringKey(
+                                                option.label),
+                                                systemImage:
+                                                    "checkmark")
+                                        } else {
+                                            Text(LocalizedStringKey(
+                                                option.label))
+                                        }
+                                    }
+                                }
+                            } label: {
+                                Label(LocalizedStringKey(
+                                    package.previewOptions[
+                                        min(previewOptionIndex,
+                                            package.previewOptions
+                                                .count - 1)].label),
+                                      systemImage:
+                                        "chevron.up.chevron.down")
+                                    .font(.body.weight(.semibold))
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 12)
+                                    .background(.regularMaterial,
+                                                in: Capsule())
+                                    .overlay(Capsule()
+                                        .strokeBorder(Color.primary
+                                            .opacity(0.15)))
+                                    .shadow(color: .black
+                                        .opacity(0.25),
+                                            radius: 10, y: 4)
+                            }
+                        }
+                        Button {
+                            endThemePreview()
+                        } label: {
+                            Label("미리보기 종료",
+                                  systemImage: "xmark.circle.fill")
+                                .font(.body.weight(.semibold))
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 12)
+                                .background(.regularMaterial,
+                                            in: Capsule())
+                                .overlay(Capsule().strokeBorder(
+                                    Color.primary.opacity(0.15)))
+                                .shadow(color: .black.opacity(0.25),
+                                        radius: 10, y: 4)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                     .padding(.bottom, 68)
                 }
             }
@@ -132,9 +189,11 @@ struct CommunityApp: App {
                     ThemeStore.beginPreview(theme)
                 }
             }
-            .sheet(item: $summaryBundle) { bundle in
-                BundleImportView(bundle: bundle) {
-                    ThemeStore.beginBundlePreview(bundle)
+            .sheet(item: $summaryPackage) { package in
+                PackImportView(package: package) { index in
+                    previewOptionIndex = index
+                    ThemeStore.beginPackPreview(
+                        package, optionIndex: index)
                 }
             }
             .tint(theme.accent)
@@ -150,11 +209,14 @@ struct CommunityApp: App {
 
     private func endThemePreview() {
         let theme = previewingTheme
-        let bundle = previewingBundle
+        let package = previewingPackage
         previewingTheme = nil
-        previewingBundle = nil
+        previewingPackage = nil
         ThemeStore.endPreview()
         summaryTheme = theme
-        summaryBundle = bundle
+        // A saved preset's preview just ends; an import
+        // preview ends in its summary.
+        summaryPackage = (package?.showsSummary ?? false)
+            ? package : nil
     }
 }

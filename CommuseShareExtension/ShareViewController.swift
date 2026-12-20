@@ -124,9 +124,9 @@ final class ShareViewController: UIViewController {
     /// A shared .json config file (v2 script configs included):
     /// carried as base64url in commuse://share?file=… so the app
     /// treats it as a file import (preview gate), not a deep
-    /// link. Capped well above the 64 KB script limit.
+    /// link. Capped at 1 MB, well above the 64 KB script limit.
     private static func shareFileURL(data: Data) -> URL? {
-        guard !data.isEmpty, data.count <= 256 * 1024 else { return nil }
+        guard !data.isEmpty, data.count <= 1024 * 1024 else { return nil }
         let payload = data.base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
