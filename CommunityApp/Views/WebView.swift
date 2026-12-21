@@ -426,17 +426,23 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
         return "'\(escaped)'"
     }
 
-    /// Minimum-size floor, installed once per page. Restores
-    /// previously raised elements first (so lowering the
-    /// setting works), then raises only body-text elements
-    /// whose computed size is below the floor — headings and
-    /// already-large text keep their original size. A
-    /// MutationObserver re-applies after SPA content swaps
-    /// (childList only, so our own style writes don't loop).
+    /// Minimum-size floor, installed once per page. Raises only
+    /// body-text elements whose computed size is below the
+    /// floor — headings and already-large text keep their
+    /// original size. A MutationObserver covers SPA content
+    /// swaps (childList only, so our own style writes don't
+    /// loop), but it must be incremental: restoring every
+    /// raised element and re-raising it on each ad-driven DOM
+    /// mutation shrinks then regrows the layout, and scroll
+    /// anchoring ratchets the page a few points per cycle —
+    /// the post kept creeping after one scroll. So already
+    /// raised elements are left untouched; a full restore
+    /// happens only when the floor value itself changes
+    /// (lowering the setting still works).
     private static let minFontScript = #"""
     (function(){
     if(window.__commuseMinFont) return;
-    var min=0, busy=false, timer=null;
+    var min=0, appliedMin=0, busy=false, timer=null;
     function restore(){
       document.querySelectorAll('[data-commuse-min-font]').forEach(function(el){
         var orig=el.getAttribute('data-commuse-orig-font')||'';
@@ -448,9 +454,10 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
     }
     function apply(){
       if(busy||!document.body) return; busy=true;
-      restore();
+      if(min!==appliedMin){ restore(); appliedMin=min; }
       if(min>0){
         document.querySelectorAll('body,p,li,td,th').forEach(function(el){
+          if(el.hasAttribute('data-commuse-min-font')) return;
           var size=parseFloat(getComputedStyle(el).fontSize);
           if(size>0&&size<min){
             el.setAttribute('data-commuse-orig-font',
