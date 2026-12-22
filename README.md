@@ -29,7 +29,9 @@ Communities → Forums → Posts → Post (WebView)
    question or pick a preset, choose an AI provider — Muse
    or a subscription app via the share sheet / copy-and-open,
    ChatGPT / Gemini web with the composer filled — and send
-   question + post title + URL), and a … menu (Ask AI,
+   question + post title + URL + the post body text extracted
+   from the loaded page, since the AI often cannot open the
+   URL itself; a toggle in the sheet drops the body), and a … menu (Ask AI,
    reload, share, "Open in Safari") in the bottom toolbar.
    Links inside a post
    are routed: another post on the same site pushes a new post view
@@ -125,8 +127,17 @@ file back or one tap on the reply link is needed), Apple Intelligence on-device
 (Keychain-stored) to generate extraction metadata (board/post
 link patterns, field patterns, pagination, reader-mode hide
 selectors — or, for SPA/JSON-API sites, a v2 script config).
-The generated config is previewed against live pages — board list and sample posts — before it is applied,
+The AI never has to fetch the site — many AIs can't (no browsing, or
+datacenter IPs the site blocks with 403s). Instead the app fetches the
+homepage and one sample board itself, from the user's device, and sends
+a structure summary: link path shapes, headings, class names,
+embedded-data hints with sanitized sample objects (field names/types,
+values placeholdered), and observed pagination/API URL shapes. The
+generated config is previewed against live pages — board list and sample posts — before it is applied,
 and can also be imported from a `.json` file or the clipboard.
+A failed preview produces feedback text (counts, error, the failing
+config, structure hints) to send back to the same AI for a corrected
+config, still without the AI touching the site.
 Configs export as `사이트명.commuse.json` files for sharing.
 See [AI-SITE-CONFIG.md](AI-SITE-CONFIG.md) (English) /
 [AI-SITE-CONFIG.ko.md](AI-SITE-CONFIG.ko.md) (한국어) for the full feature

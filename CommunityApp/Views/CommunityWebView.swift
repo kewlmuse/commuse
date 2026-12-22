@@ -182,7 +182,8 @@ struct CommunityWebView: View {
                 .customizationHalfSheet()
         }
         .sheet(isPresented: $showAskAI) {
-            AskAISheet(postTitle: shareTitle, postURL: model.currentURL)
+            AskAISheet(postTitle: shareTitle, postURL: model.currentURL,
+                       extractBody: { await model.extractPostText() })
         }
         .sheet(item: $pendingImport) { config in
             SiteConfigImportView(config: config)
@@ -442,19 +443,30 @@ struct CommunityWebView: View {
 
 
 /// "Ask AI" sheet for the current post: a question (typed or a
-/// preset chip) plus the post title and URL, sent to the AI
-/// provider the user picks — the same share-based providers as
-/// site analysis (Muse via the share sheet, subscription apps
-/// via share / copy-and-open, ChatGPT / Gemini web in an
-/// embedded web view with the composer filled, never
-/// auto-sent). In-process providers (Apple Intelligence, PCC,
-/// API keys) are not offered here: they would need the post
-/// body fetched and an answer view, which this sheet is not.
-/// The post body is not included in the question text.
+/// preset chip) plus the post title, URL, and — by default —
+/// the post body text extracted from the loaded web view,
+/// sent to the AI provider the user picks — the same
+/// share-based providers as site analysis (Muse via the share
+/// sheet, subscription apps via share / copy-and-open,
+/// ChatGPT / Gemini web in an embedded web view with the
+/// composer filled, never auto-sent). The body rides along
+/// because the receiving AI often cannot fetch the post URL
+/// itself (no browsing, or the site blocks its datacenter
+/// IP); the toggle drops it for users who would rather send
+/// only the link. In-process providers (Apple Intelligence,
+/// PCC, API keys) are not offered here: they would need an
+/// answer view, which this sheet is not.
 private struct AskAISheet: View {
     let postTitle: String
     let postURL: URL
+    /// Extracts visible post text from the live web view;
+    /// nil falls back to title + URL only.
+    let extractBody: () async -> String?
     @State private var question = ""
+    @State private var bodyText: String? = nil
+    @State private var extractingBody = true
+    @AppStorage("ai.askIncludeBody")
+    private var includeBody = true
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @FocusState private var questionFocused: Bool
@@ -488,14 +500,40 @@ private struct AskAISheet: View {
         nonmutating set { providerRaw = newValue.rawValue }
     }
 
-    /// Question + title + URL. An empty question falls back to a
-    /// default ask so the sheet can be sent as-is.
+    /// Question + title + URL, plus the extracted body when
+    /// included: the AI may not be able to open the URL, so
+    /// the prompt tells it to answer from the text provided.
+    /// An empty question falls back to a default ask so the
+    /// sheet can be sent as-is.
     private var composedText: String {
         let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let ask = trimmed.isEmpty
             ? String(localized: "이 글에 대해 알려줘")
             : trimmed
+        if includeBody, let bodyText, !bodyText.isEmpty {
+            return """
+            \(ask)
+
+            아래 글 본문을 근거로 답해줘. URL에 직접 접근하지 못할 수 있으니 본문을 우선해줘.
+
+            제목: \(postTitle)
+            URL: \(postURL.absoluteString)
+
+            [글 본문]
+            \(bodyText)
+            """
+        }
         return "\(ask)\n\n\(postTitle)\n\(postURL.absoluteString)"
+    }
+
+    private var bodyStatusText: String {
+        if extractingBody {
+            return String(localized: "글 본문 추출 중…")
+        }
+        if let bodyText {
+            return String(localized: "본문 \(bodyText.count)자 — AI가 URL에 접근하지 못해도 답할 수 있습니다.")
+        }
+        return String(localized: "본문을 추출하지 못해 제목과 URL만 보냅니다.")
     }
 
     var body: some View {
@@ -524,6 +562,9 @@ private struct AskAISheet: View {
                         }
                     }
                 }
+                Toggle("글 본문 포함", isOn: $includeBody)
+                Text(bodyStatusText)
+                    .font(.footnote).foregroundStyle(.secondary)
                 Picker("AI 선택", selection: Binding(
                     get: { provider },
                     set: { provider = $0 })) {
@@ -534,6 +575,7 @@ private struct AskAISheet: View {
                 }
                 .pickerStyle(.menu)
                 providerActions
+                    .disabled(extractingBody && includeBody)
                 Spacer()
             }
             .padding()
@@ -545,6 +587,10 @@ private struct AskAISheet: View {
                 }
             }
             .onAppear { questionFocused = true }
+            .task {
+                bodyText = await extractBody()
+                extractingBody = false
+            }
             .sheet(item: $aiWebFill) { fill in
                 AIChatWebView(service: fill.service,
                               fillText: fill.text,

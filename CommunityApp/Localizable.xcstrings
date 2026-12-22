@@ -5819,6 +5819,50 @@
         }
       }
     },
+    "글 본문 포함": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include post body"
+          }
+        }
+      }
+    },
+    "글 본문 추출 중…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extracting post body…"
+          }
+        }
+      }
+    },
+    "본문 %lld자 — AI가 URL에 접근하지 못해도 답할 수 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Body: %lld characters — the AI can answer even if it cannot open the URL."
+          }
+        }
+      }
+    },
+    "본문을 추출하지 못해 제목과 URL만 보냅니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not extract the body; sending title and URL only."
+          }
+        }
+      }
+    },
     "새로고침": {
       "extractionState": "manual",
       "localizations": {

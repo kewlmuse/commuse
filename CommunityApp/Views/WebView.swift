@@ -546,6 +546,58 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
     func goForward() { webView.goForward() }
     func reload() { webView.reload() }
 
+    /// Visible text of the loaded post page, for Ask AI: the
+    /// AI receiving the question often cannot fetch the post
+    /// URL itself (no browsing, or the site blocks its
+    /// datacenter IP), so the app extracts the body it already
+    /// rendered — logged-in session, SPA content and all — and
+    /// sends the text with the question. `innerText` is the
+    /// rendered text, so reader-mode-hidden chrome is already
+    /// excluded; visible images contribute alt text + URL
+    /// (an image-only post would otherwise extract to almost
+    /// nothing). Capped so share sheets / web composers accept
+    /// it; nil when the page yields no usable text, and the
+    /// caller falls back to title + URL only.
+    func extractPostText() async -> String? {
+        let js = #"""
+        (function(){
+          if(!document.body) return "";
+          var text=document.body.innerText||"";
+          var imgs=Array.from(document.images||[]).filter(function(img){
+            var r=img.getBoundingClientRect();
+            return r.width>=80&&r.height>=80&&img.src;
+          }).slice(0,20).map(function(img){
+            var alt=(img.alt||"").trim();
+            return "- "+(alt?alt+" ":"")+img.src;
+          });
+          if(imgs.length) text+="\n\n[이미지]\n"+imgs.join("\n");
+          return text;
+        })();
+        """#
+        guard let raw = try? await webView.evaluateJavaScript(js) as? String
+        else { return nil }
+        var lines: [String] = []
+        var blankRun = 0
+        for line in raw.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty {
+                blankRun += 1
+                if blankRun == 1, !lines.isEmpty { lines.append("") }
+            } else {
+                blankRun = 0
+                lines.append(trimmed)
+            }
+        }
+        var text = lines.joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count >= 20 else { return nil }
+        let cap = 12000
+        if text.count > cap {
+            text = String(text.prefix(cap)) + "\n…(이하 생략)"
+        }
+        return text
+    }
+
     /// Toolbar toggle: apply/remove reader hiding in place, no
     /// reload. The reader script tags everything it hides, so
     /// turning it off restores the original page.

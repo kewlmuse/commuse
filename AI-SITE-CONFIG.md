@@ -19,6 +19,137 @@ be added — or a broken board/post list fixed — without code changes.
 5. Confirm to **apply**. The generic config parser runs first; if it stops
    matching, extraction falls back to the built-in parsers.
 
+## When the AI cannot access the site
+
+Many AIs cannot fetch the site at all: some have no browsing, some fetch
+from datacenter IPs that community sites block (403/bot walls — 뽐뿌 does
+this), and login-walled or JS-rendered pages defeat the rest. Commuse
+therefore never asks the AI to fetch the site. The division of labor is:
+**the app fetches, the AI transforms evidence, the app validates live.**
+
+### 1. In-app fetch → structure summary
+
+The app itself fetches the homepage/menu page and one sample board from
+the user's device and network, through the same fetch path extraction
+uses (per-site User-Agent and Referer handling, windows-949/EUC-KR
+decoding, canonical URL rewrites). A page the user can open in Commuse
+is a page the summary can describe, even when every external AI is
+blocked from it.
+
+What goes to the AI is a **structure summary**, not the page:
+
+- Link counts grouped by path shape (numeric segments generalized to
+  `{n}`, query keys only), with up to three short samples per shape.
+- Heading texts (h1–h4) and frequent class names with counts.
+- **Embedded-data hints**: large JS/JSON literals (`menus:[...]`,
+  `postsData`, `__NEXT_DATA__`, `application/json` blocks) with size and
+  name/url counts, plus 2–3 **sanitized sample objects** — field names,
+  nesting, and value types, with post titles, authors, ids, and
+  credential-like fields replaced by placeholders (`"<string>"`, `123`).
+  Public navigation values (board title/url) stay, truncated. For
+  `postsData`, a full field inventory (including comment-count
+  candidates) and slug-like field values are listed too, because the
+  capped sample can cut exactly the field the AI needs.
+- **Pagination hints**: page-link patterns actually observed in anchors
+  (`?page={n}`, `/board/{n}`, …) and whether an embedded `pagination`
+  object exists.
+- **API URL hints**: quoted `/api/...` shapes found in the raw HTML,
+  numeric segments generalized, query values dropped so no token or id
+  leaks.
+
+Hints come first in the summary, before the long link list, and a ⚠️
+warning appears when embedded board/post candidates outnumber
+board-like links — the signal to prefer a v2 script config over v1
+regexes. The prompt also carries the full v1/v2 contract inline, so an
+AI that cannot browse still has everything; the hosted contract page
+(revision 3) and the
+[commuse-config-skill](https://github.com/kewlmuse/commuse-config-skill)
+validator are optional extras for AIs that can browse, never a
+requirement. The prompt forbids inventing endpoints, field names, or
+values the summary does not evidence: a field the page does not show
+stays blank.
+
+### 2. Live preview as the validator
+
+The returned config is not trusted. Before anything is saved, the app
+fetches the menu page and the first board it finds, runs the config
+(v1 patterns or the v2 script) over them, and shows the real board
+list and real sample posts — tappable into the board's post list and
+the post view, with the unapplied config. Zero boards, invalid
+patterns, or a throwing script cannot apply, and an existing config is
+left untouched. Boards found but zero sample posts is a warning state,
+not a silent pass.
+
+This is what makes a blocked AI workable: the AI only has to be right
+about structure, and the app — which can reach the site — checks the
+result against the live pages.
+
+### 3. Feedback loop to the same AI
+
+On preview failure or warning, the app builds a feedback text the user
+can copy/share back into the same AI conversation (in-app providers can
+regenerate directly; ChatGPT/Gemini web providers get it filled into
+the same conversation, never auto-sent). It contains what the app
+actually found — board/group/sample-post counts, the error, the menu
+URL fetched and its HTML size, `generatedBy` — plus the contract
+revision/URL, the full failing config (script included), the
+embedded-data hints excerpt with sanitized samples, and the common
+failure causes (regex-slicing a nested literal and swallowing the
+exception, inventing a global like `window.postsData`; use the host
+helper `extractLiteral(html, name)` instead). The AI fixes the config
+from evidence, still without fetching the site, and the corrected file
+goes through the same preview gate.
+
+### Limits of this approach
+
+- **Only what the fetched HTML shows.** The summary covers the menu
+  page and one sample board. URL shapes assembled in external JS
+  bundles are invisible: 다모앙's HTML contains no `/api/...` string
+  (its board API URL is built in a linked script), so no API hint
+  fires and external AIs still guess `?page=N` pagination wrongly.
+  Fetching linked JS bundles in-app to surface URL templates is a
+  possible extension, not implemented.
+- **Preview proves page 1 of the first board.** Later pages, other
+  boards, aggregate boards, and login-only lists can still be wrong
+  after a clean preview; the fallback ladder (script → v1 patterns →
+  built-in parsers) bounds the damage.
+- **Interaction-gated content is out of reach.** Captchas, content
+  rendered only after JS execution/scrolling, and boards behind a
+  login the fetch does not carry produce thin summaries; the AI is
+  told to leave unevidenced fields blank rather than guess.
+- **The summary is structure, not zero content.** Short link/heading
+  texts and public board names/URLs are included so the AI can tell
+  boards from noise; post bodies, authors, and ids are not.
+
+Alternatives considered and not used as the primary path: asking the
+user to paste page HTML (clunky, and easy to leak session content),
+and relying on an AI's own browsing (unreliable against datacenter-IP
+blocks and login walls). Both remain manual fallbacks; the summary +
+preview + feedback loop is the supported route.
+
+### Same problem in Ask AI (post questions)
+
+Ask AI (the sparkles button in the post view) had the identical flaw:
+it sent only the question, post title, and URL, so a blocked or
+non-browsing AI had nothing to answer from. It now applies the same
+principle — the app already rendered the post, so it extracts the
+visible text from the live web view (logged-in session and SPA
+content included; reader-mode-hidden chrome is already excluded from
+rendered text) and sends it with the question, telling the AI to
+answer from the provided body because it may not be able to open the
+URL. Visible images contribute alt text + URL, so image-only posts
+are not empty. The body is capped at 12,000 characters (truncation is
+marked), the sheet shows how many characters were extracted, and a
+"글 본문 포함" (Include post body) toggle — on by default, remembered
+— drops it back to title + URL only. If extraction yields no usable
+text, the sheet says so and sends title + URL.
+
+Limits: extraction is rendered text, not a semantic parse — ad text,
+reaction counts, and (with reader mode off) site navigation can ride
+along; comments are included only as far as they are loaded on the
+page; image content itself is not sent, only alt text and URLs the
+AI may still be unable to fetch.
+
 ## Providers
 
 | Provider | How | Notes |
@@ -351,9 +482,9 @@ Done (stage 5). The analysis prompt has two output modes:
   Muse/subscription/API-key providers. Revisit if on-device quality
   allows.
 - The preview-retry loop matters more for scripts: on preview failure,
-  the error (threw / zero rows / timeout) should be feedable back to
-  the AI for a corrected script, same as bad-regex rejection today.
-  (Not yet built; sharing polish is stage 6.)
+  the error (threw / zero rows / timeout) is fed back to the AI for a
+  corrected script, same as bad-regex rejection — see the feedback
+  loop under "When the AI cannot access the site" above.
 
 ### Implementation plan (staged)
 
