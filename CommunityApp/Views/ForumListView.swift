@@ -18,6 +18,7 @@ struct ForumListView: View {
     @State private var usedFallback = false
     @State private var showLoginSheet = false
     @State private var showCustomization = false
+    @State private var showCompare = false
     @State private var showLogoutAlert = false
     @State private var signedIn = false
     @AppStorage(ForumListDisplaySettings.showIconKey)
@@ -226,9 +227,7 @@ struct ForumListView: View {
                 EditButton()
             }
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(destination: CommunityWebView(community: community)) {
-                    Label("사이트 전체 보기 (웹)", systemImage: "globe")
-                }
+                compareButton
             }
             ToolbarItem(placement: .topBarTrailing) {
                 authMenu
@@ -241,9 +240,7 @@ struct ForumListView: View {
                 Button(macEditing ? LocalizedStringKey("완료") : LocalizedStringKey("편집")) { macEditing.toggle() }
             }
             ToolbarItem(placement: .primaryAction) {
-                NavigationLink(destination: CommunityWebView(community: community)) {
-                    Label("사이트 전체 보기 (웹)", systemImage: "globe")
-                }
+                compareButton
             }
             ToolbarItem(placement: .primaryAction) {
                 authMenu
@@ -252,6 +249,12 @@ struct ForumListView: View {
                 displayMenu
             }
             #endif
+        }
+        .sheet(isPresented: $showCompare) {
+            CompareWebSheet(
+                title: community.name,
+                urlString: community.url,
+                nativeSummary: compareSummary)
         }
         .sheet(isPresented: $showCustomization) {
             ForumListCustomizationSheet(urlString: community.url)
@@ -288,6 +291,22 @@ struct ForumListView: View {
             Text("로그아웃했습니다.")
         }
         .task { await load() }
+    }
+
+    /// Half-sheet original site over the native board list,
+    /// for side-by-side comparison and issue reports.
+    private var compareButton: some View {
+        Button { showCompare = true } label: {
+            Image(systemName: "rectangle.split.1x2")
+        }
+        .accessibilityLabel("웹 원본과 비교")
+    }
+
+    private var compareSummary: String {
+        let forums = unfilteredGroups.flatMap { $0.forums }
+        let first = forums.prefix(5).map { $0.name }
+            .joined(separator: ", ")
+        return String(localized: "게시판 목록 · 게시판 \(forums.count)개 · 처음: \(first)")
     }
 
     /// Opens the customization half sheet over the live

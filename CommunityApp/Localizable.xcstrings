@@ -5961,6 +5961,86 @@
           }
         }
       }
+    },
+    "웹 원본과 비교": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare with original web"
+          }
+        }
+      }
+    },
+    "문제 보고": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report issue"
+          }
+        }
+      }
+    },
+    "무엇이 다른가요?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What's different?"
+          }
+        }
+      }
+    },
+    "웹 화면 캡처 포함": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include web snapshot"
+          }
+        }
+      }
+    },
+    "보고 내용": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report"
+          }
+        }
+      }
+    },
+    "Reader 모드 글 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reader-mode post view"
+          }
+        }
+      }
+    },
+    "게시판 목록 · 게시판 %lld개 · 처음: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Board list · %lld boards · first: %@"
+          }
+        }
+      }
+    },
+    "글 목록 · 글 %lld개 · 처음: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post list · %lld posts · first: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

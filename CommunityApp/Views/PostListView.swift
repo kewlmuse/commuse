@@ -26,6 +26,7 @@ struct PostListView: View {
     @AppStorage("postList.showAuthor") private var showAuthor = true
     @AppStorage("postList.showDate") private var showDate = true
     @State private var showCustomization = false
+    @State private var showCompare = false
     @AppStorage(ThemeStore.selectedKey) private var themeID = "system"
     @AppStorage(ThemeStore.customKey) private var themeCustomJSON = "[]"
     @AppStorage(ThemeStore.siteOverridesKey)
@@ -163,11 +164,23 @@ struct PostListView: View {
                 }
             }
             ToolbarItem(placement: .primaryAction) {
+                Button { showCompare = true } label: {
+                    Image(systemName: "rectangle.split.1x2")
+                }
+                .accessibilityLabel("웹 원본과 비교")
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button { showCustomization = true } label: {
                     Image(systemName: "slider.horizontal.3")
                 }
                 .accessibilityLabel("목록 커스터마이징")
             }
+        }
+        .sheet(isPresented: $showCompare) {
+            CompareWebSheet(
+                title: forum.name,
+                urlString: forum.url,
+                nativeSummary: compareSummary)
         }
         .sheet(isPresented: $showCustomization) {
             PostListCustomizationSheet(urlString: forum.url)
@@ -184,6 +197,12 @@ struct PostListView: View {
             // Pull-to-refresh remains the manual reload path.
             if previewPosts == nil, posts.isEmpty { await load() }
         }
+    }
+
+    private var compareSummary: String {
+        let first = visiblePosts.prefix(5).map { $0.title }
+            .joined(separator: " / ")
+        return String(localized: "글 목록 · 글 \(visiblePosts.count)개 · 처음: \(first)")
     }
 
     @MainActor

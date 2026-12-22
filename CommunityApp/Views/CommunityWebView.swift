@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 #if os(iOS)
 import SafariServices
 #elseif os(macOS)
@@ -81,6 +82,7 @@ struct CommunityWebView: View {
     @State private var didRecordHistory = false
     @State private var showAskAI = false
     @State private var showCustomization = false
+    @State private var showCompare = false
     @AppStorage(AIFeatureSettings.enabledKey)
     private var aiEnabled = true
     // Same keys as the Settings tab's reader-mode section, so
@@ -180,6 +182,12 @@ struct CommunityWebView: View {
                     get: { model.readerEnabled },
                     set: { model.setReaderEnabled($0) }))
                 .customizationHalfSheet()
+        }
+        .sheet(isPresented: $showCompare) {
+            CompareWebSheet(
+                title: shareTitle,
+                urlString: model.currentURL.absoluteString,
+                nativeSummary: String(localized: "Reader 모드 글 보기"))
         }
         .sheet(isPresented: $showAskAI) {
             AskAISheet(postTitle: shareTitle, postURL: model.currentURL,
@@ -342,6 +350,9 @@ struct CommunityWebView: View {
                 }
                 Button { model.reload() } label: {
                     Label("새로고침", systemImage: "arrow.clockwise")
+                }
+                Button { showCompare = true } label: {
+                    Label("웹 원본과 비교", systemImage: "rectangle.split.1x2")
                 }
                 Button { showCustomization = true } label: {
                     Label("글 보기 커스터마이징",
@@ -790,3 +801,219 @@ struct PostViewCustomizationSheet: View {
         }
     }
 }
+
+// MARK: - Compare with web + issue report
+
+/// Half-sheet web view of the same page the native view is
+/// showing, so the two can be compared side by side (native
+/// list visible above, original site below; drag up for more
+/// web). Plain web view — no reader hiding — because the
+/// point is seeing what the site actually serves. The report
+/// button shares a ready-made issue report (screen, URL,
+/// native summary, description, web snapshot) through the
+/// share sheet, e.g. straight to Muse.
+struct CompareWebSheet: View {
+    let title: String
+    let urlString: String
+    /// What the native view shows, for the report (counts and
+    /// first rows), so a parsing mismatch is visible in text.
+    let nativeSummary: String
+    @StateObject private var model: WebViewModel
+    @State private var showReport = false
+    @Environment(\.dismiss) private var dismiss
+
+    init(title: String, urlString: String, nativeSummary: String) {
+        self.title = title
+        self.urlString = urlString
+        self.nativeSummary = nativeSummary
+        let url = URL(string: ForumService.canonicalURLString(urlString))
+            ?? URL(fileURLWithPath: "/")
+        _model = StateObject(wrappedValue: WebViewModel(url: url))
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                if model.isLoading {
+                    ProgressView().progressViewStyle(.linear)
+                }
+                WebView(model: model)
+            }
+            .navigationTitle(title)
+            .inlineTitleDisplayMode()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("닫기") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { model.reload() } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .accessibilityLabel("새로고침")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showReport = true } label: {
+                        Label("문제 보고", systemImage: "flag")
+                    }
+                }
+            }
+            .sheet(isPresented: $showReport) {
+                IssueReportSheet(title: title,
+                                 url: model.currentURL,
+                                 nativeSummary: nativeSummary,
+                                 webView: model.webView)
+                    .mediumLargeSheet()
+            }
+        }
+        .mediumLargeSheet()
+    }
+}
+
+/// Issue report form: a description plus everything needed to
+/// reproduce — screen, URL, native summary, app/OS version,
+/// and a snapshot of the web view — shared as text + image.
+private struct IssueReportSheet: View {
+    let title: String
+    let url: URL
+    let nativeSummary: String
+    let webView: WKWebView
+    @State private var description = ""
+    @State private var includeSnapshot = true
+    @State private var snapshot: PlatformImage?
+    @State private var showShare = false
+    @Environment(\.dismiss) private var dismiss
+
+    #if os(iOS)
+    typealias PlatformImage = UIImage
+    #else
+    typealias PlatformImage = NSImage
+    #endif
+
+    private var reportText: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"]
+            as? String ?? "?"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"]
+            as? String ?? "?"
+        #if os(iOS)
+        let os = "iOS \(UIDevice.current.systemVersion)"
+        #else
+        let os = "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
+        #endif
+        var lines = [
+            "[Commuse 문제 보고]",
+            "화면: \(title)",
+            "URL: \(url.absoluteString)",
+            "네이티브: \(nativeSummary)",
+        ]
+        let trimmed = description.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { lines.append("설명: \(trimmed)") }
+        lines.append("앱: \(version) (\(build)) · \(os)")
+        return lines.joined(separator: "\n")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("무엇이 다른가요?") {
+                    TextEditor(text: $description)
+                        .frame(minHeight: 90)
+                    Toggle("웹 화면 캡처 포함", isOn: $includeSnapshot)
+                    if includeSnapshot, let snapshot {
+                        #if os(iOS)
+                        Image(uiImage: snapshot)
+                            .resizable().scaledToFit()
+                            .frame(maxHeight: 180)
+                        #else
+                        Image(nsImage: snapshot)
+                            .resizable().scaledToFit()
+                            .frame(maxHeight: 180)
+                        #endif
+                    }
+                }
+                Section("보고 내용") {
+                    Text(reportText)
+                        .font(.footnote)
+                        .textSelection(.enabled)
+                }
+            }
+            .navigationTitle("문제 보고")
+            .inlineTitleDisplayMode()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("취소") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        copyReport()
+                    } label: {
+                        Label("복사", systemImage: "doc.on.doc")
+                    }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showShare = true } label: {
+                        Label("공유", systemImage: "square.and.arrow.up")
+                    }
+                }
+            }
+            .task { await captureSnapshot() }
+            #if os(iOS)
+            .sheet(isPresented: $showShare) {
+                ActivityShareSheet(items: shareItems)
+            }
+            #else
+            .onChange(of: showShare) { _, shown in
+                if shown {
+                    showShare = false
+                    shareOnMac()
+                }
+            }
+            #endif
+        }
+    }
+
+    private var shareItems: [Any] {
+        var items: [Any] = [reportText]
+        if includeSnapshot, let snapshot { items.append(snapshot) }
+        return items
+    }
+
+    private func copyReport() {
+        #if os(iOS)
+        UIPasteboard.general.string = reportText
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(reportText, forType: .string)
+        #endif
+    }
+
+    @MainActor
+    private func captureSnapshot() async {
+        let config = WKSnapshotConfiguration()
+        snapshot = try? await webView.takeSnapshot(configuration: config)
+    }
+
+    #if os(macOS)
+    private func shareOnMac() {
+        guard let view = NSApp.keyWindow?.contentView else { return }
+        NSSharingServicePicker(items: shareItems)
+            .show(relativeTo: view.bounds, of: view,
+                  preferredEdge: .minY)
+    }
+    #endif
+}
+
+#if os(iOS)
+/// UIActivityViewController wrapper so the report text and
+/// the snapshot image share together in one sheet.
+private struct ActivityShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context)
+        -> UIActivityViewController {
+        UIActivityViewController(activityItems: items,
+                                 applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController,
+                                context: Context) {}
+}
+#endif
