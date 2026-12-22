@@ -438,11 +438,28 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
     /// the post kept creeping after one scroll. So already
     /// raised elements are left untouched; a full restore
     /// happens only when the floor value itself changes
-    /// (lowering the setting still works).
+    /// (lowering the setting still works). Elements already
+    /// measured at or above the floor are marked checked, so
+    /// ad-driven mutations don't remeasure the whole document
+    /// (getComputedStyle forces layout, which stutters a
+    /// scroll in progress) on every batch; marks clear with
+    /// the restore when the floor changes, and newly added
+    /// nodes are still measured. Tradeoff: an element the
+    /// site later shrinks in place, without replacing the
+    /// node, keeps its checked mark — class changes were
+    /// never observed anyway, only caught by incidental
+    /// full rescans. Mutation-driven passes also wait for
+    /// scroll idle and anchor-compensate, so raising late
+    /// content never moves what the reader is looking at.
     private static let minFontScript = #"""
     (function(){
     if(window.__commuseMinFont) return;
     var min=0, appliedMin=0, busy=false, timer=null;
+    var touching=false, lastScrollAt=0;
+    document.addEventListener('touchstart',function(){touching=true;},{passive:true});
+    document.addEventListener('touchend',function(){touching=false;},{passive:true});
+    document.addEventListener('touchcancel',function(){touching=false;},{passive:true});
+    document.addEventListener('scroll',function(){lastScrollAt=Date.now();},{passive:true});
     function restore(){
       document.querySelectorAll('[data-commuse-min-font]').forEach(function(el){
         var orig=el.getAttribute('data-commuse-orig-font')||'';
@@ -451,13 +468,29 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
         if(orig){var p=orig.split('|');el.style.setProperty('font-size',p[0],p[1]||'');}
         else el.style.removeProperty('font-size');
       });
+      document.querySelectorAll('[data-commuse-min-checked]').forEach(function(el){
+        el.removeAttribute('data-commuse-min-checked');
+      });
     }
-    function apply(){
-      if(busy||!document.body) return; busy=true;
+    function captureAnchor(){
+      if(window.scrollY<=0) return null;
+      var el=document.elementFromPoint(window.innerWidth/2,4);
+      if(!el||el===document.body||el===document.documentElement) return null;
+      return {el:el,top:el.getBoundingClientRect().top};
+    }
+    function apply(fromMutation){
+      if(busy||!document.body) return;
+      if(fromMutation&&(touching||Date.now()-lastScrollAt<250)){
+        clearTimeout(timer); timer=setTimeout(function(){apply(true);},250);
+        return;
+      }
+      busy=true;
+      var anchor=captureAnchor();
       if(min!==appliedMin){ restore(); appliedMin=min; }
       if(min>0){
         document.querySelectorAll('body,p,li,td,th').forEach(function(el){
-          if(el.hasAttribute('data-commuse-min-font')) return;
+          if(el.hasAttribute('data-commuse-min-font')
+             ||el.hasAttribute('data-commuse-min-checked')) return;
           var size=parseFloat(getComputedStyle(el).fontSize);
           if(size>0&&size<min){
             el.setAttribute('data-commuse-orig-font',
@@ -465,17 +498,23 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
               +el.style.getPropertyPriority('font-size'));
             el.setAttribute('data-commuse-min-font','1');
             el.style.setProperty('font-size',min+'px','important');
+          } else if(size>=min){
+            el.setAttribute('data-commuse-min-checked','1');
           }
         });
+      }
+      if(anchor&&anchor.el.isConnected){
+        var delta=anchor.el.getBoundingClientRect().top-anchor.top;
+        if(Math.abs(delta)>0.5) window.scrollBy(0,delta);
       }
       busy=false;
     }
     window.__commuseMinFont=function(px){
-      min=px||0; apply();
+      min=px||0; apply(false);
     };
     new MutationObserver(function(){
       if(min<=0) return;
-      clearTimeout(timer); timer=setTimeout(apply,150);
+      clearTimeout(timer); timer=setTimeout(function(){apply(true);},150);
     }).observe(document.documentElement,{childList:true,subtree:true});
     })();
     """#
@@ -813,6 +852,94 @@ extension WebViewModel {
 (function(){
   if (window.__commuseReader) return; window.__commuseReader = true;
   function enabled(){ return window.__commuseReaderEnabled!==false; }
+  // Scroll smoothness while ads load: once the reader touches
+  // or wheels the page, nothing here may fight the scroll —
+  // the top pin stops, layout-changing passes (hide/collapse/
+  // fit) wait for scroll idle, height animations snap instead
+  // of dragging content, and any height change above the
+  // viewport is anchor-compensated so the line being read
+  // stays put. A recorded anchor also lets us undo a shift
+  // the site itself caused by inserting a late ad above.
+  var interacted=false, touching=false, lastScrollAt=0;
+  var recordedAnchor=null, anchorRecordTimer=null;
+  function captureAnchor(){
+    if(window.scrollY<=0) return null;
+    var el=document.elementFromPoint(window.innerWidth/2,4);
+    if(!el||el===document.body||el===document.documentElement) return null;
+    if(el.closest&&el.closest('header,footer,aside')) return null;
+    return {el:el,top:el.getBoundingClientRect().top,scrollY:window.scrollY,at:Date.now()};
+  }
+  function recordAnchor(){
+    var a=captureAnchor();
+    if(a) recordedAnchor=a;
+  }
+  function compensate(anchor){
+    if(!anchor||!anchor.el.isConnected) return;
+    if(anchor.el.dataset&&anchor.el.dataset.commuseHidden) return;
+    var delta=anchor.el.getBoundingClientRect().top-anchor.top;
+    if(Math.abs(delta)>0.5) window.scrollBy(0,delta);
+    recordAnchor();
+  }
+  var siteShiftRaf=null;
+  function compensateSiteShift(){
+    if(siteShiftRaf) return;
+    siteShiftRaf=requestAnimationFrame(function(){
+      siteShiftRaf=null; compensateSiteShiftNow();
+    });
+  }
+  function compensateSiteShiftNow(){
+    // The site inserted/removed something above the viewport
+    // since the anchor was recorded (late ad creative filling
+    // or expanding a slot). Expected top accounts for how far
+    // the reader scrolled meanwhile; the rest is the shift.
+    var a=recordedAnchor;
+    if(!a||!a.el.isConnected||window.scrollY<=0) return;
+    if(Date.now()-(a.at||0)>4000) return;
+    var expected=a.top-(window.scrollY-a.scrollY);
+    var shift=a.el.getBoundingClientRect().top-expected;
+    if(Math.abs(shift)>1) window.scrollBy(0,shift);
+    recordAnchor();
+  }
+  function snapHeightAnimations(){
+    // A collapse/fit transition already running would drag
+    // content under the reader's finger; finish it now and
+    // anchor-compensate the jump.
+    var anchor=captureAnchor();
+    var snapped=false;
+    document.querySelectorAll('[data-commuse-collapsed],[data-commuse-fit]').forEach(function(el){
+      if(el.style.getPropertyValue('transition')){
+        el.style.removeProperty('transition'); snapped=true;
+      }
+    });
+    if(snapped) compensate(anchor);
+  }
+  function markInteracted(){
+    if(!interacted){ interacted=true; snapHeightAnimations(); recordAnchor(); }
+  }
+  document.addEventListener('touchstart',function(){
+    touching=true; markInteracted();
+  },{passive:true});
+  document.addEventListener('touchmove',function(){
+    markInteracted();
+  },{passive:true});
+  document.addEventListener('touchend',function(){
+    touching=false; lastScrollAt=Date.now(); recordAnchor();
+  },{passive:true});
+  document.addEventListener('touchcancel',function(){
+    touching=false; lastScrollAt=Date.now();
+  },{passive:true});
+  document.addEventListener('wheel',function(){
+    markInteracted(); lastScrollAt=Date.now();
+  },{passive:true});
+  document.addEventListener('keydown',function(){ markInteracted(); });
+  document.addEventListener('scroll',function(){
+    lastScrollAt=Date.now();
+    if(anchorRecordTimer) return;
+    anchorRecordTimer=setTimeout(function(){
+      anchorRecordTimer=null; recordAnchor();
+      if(recordedAnchor) recordedAnchor.at=Date.now();
+    },250);
+  },{passive:true});
   function ensureStyle(){
     if(document.getElementById('commuse-reader-style')) return;
     var style=document.createElement('style'); style.id='commuse-reader-style';
@@ -854,7 +981,7 @@ extension WebViewModel {
     el.dataset.commuseCollapsed='1';
     var h=el.offsetHeight;
     el.style.setProperty('overflow','hidden','important');
-    if(h>0){
+    if(h>0&&!interacted){
       el.style.setProperty('height',h+'px','important');
       el.style.setProperty('min-height','0','important');
       void el.offsetHeight;
@@ -906,7 +1033,7 @@ extension WebViewModel {
         if(creative.offsetHeight>0 && el.offsetHeight>creative.offsetHeight+24
            && !el.dataset.commuseFit){
           el.dataset.commuseFit='1';
-          el.style.setProperty('transition','min-height .35s ease','important');
+          if(!interacted) el.style.setProperty('transition','min-height .35s ease','important');
           el.style.setProperty('min-height',creative.offsetHeight+'px','important');
         }
       } else if(Date.now()-(window.__commuseStart||0) > 4000) {
@@ -978,11 +1105,31 @@ extension WebViewModel {
     return true;
   }
   window.__commuseStart = Date.now();
-  setTimeout(function(){ if(enabled()){ apply(); scrollToAnchor(); } }, 4200);
+  setTimeout(function(){
+    if(!enabled()) return;
+    scheduleApply();
+    if(!interacted) scrollToAnchor();
+  }, 4200);
   function apply(){
     if(!enabled()) return;
+    var anchor=captureAnchor();
     ensureStyle();
     if(location.hostname.endsWith('damoang.net')) damoang(); else generic();
+    compensate(anchor);
+  }
+  var applyTimer=null;
+  function scheduleApply(){
+    // Layout-changing pass: never run it under a moving
+    // finger or momentum scroll; wait for a quiet moment,
+    // then apply once with anchor compensation.
+    if(applyTimer) return;
+    var wait=(touching||(interacted&&Date.now()-lastScrollAt<300))?300:0;
+    applyTimer=setTimeout(function(){
+      applyTimer=null;
+      if(touching||(interacted&&Date.now()-lastScrollAt<300)){ scheduleApply(); return; }
+      apply();
+      if(!interacted) scrollToAnchor();
+    },wait);
   }
   // Toolbar toggle entry point: re-apply hiding or restore the
   // original page, in place. Re-enabling restarts the observer
@@ -1005,7 +1152,7 @@ extension WebViewModel {
     restore();
   }
   var pin=setInterval(function(){
-    if(!enabled()){ clearInterval(pin); return; }
+    if(!enabled()||interacted){ clearInterval(pin); return; }
     if(Date.now()-window.__commuseStart>3000){ clearInterval(pin); return; }
     if(location.hash && location.hash.length>1){
       // Anchor (comment) link: hold the comment position while
@@ -1022,9 +1169,12 @@ extension WebViewModel {
     if(observer) observer.disconnect();
     observer=new MutationObserver(function(){
       if(!enabled()) return;
-      if(Date.now()-window.__commuseStart>6000){ observer.disconnect(); return; }
+      compensateSiteShift();
+      var age=Date.now()-window.__commuseStart;
+      if(age>6000&&!applyTimer){ observer.disconnect(); return; }
+      if(age>30000){ observer.disconnect(); return; }
       if(t) return;
-      t=setTimeout(function(){ t=null; apply(); scrollToAnchor(); },500);
+      t=setTimeout(function(){ t=null; scheduleApply(); },500);
     });
     observer.observe(document.documentElement,{childList:true,subtree:true});
   }
