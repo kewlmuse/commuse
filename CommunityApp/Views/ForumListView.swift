@@ -299,7 +299,7 @@ struct ForumListView: View {
         .accessibilityLabel("목록 커스터마이징")
     }
 
-    /// Sign in / sign out menu (person.circle). Login opens the site's
+    /// Sign in / sign out menu (person). Login opens the site's
     /// login page in a sheet WebView (shared data store, so the login
     /// persists); logout clears this site's cookies and web data only.
     private var authMenu: some View {
@@ -316,7 +316,7 @@ struct ForumListView: View {
                 Button("로그인") { showLoginSheet = true }
             }
         } label: {
-            Image(systemName: signedIn ? "person.circle.fill" : "person.circle")
+            Image(systemName: signedIn ? "person.fill" : "person")
         }
         .task { signedIn = await SiteAuth.isSignedIn(community: community) }
     }

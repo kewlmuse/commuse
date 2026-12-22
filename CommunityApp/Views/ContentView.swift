@@ -203,7 +203,7 @@ struct ContentView: View {
                                       systemImage: "slider.horizontal.3")
                             }
                             Button("기본 목록으로 초기화", role: .destructive) { store.reset() }
-                        } label: { Image(systemName: "ellipsis.circle") }
+                        } label: { Image(systemName: "ellipsis") }
                     }
                 }
                 #else
@@ -227,7 +227,7 @@ struct ContentView: View {
                                       systemImage: "slider.horizontal.3")
                             }
                             Button("기본 목록으로 초기화", role: .destructive) { store.reset() }
-                        } label: { Image(systemName: "ellipsis.circle") }
+                        } label: { Image(systemName: "ellipsis") }
                     }
                 }
                 #endif
@@ -1024,10 +1024,22 @@ struct HistoryView: View {
                                 }
                             }
                         } label: {
-                            Label("필터", systemImage: communityFilter == nil
-                                  ? "line.3.horizontal.decrease.circle"
-                                  : "line.3.horizontal.decrease.circle.fill")
+                            // Plain symbol per HIG toolbar guidance;
+                            // an active filter keeps a visible cue
+                            // as a small dot instead of the old
+                            // filled-circle variant (toolbar tint
+                            // overrides foregroundStyle here).
+                            Image(systemName: "line.3.horizontal.decrease")
+                                .overlay(alignment: .bottomTrailing) {
+                                    if communityFilter != nil {
+                                        Circle()
+                                            .fill(Color.accentColor)
+                                            .frame(width: 7, height: 7)
+                                            .offset(x: 3, y: 3)
+                                    }
+                                }
                         }
+                        .accessibilityLabel("필터")
                     }
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
@@ -1036,7 +1048,7 @@ struct HistoryView: View {
                                 HistoryEntry.save(entries)
                             }
                         } label: {
-                            Label("설정", systemImage: "ellipsis.circle")
+                            Label("설정", systemImage: "ellipsis")
                         }
                     }
                 }

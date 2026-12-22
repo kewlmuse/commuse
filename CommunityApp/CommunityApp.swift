@@ -168,7 +168,7 @@ struct CommunityApp: App {
                             endThemePreview()
                         } label: {
                             Label("미리보기 종료",
-                                  systemImage: "xmark.circle.fill")
+                                  systemImage: "xmark")
                                 .font(.body.weight(.semibold))
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 12)

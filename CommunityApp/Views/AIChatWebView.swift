@@ -72,7 +72,7 @@ struct AIChatWebView: View {
                         copied = true
                     } label: {
                         Label(copied ? LocalizedStringKey("복사됨") : LocalizedStringKey("프롬프트 복사"),
-                              systemImage: copied ? "checkmark.circle" : "doc.on.doc")
+                              systemImage: copied ? "checkmark" : "doc.on.doc")
                     }
                 }
             }
