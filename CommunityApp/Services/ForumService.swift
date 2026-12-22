@@ -422,6 +422,14 @@ final class ForumService {
     ///   or m.todayhumor.co.kr/board/view.php — both fail. The
     ///   mobile post page is m.todayhumor.co.kr/view.php?table=&no=
     ///   over https, boards /list.php?table=.
+    /// - 다모앙 short links: damoa.ng is the site's shortLinkHost;
+    ///   a post's link field can carry https://damoa.ng/f/{id},
+    ///   which redirects to damoang.net/free/{id} (verified live
+    ///   2026-12-22). Rewrite the one verified board code so the
+    ///   pushed post, history, and visited marks use the real
+    ///   board URL; other codes pass through and still route
+    ///   in-app via WebViewModel.isDamoangHost, letting the
+    ///   redirect resolve them.
     /// Anything else passes through unchanged.
     static func canonicalURLString(_ urlString: String) -> String {
         guard let url = URL(string: urlString),
@@ -450,6 +458,16 @@ final class ForumService {
                 components.host = "m.ppomppu.co.kr"
                 components.path = "/new/bbs_list.php"
                 keepQuery(["id", "page"])
+                return components.string ?? urlString
+            }
+        }
+        if host == "damoa.ng" || host.hasSuffix(".damoa.ng") {
+            let parts = url.path.split(separator: "/")
+            if parts.count == 2, parts[0] == "f",
+               parts[1].allSatisfy(\.isNumber) {
+                components.scheme = "https"
+                components.host = "damoang.net"
+                components.path = "/free/\(parts[1])"
                 return components.string ?? urlString
             }
         }

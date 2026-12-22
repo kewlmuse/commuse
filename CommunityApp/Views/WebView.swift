@@ -619,7 +619,14 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
 
     static func isDamoangHost(_ host: String?) -> Bool {
         guard let host else { return false }
+        // damoa.ng is Damoang's own short-link host (the page
+        // config's shortLinkHost): post link fields carry
+        // https://damoa.ng/f/{id} (target=_blank), which
+        // redirects to damoang.net/free/{id}. Without this the
+        // tap classified as external and opened a Safari sheet
+        // instead of pushing the linked post.
         return host == "damoang.net" || host.hasSuffix(".damoang.net")
+            || host == "damoa.ng" || host.hasSuffix(".damoa.ng")
     }
 
     /// Damoang post URLs are /{board}/{numeric id} (query/fragment
@@ -686,9 +693,9 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
         try { url = new URL(a.href, location.href); } catch (_) { return; }
         if (url.protocol === 'javascript:' || url.protocol === 'data:'
             || url.protocol === 'blob:' || url.protocol === 'about:') return;
+        var damoangHost = function(h){ return h === 'damoang.net' || h.endsWith('.damoang.net') || h === 'damoa.ng' || h.endsWith('.damoa.ng'); };
         var sameHost = url.hostname === location.hostname
-          || (url.hostname.endsWith('damoang.net')
-              && location.hostname.endsWith('damoang.net'));
+          || (damoangHost(url.hostname) && damoangHost(location.hostname));
         if (sameHost && url.pathname === location.pathname) return;
         e.preventDefault();
         e.stopPropagation();

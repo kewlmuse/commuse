@@ -79,7 +79,7 @@ struct CommunityWebView: View {
     @State private var pushedLink: PushedLink?
     @State private var safariLink: SafariLink?
     @State private var didRecordHistory = false
-    @State private var showAskMuse = false
+    @State private var showAskAI = false
     @State private var showCustomization = false
     @AppStorage(AIFeatureSettings.enabledKey)
     private var aiEnabled = true
@@ -181,8 +181,8 @@ struct CommunityWebView: View {
                     set: { model.setReaderEnabled($0) }))
                 .customizationHalfSheet()
         }
-        .sheet(isPresented: $showAskMuse) {
-            AskMuseSheet(postTitle: shareTitle, postURL: model.currentURL)
+        .sheet(isPresented: $showAskAI) {
+            AskAISheet(postTitle: shareTitle, postURL: model.currentURL)
         }
         .sheet(item: $pendingImport) { config in
             SiteConfigImportView(config: config)
@@ -302,7 +302,10 @@ struct CommunityWebView: View {
         Button(action: { model.goForward() }) { Image(systemName: "chevron.right") }
             .disabled(!model.canGoForward)
         Spacer()
-        Button(action: { model.reload() }) { Image(systemName: "arrow.clockwise") }
+        if !readerMode {
+            Button(action: { model.reload() }) { Image(systemName: "arrow.clockwise") }
+                .accessibilityLabel("새로고침")
+        }
         if readerMode {
             Button(action: { model.setReaderEnabled(!model.readerEnabled) }) {
                 Image(systemName: model.readerEnabled
@@ -312,18 +315,33 @@ struct CommunityWebView: View {
             .accessibilityLabel("Reader 모드")
             .accessibilityValue(Text(LocalizedStringKey(model.readerEnabled ? "켜짐" : "꺼짐")))
             if aiEnabled {
-                Button(action: { showAskMuse = true }) {
+                Button(action: { showAskAI = true }) {
                     Image(systemName: "sparkles")
                 }
-                .accessibilityLabel("Muse에게 묻기")
+                .accessibilityLabel("AI에게 묻기")
             }
             // Share + Safari live in an explicit menu, not as
             // trailing toolbar items: with seven items the system
             // collapsed them into its own overflow (…) button,
             // which did not present anything when tapped
             // (simulator + phone, iOS 27). An explicit Menu is
-            // the dots button and opens reliably.
+            // the dots button and opens reliably. Reload moved
+            // into the menu for the same reason: back / forward /
+            // spacer / reload / reader / sparkles / menu was
+            // seven items again and the sparkles button folded
+            // away on the phone (it stayed visible on the wider
+            // simulator). Ask AI is duplicated in the menu so it
+            // stays reachable even if a narrow width or large
+            // Dynamic Type folds the bar again.
             Menu {
+                if aiEnabled {
+                    Button { showAskAI = true } label: {
+                        Label("AI에게 묻기", systemImage: "sparkles")
+                    }
+                }
+                Button { model.reload() } label: {
+                    Label("새로고침", systemImage: "arrow.clockwise")
+                }
                 Button { showCustomization = true } label: {
                     Label("글 보기 커스터마이징",
                           systemImage: "slider.horizontal.3")
@@ -423,18 +441,52 @@ struct CommunityWebView: View {
 }
 
 
-/// "Ask Muse" sheet for the current post: a question (typed or a
-/// preset chip) plus the post title and URL, handed to the system
-/// share sheet so the user can pick Muse, whose share extension
-/// stages the text in its composer. The post body is not included.
-private struct AskMuseSheet: View {
+/// "Ask AI" sheet for the current post: a question (typed or a
+/// preset chip) plus the post title and URL, sent to the AI
+/// provider the user picks — the same share-based providers as
+/// site analysis (Muse via the share sheet, subscription apps
+/// via share / copy-and-open, ChatGPT / Gemini web in an
+/// embedded web view with the composer filled, never
+/// auto-sent). In-process providers (Apple Intelligence, PCC,
+/// API keys) are not offered here: they would need the post
+/// body fetched and an answer view, which this sheet is not.
+/// The post body is not included in the question text.
+private struct AskAISheet: View {
     let postTitle: String
     let postURL: URL
     @State private var question = ""
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @FocusState private var questionFocused: Bool
+    @AppStorage(AIProviderVisibility.storageKey)
+    private var hiddenProvidersRaw = ""
+    /// Last provider picked here, remembered across posts.
+    @AppStorage("ai.askProvider")
+    private var providerRaw = SiteConfigAIProvider.Muse.rawValue
+    @State private var aiWebFill: AIWebFill? = nil
+    @State private var copied = false
 
     private static let presets = ["요약해줘", "사실 확인해줘", "댓글 반응은 어때?"]
+
+    /// Share-based providers the user has not hidden in
+    /// Settings; Muse as the fallback if all four are hidden
+    /// (the visibility list only guarantees one of the full
+    /// provider list stays visible).
+    private var providers: [SiteConfigAIProvider] {
+        let visible = AIProviderVisibility
+            .visibleProviders(hiddenProvidersRaw)
+            .filter(\.isShareBased)
+        return visible.isEmpty ? [.Muse] : visible
+    }
+
+    private var provider: SiteConfigAIProvider {
+        get {
+            let picked = SiteConfigAIProvider(rawValue: providerRaw)
+            return picked.flatMap { providers.contains($0) ? $0 : nil }
+                ?? providers[0]
+        }
+        nonmutating set { providerRaw = newValue.rawValue }
+    }
 
     /// Question + title + URL. An empty question falls back to a
     /// default ask so the sheet can be sent as-is.
@@ -461,7 +513,7 @@ private struct AskMuseSheet: View {
                     HStack(spacing: 8) {
                         ForEach(Self.presets, id: \.self) { preset in
                             Button {
-                                question = NSLocalizedString(preset, comment: "Ask Muse preset")
+                                question = NSLocalizedString(preset, comment: "Ask AI preset")
                             } label: {
                                 Text(LocalizedStringKey(preset))
                                     .padding(.horizontal, 12)
@@ -472,15 +524,20 @@ private struct AskMuseSheet: View {
                         }
                     }
                 }
-                Spacer()
-                ShareLink(item: composedText) {
-                    Label("Muse에게 보내기", systemImage: "sparkles")
-                        .frame(maxWidth: .infinity)
+                Picker("AI 선택", selection: Binding(
+                    get: { provider },
+                    set: { provider = $0 })) {
+                    ForEach(providers) { provider in
+                        Text(LocalizedStringKey(provider.rawValue))
+                            .tag(provider)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
+                .pickerStyle(.menu)
+                providerActions
+                Spacer()
             }
             .padding()
-            .navigationTitle("Muse에게 묻기")
+            .navigationTitle("AI에게 묻기")
             .inlineTitleDisplayMode()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -488,12 +545,80 @@ private struct AskMuseSheet: View {
                 }
             }
             .onAppear { questionFocused = true }
+            .sheet(item: $aiWebFill) { fill in
+                AIChatWebView(service: fill.service,
+                              fillText: fill.text,
+                              detectConfig: false) { _ in
+                    aiWebFill = nil
+                }
+            }
         }
         #if os(iOS)
         .presentationDetents([.medium, .large])
         #else
-        .frame(minWidth: 420, minHeight: 320)
+        .frame(minWidth: 420, minHeight: 360)
         #endif
+    }
+
+    @ViewBuilder
+    private var providerActions: some View {
+        switch provider {
+        case .Muse:
+            ShareLink(item: composedText) {
+                Label("Muse에게 보내기", systemImage: "sparkles")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            Text("공유 시트에서 Muse를 고르면 질문이 입력란에 채워집니다.")
+                .font(.footnote).foregroundStyle(.secondary)
+        case .subscriptionApps:
+            ShareLink(item: composedText) {
+                Label("구독 앱으로 보내기", systemImage: "sparkles")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            ForEach(SubscriptionAIApp.all) { app in
+                if app.isInstalled {
+                    Button {
+                        copyToPasteboard(composedText)
+                        copied = true
+                        if let url = app.schemeURL { openURL(url) }
+                    } label: {
+                        Label("질문 복사하고 \(app.name) 열기",
+                              systemImage: "arrow.up.forward.app")
+                    }
+                }
+            }
+            Button {
+                copyToPasteboard(composedText)
+                copied = true
+            } label: {
+                Label(copied ? LocalizedStringKey("복사됨")
+                             : LocalizedStringKey("질문 복사"),
+                      systemImage: copied ? "checkmark.circle" : "doc.on.doc")
+            }
+            Text("공유 시트에서 구독 중인 앱(ChatGPT, Claude, Gemini 등)을 고르거나, 질문을 복사해 앱에 붙여넣어 보내세요.")
+                .font(.footnote).foregroundStyle(.secondary)
+        case .chatGPTWeb, .geminiWeb:
+            let service: AIWebChatService =
+                provider == .geminiWeb ? .gemini : .chatGPT
+            Button {
+                aiWebFill = AIWebFill(service: service, text: composedText)
+            } label: {
+                Label("\(service.title) 열기 (프롬프트 자동 채움)",
+                      systemImage: "safari")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            Text(LocalizedStringKey(provider == .geminiWeb
+                 ? "앱 안 웹뷰로 Gemini를 열고 질문을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 질문을 복사해 Safari나 Gemini 앱에 붙여넣어 주세요."
+                 : "앱 안 웹뷰로 ChatGPT를 열고 질문을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 이메일 로그인이나 질문 복사를 이용해 주세요."))
+                .font(.footnote).foregroundStyle(.secondary)
+        default:
+            // In-process providers are filtered out of the
+            // picker; this only satisfies exhaustiveness.
+            EmptyView()
+        }
     }
 }
 

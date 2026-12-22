@@ -736,17 +736,6 @@
         }
       }
     },
-    "Muse에게 묻기": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask Muse"
-          }
-        }
-      }
-    },
     "Muse에게 보내기": {
       "extractionState": "manual",
       "localizations": {
@@ -5815,6 +5804,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "Import complete"
+          }
+        }
+      }
+    },
+    "AI에게 묻기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask AI"
+          }
+        }
+      }
+    },
+    "새로고침": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload"
+          }
+        }
+      }
+    },
+    "구독 앱으로 보내기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to a subscription app"
+          }
+        }
+      }
+    },
+    "질문 복사": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy question"
+          }
+        }
+      }
+    },
+    "질문 복사하고 %@ 열기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy question and open %@"
+          }
+        }
+      }
+    },
+    "공유 시트에서 Muse를 고르면 질문이 입력란에 채워집니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Muse in the share sheet and the question is staged in its composer."
+          }
+        }
+      }
+    },
+    "공유 시트에서 구독 중인 앱(ChatGPT, Claude, Gemini 등)을 고르거나, 질문을 복사해 앱에 붙여넣어 보내세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a subscription app (ChatGPT, Claude, Gemini, …) in the share sheet, or copy the question and paste it into the app."
+          }
+        }
+      }
+    },
+    "앱 안 웹뷰로 Gemini를 열고 질문을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 질문을 복사해 Safari나 Gemini 앱에 붙여넣어 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens Gemini in an in-app web view and fills the composer with your question. Tap send yourself. Your login session is kept. If Google sign-in is blocked, copy the question and paste it into Safari or the Gemini app."
+          }
+        }
+      }
+    },
+    "앱 안 웹뷰로 ChatGPT를 열고 질문을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 이메일 로그인이나 질문 복사를 이용해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens ChatGPT in an in-app web view and fills the composer with your question. Tap send yourself. Your login session is kept. If Google sign-in is blocked, use email sign-in or copy the question."
+          }
+        }
+      }
+    },
+    "프롬프트를 채웠습니다. 내용을 확인하고 전송을 눌러 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prompt filled. Review it and tap send."
           }
         }
       }

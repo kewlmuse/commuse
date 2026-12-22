@@ -25,11 +25,13 @@ Communities → Forums → Posts → Post (WebView)
    post keeps the loaded list (rows, pagination, scroll position) as-is;
    pull to refresh for a manual reload.
 3. **Post**: tap a post and it opens in the in-app WebView, with
-   back / forward / reload, an "Ask Muse" button (sparkles:
-   type a question or pick a preset, then send question +
-   post title + URL to Muse via the share sheet), a share
-   button (current page URL + title),
-   and "Open in Safari" in the bottom toolbar. Links inside a post
+   back / forward, an "Ask AI" button (sparkles: type a
+   question or pick a preset, choose an AI provider — Muse
+   or a subscription app via the share sheet / copy-and-open,
+   ChatGPT / Gemini web with the composer filled — and send
+   question + post title + URL), and a … menu (Ask AI,
+   reload, share, "Open in Safari") in the bottom toolbar.
+   Links inside a post
    are routed: another post on the same site pushes a new post view
    (back returns; the linked post joins visited/history), another
    site opens in a Safari view controller sheet (default browser on

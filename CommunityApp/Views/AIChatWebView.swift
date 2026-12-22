@@ -34,9 +34,14 @@ enum AIWebChatService {
 
 struct AIChatWebView: View {
     let service: AIWebChatService
-    /// Text to place in the composer (analysis prompt, or
-    /// preview-failure feedback for the same conversation).
+    /// Text to place in the composer (analysis prompt,
+    /// preview-failure feedback for the same conversation, or
+    /// an Ask AI question about a post).
     let fillText: String
+    /// Watch the reply for a config JSON (site analysis).
+    /// Ask AI turns this off: the reply is just an answer to
+    /// read, and the status text must not promise detection.
+    var detectConfig: Bool = true
     /// Called with detected config JSON text from the reply.
     let onConfigDetected: (String) -> Void
 
@@ -71,7 +76,11 @@ struct AIChatWebView: View {
                     }
                 }
             }
-            .onAppear { model.service = service; model.pendingFill = fillText }
+            .onAppear {
+                model.service = service
+                model.detectConfig = detectConfig
+                model.pendingFill = fillText
+            }
             .onChange(of: model.detectedConfigJSON) { _, json in
                 if let json { onConfigDetected(json) }
             }
@@ -114,6 +123,8 @@ final class AIChatWebModel: NSObject, ObservableObject {
     /// Fill attempted once the page (and composer) is ready.
     var pendingFill: String? = nil
     var service: AIWebChatService = .chatGPT
+    /// False for Ask AI: no config detection in the reply.
+    var detectConfig: Bool = true
     private var fillAttempts = 0
     weak var webView: WKWebView?
 
@@ -153,7 +164,9 @@ final class AIChatWebModel: NSObject, ObservableObject {
                 guard let self else { return }
                 if (result as? String) == "filled" {
                     self.status = AIChatStatus(
-                        text: "프롬프트를 채웠습니다. 내용을 확인하고 전송을 눌러 주세요. 답에 설정 JSON이 나타나면 미리보기를 제안합니다.")
+                        text: self.detectConfig
+                            ? "프롬프트를 채웠습니다. 내용을 확인하고 전송을 눌러 주세요. 답에 설정 JSON이 나타나면 미리보기를 제안합니다."
+                            : "프롬프트를 채웠습니다. 내용을 확인하고 전송을 눌러 주세요.")
                     self.pendingFill = nil
                 } else {
                     self.status = AIChatStatus(
@@ -182,13 +195,13 @@ final class AIChatWebModel: NSObject, ObservableObject {
 
     func handleMessage(_ body: [String: Any]) {
         switch body["type"] as? String {
-        case "config":
+        case "config" where detectConfig:
             if let json = body["json"] as? String, !json.isEmpty {
                 detectedConfigJSON = json
                 status = AIChatStatus(
                     text: "설정 JSON을 감지했습니다. 미리보기를 확인해 주세요.")
             }
-        case "fileLink":
+        case "fileLink" where detectConfig:
             status = AIChatStatus(
                 text: "설정 파일 링크를 감지했습니다. 파일을 다운로드해 Commuse로 열어 주세요. (JSON 본문이 보이면 자동 감지도 됩니다.)")
         case "ssoBlocked":
