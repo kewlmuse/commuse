@@ -7,6 +7,28 @@ import WebKit
 import AppKit
 #endif
 
+/// WKWebView that reports each layout pass, so the model can
+/// hold the initial load until the view has real bounds.
+/// Loading at zero frame (model init, before the sheet or
+/// navigation layout runs) lets WebKit commit the page with
+/// the default 980pt viewport; when the sheet then sizes the
+/// view, the page stays scaled to ~40% width with a grey band
+/// beside it until a scroll forces the zoom to recalculate.
+private final class LayoutNotifyingWebView: WKWebView {
+    var onLayout: (() -> Void)?
+    #if os(iOS)
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        onLayout?()
+    }
+    #else
+    override func layout() {
+        super.layout()
+        onLayout?()
+    }
+    #endif
+}
+
 /// WKUserContentController retains its handlers; this proxy keeps
 /// the model from retaining itself through its own web view.
 private final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
@@ -236,6 +258,9 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
     @Published var hasLoaded = false
     /// Current page URL, following in-web-view navigation (share sheet).
     @Published var currentURL: URL
+    /// Initial page, loaded only once the web view has been
+    /// laid out with non-zero bounds (see LayoutNotifyingWebView).
+    private var pendingInitialURL: URL?
     private var cancellables = Set<AnyCancellable>()
 
     /// readerMode: post pages only — inject CSS/JS that hides site
@@ -335,7 +360,8 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
                                           forMainFrameOnly: true)
             config.userContentController.addUserScript(linkScript)
         }
-        self.webView = WKWebView(frame: .zero, configuration: config)
+        self.webView = LayoutNotifyingWebView(frame: .zero,
+                                              configuration: config)
         // Match the system background so dark mode doesn't flash white
         // while the page loads.
         #if os(iOS)
@@ -363,6 +389,28 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
                 .add(WeakScriptHandler(owner: self), name: "commuseLink")
         }
         webView.allowsBackForwardNavigationGestures = true
+        // Defer the initial load until first real layout: at
+        // init the frame is still zero (the sheet/navigation
+        // layout hasn't run), and a page that commits at zero
+        // frame keeps the default 980pt viewport, rendering
+        // scaled down inside the sized view until scrolled.
+        pendingInitialURL = url
+        (webView as? LayoutNotifyingWebView)?.onLayout = { [weak self] in
+            self?.startPendingLoadIfSized()
+        }
+        startPendingLoadIfSized()
+    }
+
+    /// Start the deferred initial load once the web view has
+    /// non-zero bounds. Skipped if something already loaded
+    /// into the view (fixture previews load HTML right after
+    /// init), so the pending URL never overwrites it.
+    private func startPendingLoadIfSized() {
+        guard let url = pendingInitialURL,
+              webView.bounds.width > 0,
+              webView.bounds.height > 0 else { return }
+        pendingInitialURL = nil
+        guard webView.url == nil, !webView.isLoading else { return }
         webView.load(URLRequest(url: url))
     }
 
