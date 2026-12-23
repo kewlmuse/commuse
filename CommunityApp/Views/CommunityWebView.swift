@@ -148,10 +148,9 @@ struct CommunityWebView: View {
     }
 
     private var content: some View {
-        VStack(spacing: 0) {
-            if model.isLoading {
-                ProgressView().progressViewStyle(.linear)
-            }
+        // Progress overlays the web view (see CompareWebSheet):
+        // no mid-load resize from inserting/removing it.
+        ZStack(alignment: .top) {
             ZStack {
                 WebView(model: model)
                 // Cover the web view until first load finishes:
@@ -168,6 +167,9 @@ struct CommunityWebView: View {
                     .animation(.easeOut(duration: 0.25), value: model.hasLoaded)
                     .allowsHitTesting(false)
                 #endif
+            }
+            if model.isLoading {
+                ProgressView().progressViewStyle(.linear)
             }
         }
         .navigationTitle(model.pageTitle.isEmpty ? titleText : model.pageTitle)
@@ -954,11 +956,15 @@ struct CompareWebSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
+            // Progress overlays the web view instead of
+            // sitting in a VStack above it: inserting/removing
+            // it resized the web view mid-load, one more
+            // bounds change while the page commits.
+            ZStack(alignment: .top) {
+                WebView(model: model)
                 if model.isLoading {
                     ProgressView().progressViewStyle(.linear)
                 }
-                WebView(model: model)
             }
             .navigationTitle(title)
             .inlineTitleDisplayMode()

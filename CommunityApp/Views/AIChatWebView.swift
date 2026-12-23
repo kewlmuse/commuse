@@ -288,23 +288,21 @@ struct AIChatWebRepresentable: AIChatWebRepresentableBase {
             source: AIChatWebModel.watcherScript,
             injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         config.userContentController.add(coordinator, name: "commuseAI")
-        let webView = LayoutNotifyingWebView(frame: .zero, configuration: config)
+        let webView = LayoutNotifyingWebView(
+            frame: LayoutNotifyingWebView.initialFrame,
+            configuration: config)
         webView.navigationDelegate = coordinator
         webView.customUserAgent =
             "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) "
             + "AppleWebKit/605.1.15 (KHTML, like Gecko) "
             + "Version/18.0 Mobile/15E148 Safari/604.1"
         model.webView = webView
-        // Defer initial load until first real layout (bb17842):
-        // committing at zero frame keeps the 980pt viewport.
-        var started = false
-        webView.onLayout = { [weak webView] in
-            guard !started, let webView,
-                  webView.bounds.width > 0,
-                  webView.bounds.height > 0 else { return }
-            started = true
-            webView.load(URLRequest(url: service.url))
-        }
+        // Defer the initial load until the view is attached
+        // to a window with stable bounds: committing earlier
+        // (zero frame, or a pre-attachment layout pass at the
+        // final width) keeps the 980pt viewport and renders
+        // scaled down until scrolled.
+        webView.loadWhenAttachedAndSized(service.url)
         return webView
     }
 

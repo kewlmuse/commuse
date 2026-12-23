@@ -7,24 +7,110 @@ import WebKit
 import AppKit
 #endif
 
-/// WKWebView that reports each layout pass, so the model can
-/// hold the initial load until the view has real bounds.
-/// Loading at zero frame (model init, before the sheet or
-/// navigation layout runs) lets WebKit commit the page with
-/// the default 980pt viewport; when the sheet then sizes the
-/// view, the page stays scaled to ~40% width with a grey band
-/// beside it until a scroll forces the zoom to recalculate.
+/// WKWebView that holds its initial load until the view is
+/// attached to a window with stable, non-zero bounds.
+/// Loading earlier lets WebKit commit the page with the
+/// default 980pt viewport; the page then stays scaled to
+/// ~40% width (393/980) with a grey band beside it until a
+/// scroll forces the zoom to recalculate.
+///
+/// Non-zero bounds alone (bb17842) were not enough: during
+/// sheet presentation SwiftUI/UIKit can run a layout pass at
+/// the final width before the view joins the window, and a
+/// cached page commits fast enough to lock in the 980pt
+/// viewport before attachment. After attachment the bounds
+/// do not change, so nothing triggers a viewport recalc —
+/// the shrink came back intermittently, mostly on repeat
+/// (cached) opens. So the gate is: in a window, non-zero
+/// bounds, and the same size seen again on a later pass (or
+/// after a short settle delay), which also rides out
+/// measurement passes at a provisional size.
 final class LayoutNotifyingWebView: WKWebView {
-    var onLayout: (() -> Void)?
+    /// Frame to create the view with: the screen size on iOS,
+    /// so even a load that somehow starts before layout
+    /// commits against a device-width viewport instead of
+    /// the 980pt default. SwiftUI re-sizes the view on its
+    /// first layout pass either way.
+    static var initialFrame: CGRect {
+        #if os(iOS)
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }.first
+        return scene?.screen.bounds
+            ?? CGRect(x: 0, y: 0, width: 390, height: 844)
+        #else
+        return CGRect(x: 0, y: 0, width: 1024, height: 768)
+        #endif
+    }
+
+    private var pendingInitialURL: URL?
+    private var candidateSize: CGSize?
+    private var pendingSince: Date?
+    private var settleCheckScheduled = false
+
+    /// Load `url` once the view is window-attached with
+    /// stable bounds. Skipped if something already loaded
+    /// into the view (fixture previews load HTML right after
+    /// init), so the pending URL never overwrites it.
+    func loadWhenAttachedAndSized(_ url: URL) {
+        pendingInitialURL = url
+        pendingSince = Date()
+        candidateSize = nil
+        tryStartPendingLoad()
+    }
+
+    private func tryStartPendingLoad() {
+        guard let url = pendingInitialURL else { return }
+        guard window != nil,
+              bounds.width > 0, bounds.height > 0 else {
+            candidateSize = nil
+            return
+        }
+        // A size that keeps changing (sheet drag, window
+        // resize) must not hold the load forever.
+        let waitedLong = pendingSince
+            .map { Date().timeIntervalSince($0) > 1.5 } ?? false
+        guard candidateSize == bounds.size || waitedLong else {
+            candidateSize = bounds.size
+            scheduleSettleCheck()
+            return
+        }
+        pendingInitialURL = nil
+        candidateSize = nil
+        pendingSince = nil
+        guard self.url == nil, !isLoading else { return }
+        load(URLRequest(url: url))
+    }
+
+    /// Re-check after a beat: if the size held, it was the
+    /// final one and the load starts even if no further
+    /// layout pass runs.
+    private func scheduleSettleCheck() {
+        guard !settleCheckScheduled else { return }
+        settleCheckScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+            [weak self] in
+            self?.settleCheckScheduled = false
+            self?.tryStartPendingLoad()
+        }
+    }
+
     #if os(iOS)
     override func layoutSubviews() {
         super.layoutSubviews()
-        onLayout?()
+        tryStartPendingLoad()
+    }
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { tryStartPendingLoad() }
     }
     #else
     override func layout() {
         super.layout()
-        onLayout?()
+        tryStartPendingLoad()
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { tryStartPendingLoad() }
     }
     #endif
 }
@@ -258,9 +344,12 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
     @Published var hasLoaded = false
     /// Current page URL, following in-web-view navigation (share sheet).
     @Published var currentURL: URL
-    /// Initial page, loaded only once the web view has been
-    /// laid out with non-zero bounds (see LayoutNotifyingWebView).
-    private var pendingInitialURL: URL?
+    /// Viewport-shrink correction bookkeeping: at most two
+    /// fixes (meta re-assert, then one reload) per committed
+    /// URL, so a page that stays mismatched never loops.
+    private var viewportFixURL: String?
+    private var viewportFixCount = 0
+    private var viewportCheckInFlight = false
     private var cancellables = Set<AnyCancellable>()
 
     /// readerMode: post pages only — inject CSS/JS that hides site
@@ -360,8 +449,9 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
                                           forMainFrameOnly: true)
             config.userContentController.addUserScript(linkScript)
         }
-        self.webView = LayoutNotifyingWebView(frame: .zero,
-                                              configuration: config)
+        self.webView = LayoutNotifyingWebView(
+            frame: LayoutNotifyingWebView.initialFrame,
+            configuration: config)
         // Match the system background so dark mode doesn't flash white
         // while the page loads.
         #if os(iOS)
@@ -389,29 +479,111 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
                 .add(WeakScriptHandler(owner: self), name: "commuseLink")
         }
         webView.allowsBackForwardNavigationGestures = true
-        // Defer the initial load until first real layout: at
-        // init the frame is still zero (the sheet/navigation
-        // layout hasn't run), and a page that commits at zero
-        // frame keeps the default 980pt viewport, rendering
+        // Defer the initial load until the view is attached
+        // to a window with stable bounds (see
+        // LayoutNotifyingWebView): a page that commits before
+        // that keeps the default 980pt viewport, rendering
         // scaled down inside the sized view until scrolled.
-        pendingInitialURL = url
-        (webView as? LayoutNotifyingWebView)?.onLayout = { [weak self] in
-            self?.startPendingLoadIfSized()
-        }
-        startPendingLoadIfSized()
+        (webView as? LayoutNotifyingWebView)?
+            .loadWhenAttachedAndSized(url)
     }
 
-    /// Start the deferred initial load once the web view has
-    /// non-zero bounds. Skipped if something already loaded
-    /// into the view (fixture previews load HTML right after
-    /// init), so the pending URL never overwrites it.
-    private func startPendingLoadIfSized() {
-        guard let url = pendingInitialURL,
-              webView.bounds.width > 0,
-              webView.bounds.height > 0 else { return }
-        pendingInitialURL = nil
-        guard webView.url == nil, !webView.isLoading else { return }
-        webView.load(URLRequest(url: url))
+    /// Belt-and-braces for the 980pt-viewport shrink: if a
+    /// page that declares `width=device-width` still commits
+    /// with an innerWidth far wider than the view (zoomed
+    /// out to ~40%), re-assert its viewport meta to force a
+    /// recalc, and reload once if that does not take. Pages
+    /// without a device-width meta (desktop layouts that
+    /// legitimately render at 980) and pages that declare a
+    /// small initial-scale are left exactly as served.
+    /// Returns true when it reloaded the page.
+    @MainActor
+    @discardableResult
+    func correctViewportIfNeeded() async -> Bool {
+        #if os(iOS)
+        guard !viewportCheckInFlight,
+              webView.bounds.width > 0 else { return false }
+        viewportCheckInFlight = true
+        defer { viewportCheckInFlight = false }
+        let urlString = webView.url?.absoluteString ?? ""
+        if urlString != viewportFixURL {
+            viewportFixURL = urlString
+            viewportFixCount = 0
+        }
+        guard viewportFixCount < 2,
+              await viewportIsShrunk() else { return false }
+        viewportFixCount += 1
+        if viewportFixCount == 1 {
+            // Toggle the meta content and restore the site's
+            // own value: WebKit re-parses the viewport on the
+            // change, reflowing to device width. The restore
+            // keeps viewport-fit etc. exactly as served.
+            _ = try? await webView.evaluateJavaScript("""
+            (function(){var m=document.querySelector(
+              'meta[name="viewport"]');if(!m)return;
+              var orig=m.getAttribute('content');
+              m.setAttribute('content',
+                'width=device-width, initial-scale=1');
+              setTimeout(function(){
+                m.setAttribute('content',orig);},60);})()
+            """)
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard await viewportIsShrunk() else { return false }
+            viewportFixCount += 1
+        }
+        // Still shrunk: reload once, now that the view is
+        // definitely attached and sized. Keep the loading
+        // cover up so the broken scale is not flashed.
+        hasLoaded = false
+        webView.reload()
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    /// True when the committed page's layout viewport is far
+    /// wider than the view despite a device-width meta — the
+    /// 980pt-default shrink, not an intentional scale.
+    @MainActor
+    private func viewportIsShrunk() async -> Bool {
+        #if os(iOS)
+        let probe = """
+        (function(){var m=document.querySelector(
+          'meta[name="viewport"]');
+          return JSON.stringify({w:window.innerWidth,
+            meta:m?m.getAttribute('content'):null});})()
+        """
+        guard let raw = try? await webView
+                .evaluateJavaScript(probe) as? String,
+              let data = raw.data(using: .utf8),
+              let object = try? JSONSerialization
+                .jsonObject(with: data) as? [String: Any],
+              let innerWidth = (object["w"] as? NSNumber)?
+                .doubleValue,
+              let meta = object["meta"] as? String
+        else { return false }
+        let compact = meta.lowercased()
+            .replacingOccurrences(of: " ", with: "")
+        guard compact.contains("width=device-width") else {
+            return false
+        }
+        // A declared small initial-scale is the site's own
+        // choice, not the shrink bug.
+        if let range = compact.range(of: "initial-scale=") {
+            let rest = compact[range.upperBound...]
+            let number = rest.prefix {
+                $0.isNumber || $0 == "."
+            }
+            if let scale = Double(number), scale < 0.9 {
+                return false
+            }
+        }
+        return innerWidth > Double(webView.bounds.width) * 1.5
+            && webView.scrollView.zoomScale < 0.9
+        #else
+        return false
+        #endif
     }
 
     /// Mirror the web view's navigation state via KVO instead of
@@ -974,6 +1146,14 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
                 if state == "interactive" || state == "complete" { break }
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
+            // Fix a 980pt-viewport shrink before revealing, so
+            // the scaled-down page is never shown. A reload
+            // from here re-enters didCommit; the per-URL cap
+            // in correctViewportIfNeeded stops any loop.
+            if await correctViewportIfNeeded() {
+                // Correction reloaded: its didCommit reveals.
+                return
+            }
             try? await Task.sleep(nanoseconds: 600_000_000)
             hasLoaded = true
         }
@@ -985,6 +1165,10 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
         canGoForward = webView.canGoForward
         pageTitle = webView.title ?? ""
         if let url = webView.url { currentURL = url }
+        // Second chance for the viewport-shrink check, in
+        // case the didCommit probe ran before the viewport
+        // meta was parsed. Capped per URL, so no loop.
+        Task { @MainActor in await correctViewportIfNeeded() }
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         isLoading = false
