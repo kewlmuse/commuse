@@ -191,7 +191,8 @@ struct CommunityWebView: View {
         }
         .sheet(isPresented: $showAskAI) {
             AskAISheet(postTitle: shareTitle, postURL: model.currentURL,
-                       extractBody: { await model.extractPostText() })
+                       extractBody: { await model.extractPostText() },
+                       extractImages: { await model.extractPostImages() })
         }
         .sheet(item: $pendingImport) { config in
             SiteConfigImportView(config: config)
@@ -473,6 +474,8 @@ private struct AskAISheet: View {
     /// Extracts visible post text from the live web view;
     /// nil falls back to title + URL only.
     let extractBody: () async -> String?
+    /// Body images + OCR text, for capture-series posts.
+    let extractImages: () async -> (images: [Data], ocr: String)
     @State private var question = ""
     @State private var bodyText: String? = nil
     @State private var extractingBody = true
@@ -488,6 +491,12 @@ private struct AskAISheet: View {
     private var providerRaw = SiteConfigAIProvider.Muse.rawValue
     @State private var aiWebFill: AIWebFill? = nil
     @State private var copied = false
+    @State private var imageData: [Data] = []
+    @State private var ocrText = ""
+    @State private var extractingImages = true
+    @State private var showShare = false
+    @AppStorage("ai.askIncludeImages")
+    private var includeImages = true
 
     private static let presets = ["요약해줘", "사실 확인해줘", "댓글 반응은 어때?"]
 
@@ -521,8 +530,9 @@ private struct AskAISheet: View {
         let ask = trimmed.isEmpty
             ? String(localized: "이 글에 대해 알려줘")
             : trimmed
+        var text: String
         if includeBody, let bodyText, !bodyText.isEmpty {
-            return """
+            text = """
             \(ask)
 
             아래 글 본문을 근거로 답해줘. URL에 직접 접근하지 못할 수 있으니 본문을 우선해줘.
@@ -533,8 +543,19 @@ private struct AskAISheet: View {
             [글 본문]
             \(bodyText)
             """
+        } else {
+            text = "\(ask)\n\n\(postTitle)\n\(postURL.absoluteString)"
         }
-        return "\(ask)\n\n\(postTitle)\n\(postURL.absoluteString)"
+        if includeImages, !imageData.isEmpty {
+            // Share providers get the images attached; web
+            // providers only get text, so OCR rides along and
+            // the note says images exist either way.
+            text += "\n\n[첨부 이미지 \(imageData.count)장 — 캡처 위주 글이면 이미지를 우선 봐줘]"
+            if !ocrText.isEmpty {
+                text += "\n\n\(ocrText)"
+            }
+        }
+        return text
     }
 
     private var bodyStatusText: String {
@@ -576,6 +597,27 @@ private struct AskAISheet: View {
                 Toggle("글 본문 포함", isOn: $includeBody)
                 Text(bodyStatusText)
                     .font(.footnote).foregroundStyle(.secondary)
+                Toggle("본문 이미지 포함", isOn: $includeImages)
+                if extractingImages {
+                    Text("본문 이미지 추출 중…")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else if imageData.isEmpty {
+                    Text("본문 이미지를 찾지 못했습니다.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Text("이미지 \(imageData.count)장 첨부 — 캡처 위주 글도 AI가 볼 수 있습니다.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if includeImages {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(Array(imageData.enumerated()),
+                                        id: \.offset) { _, data in
+                                    thumbnail(data)
+                                }
+                            }
+                        }
+                    }
+                }
                 Picker("AI 선택", selection: Binding(
                     get: { provider },
                     set: { provider = $0 })) {
@@ -586,7 +628,8 @@ private struct AskAISheet: View {
                 }
                 .pickerStyle(.menu)
                 providerActions
-                    .disabled(extractingBody && includeBody)
+                    .disabled((extractingBody && includeBody)
+                              || (extractingImages && includeImages))
                 Spacer()
             }
             .padding()
@@ -602,6 +645,24 @@ private struct AskAISheet: View {
                 bodyText = await extractBody()
                 extractingBody = false
             }
+            .task {
+                let result = await extractImages()
+                imageData = result.images
+                ocrText = result.ocr
+                extractingImages = false
+            }
+            #if os(iOS)
+            .sheet(isPresented: $showShare) {
+                ActivityShareSheet(items: shareItems)
+            }
+            #else
+            .onChange(of: showShare) { _, shown in
+                if shown {
+                    showShare = false
+                    shareOnMac()
+                }
+            }
+            #endif
             .sheet(item: $aiWebFill) { fill in
                 AIChatWebView(service: fill.service,
                               fillText: fill.text,
@@ -617,11 +678,53 @@ private struct AskAISheet: View {
         #endif
     }
 
+    /// Text + attached body images, shared together so
+    /// Muse / ChatGPT / Claude receive the captures.
+    private var shareItems: [Any] {
+        var items: [Any] = [composedText]
+        if includeImages {
+            for data in imageData {
+                #if os(iOS)
+                if let image = UIImage(data: data) { items.append(image) }
+                #else
+                if let image = NSImage(data: data) { items.append(image) }
+                #endif
+            }
+        }
+        return items
+    }
+
+    @ViewBuilder
+    private func thumbnail(_ data: Data) -> some View {
+        #if os(iOS)
+        if let image = UIImage(data: data) {
+            Image(uiImage: image).resizable().scaledToFill()
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+        #else
+        if let image = NSImage(data: data) {
+            Image(nsImage: image).resizable().scaledToFill()
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+        #endif
+    }
+
+    #if os(macOS)
+    private func shareOnMac() {
+        guard let view = NSApp.keyWindow?.contentView else { return }
+        NSSharingServicePicker(items: shareItems)
+            .show(relativeTo: view.bounds, of: view,
+                  preferredEdge: .minY)
+    }
+    #endif
+
     @ViewBuilder
     private var providerActions: some View {
         switch provider {
         case .Muse:
-            ShareLink(item: composedText) {
+            Button { showShare = true } label: {
                 Label("Muse에게 보내기", systemImage: "sparkles")
                     .frame(maxWidth: .infinity)
             }
@@ -629,7 +732,7 @@ private struct AskAISheet: View {
             Text("공유 시트에서 Muse를 고르면 질문이 입력란에 채워집니다.")
                 .font(.footnote).foregroundStyle(.secondary)
         case .subscriptionApps:
-            ShareLink(item: composedText) {
+            Button { showShare = true } label: {
                 Label("구독 앱으로 보내기", systemImage: "sparkles")
                     .frame(maxWidth: .infinity)
             }

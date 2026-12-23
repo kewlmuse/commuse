@@ -144,11 +144,20 @@ marked), the sheet shows how many characters were extracted, and a
 — drops it back to title + URL only. If extraction yields no usable
 text, the sheet says so and sends title + URL.
 
+Many posts are a series of video captures with almost no text, so
+Ask AI also extracts the visible body images (large, non-hidden
+images only, up to 10): share-sheet providers (Muse, ChatGPT,
+Claude apps) receive them as attachments with the question, and
+on-device OCR text (Vision, Korean + English) rides along in the
+prompt for web providers whose composer only takes text. A
+"본문 이미지 포함" toggle controls this; the sheet shows thumbnails
+and the attached count.
+
 Limits: extraction is rendered text, not a semantic parse — ad text,
 reaction counts, and (with reader mode off) site navigation can ride
 along; comments are included only as far as they are loaded on the
-page; image content itself is not sent, only alt text and URLs the
-AI may still be unable to fetch.
+page; images below the size floor or behind lazy-load placeholders
+can be missed, and OCR is only as good as the capture.
 
 ## Providers
 

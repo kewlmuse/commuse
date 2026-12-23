@@ -6041,6 +6041,50 @@
           }
         }
       }
+    },
+    "본문 이미지 포함": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include post images"
+          }
+        }
+      }
+    },
+    "본문 이미지 추출 중…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extracting post images…"
+          }
+        }
+      }
+    },
+    "본문 이미지를 찾지 못했습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No post images found."
+          }
+        }
+      }
+    },
+    "이미지 %lld장 첨부 — 캡처 위주 글도 AI가 볼 수 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld images attached — the AI can see capture-heavy posts too."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

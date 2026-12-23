@@ -1,5 +1,7 @@
 import Combine
+import ImageIO
 import SwiftUI
+import Vision
 import WebKit
 #if os(macOS)
 import AppKit
@@ -596,6 +598,93 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
             text = String(text.prefix(cap)) + "\n…(이하 생략)"
         }
         return text
+    }
+
+
+    /// Body images of the loaded post, for Ask AI: many posts
+    /// are a series of video captures with almost no text, so
+    /// text extraction alone gives the AI nothing. Returns the
+    /// downloaded image data (share-sheet attachment for
+    /// Muse / ChatGPT / Claude apps) plus on-device OCR text
+    /// (for web providers, whose composer only takes text).
+    /// Visible, large images only — avatars, icons and ad
+    /// creatives are filtered by size and reader-hidden
+    /// ancestors; capped at 10 images / 8 MB each.
+    func extractPostImages() async -> (images: [Data], ocr: String) {
+        let js = #"""
+        (function(){
+          var seen={}, out=[];
+          Array.from(document.images||[]).forEach(function(img){
+            var src=img.currentSrc||img.src;
+            if(!src||seen[src]) return;
+            var r=img.getBoundingClientRect();
+            if(r.width<200||r.height<120) return;
+            var el=img, hidden=false;
+            while(el){var st=getComputedStyle(el);
+              if(st.display==="none"||st.visibility==="hidden"){hidden=true;break;}
+              el=el.parentElement;}
+            if(hidden) return;
+            seen[src]=1; out.push(src);
+          });
+          return out.slice(0,10);
+        })();
+        """#
+        guard let urls = try? await webView.evaluateJavaScript(js) as? [String]
+        else { return ([], "") }
+        let cookies = await webView.configuration.websiteDataStore
+            .httpCookieStore.allCookies()
+        var images: [Data] = []
+        var ocrParts: [String] = []
+        for string in urls {
+            guard let url = URL(string: string),
+                  url.scheme == "http" || url.scheme == "https"
+            else { continue }
+            var request = URLRequest(url: url)
+            request.setValue(currentURL.absoluteString,
+                             forHTTPHeaderField: "Referer")
+            let host = url.host ?? ""
+            let jar = cookies.filter {
+                host == $0.domain || host.hasSuffix("." + $0.domain)
+                    || $0.domain.hasPrefix(".")
+                        && host.hasSuffix($0.domain)
+            }
+            for (field, value) in HTTPCookie.requestHeaderFields(with: jar) {
+                request.setValue(value, forHTTPHeaderField: field)
+            }
+            guard let (data, response) = try? await URLSession.shared
+                    .data(for: request),
+                  (response as? HTTPURLResponse)?.statusCode == 200,
+                  data.count <= 8_000_000,
+                  CGImageSourceCreateWithData(data as CFData, nil) != nil
+            else { continue }
+            images.append(data)
+            if let text = Self.recognizeText(in: data), !text.isEmpty {
+                ocrParts.append("[이미지 \(images.count) OCR]\n\(text)")
+            }
+        }
+        var ocr = ocrParts.joined(separator: "\n\n")
+        if ocr.count > 8000 {
+            ocr = String(ocr.prefix(8000)) + "\n…(이하 생략)"
+        }
+        return (images, ocr)
+    }
+
+    /// On-device OCR (Vision) for capture-series posts.
+    private static func recognizeText(in data: Data) -> String? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else { return nil }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["ko-KR", "en-US"]
+        request.usesLanguageCorrection = true
+        let handler = VNImageRequestHandler(cgImage: image, options: [:])
+        guard (try? handler.perform([request])) != nil,
+              let observations = request.results else { return nil }
+        let lines = observations.compactMap {
+            $0.topCandidates(1).first?.string
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
     /// Toolbar toggle: apply/remove reader hiding in place, no
