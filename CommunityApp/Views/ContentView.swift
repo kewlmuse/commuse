@@ -1538,6 +1538,12 @@ enum TabBarSettings {
 /// Settings tab: community list display toggles and the AI
 /// provider visibility toggles.
 struct SettingsView: View {
+    @Environment(\.appTheme) private var theme
+    @AppStorage(ForumListDisplaySettings.showIconKey)
+    private var showForumIcon = true
+    @AppStorage(ForumListDisplaySettings.iconStyleKey)
+    private var forumIconStyle =
+        ForumListDisplaySettings.defaultIconStyle
     @AppStorage(AIProviderVisibility.storageKey)
     private var hiddenRaw = ""
     @AppStorage(CommunityListSettings.showEditButtonKey)
@@ -1650,6 +1656,18 @@ struct SettingsView: View {
                     Toggle("즐겨찾기 아닌 목록 표시",
                            isOn: $showNonFavorites)
                     Toggle("설명 표시", isOn: $showDescription)
+                }
+                Section("게시판 목록") {
+                    // Same keys as the forum-list half sheet's
+                    // eye tab; a theme-specified icon toggle
+                    // shows its effective value disabled, as
+                    // in the sheet.
+                    Toggle("아이콘 표시", isOn: Binding(
+                        get: { theme.showForumIcon ?? showForumIcon },
+                        set: { showForumIcon = $0 }))
+                        .disabled(theme.showForumIcon != nil)
+                    ForumIconStylePicker(
+                        selection: $forumIconStyle)
                 }
                 Section("즐겨찾기 · 기록") {
                     Button {

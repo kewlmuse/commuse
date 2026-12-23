@@ -23,6 +23,8 @@ struct ForumListView: View {
     @State private var signedIn = false
     @AppStorage(ForumListDisplaySettings.showIconKey)
     private var showIcon = true
+    @AppStorage(ForumListDisplaySettings.iconStyleKey)
+    private var iconStyle = ForumListDisplaySettings.defaultIconStyle
     @AppStorage(ForumListDisplaySettings.showStarKey)
     private var showStar = true
     @AppStorage(ForumListDisplaySettings.showChevronKey)
@@ -340,18 +342,25 @@ struct ForumListView: View {
         .task { signedIn = await SiteAuth.isSignedIn(community: community) }
     }
 
+    /// The chosen forum icon; the dot style renders small
+    /// so it reads as a bullet, not a filled circle.
+    private var forumIcon: some View {
+        let symbol = ForumListDisplaySettings.symbol(for: iconStyle)
+        return Image(systemName: symbol)
+            .font(symbol == "circle.fill" ? .caption2 : nil)
+            .foregroundStyle(theme.accent ?? Color.accentColor)
+    }
+
     @ViewBuilder
     private func rowLabel(_ forum: Forum) -> some View {
         HStack(spacing: theme.widgetSpacing) {
             if effectiveShowIcon, theme.forumIconPosition != "trailing" {
-                Image(systemName: "list.bullet")
-                    .foregroundStyle(theme.accent ?? Color.accentColor)
+                forumIcon
             }
             Text(forum.name)
                 .themedText("forumName", base: theme.titleBaseStyle)
             if effectiveShowIcon, theme.forumIconPosition == "trailing" {
-                Image(systemName: "list.bullet")
-                    .foregroundStyle(theme.accent ?? Color.accentColor)
+                forumIcon
             }
         }
     }
@@ -491,8 +500,47 @@ struct ForumListView: View {
 /// persisted in UserDefaults; all default to shown.
 enum ForumListDisplaySettings {
     static let showIconKey = "forumList.showIcon"
+    static let iconStyleKey = "forumList.iconStyle"
     static let showStarKey = "forumList.showStar"
     static let showChevronKey = ListDisplaySettings.showChevronKey
+
+    /// Forum row icon choices (SF Symbol name, label key).
+    /// The stored value is the symbol name itself, so an
+    /// unknown value (older/newer build) falls back to the
+    /// default instead of rendering a missing symbol.
+    static let defaultIconStyle = "list.bullet"
+    static let iconStyles: [(symbol: String, label: String)] = [
+        ("list.bullet", "목록 모양"),
+        ("folder", "폴더"),
+        ("bubble.left", "말풍선"),
+        ("number", "해시"),
+        ("circle.fill", "점"),
+    ]
+    static func symbol(for style: String) -> String {
+        iconStyles.contains { $0.symbol == style }
+            ? style : defaultIconStyle
+    }
+}
+
+/// Forum icon picker shared by the forum-list half sheet
+/// (eye tab) and Settings → 게시판 목록. Bound to the same
+/// AppStorage key the rows read, so the list behind the
+/// half sheet updates as the choice changes.
+struct ForumIconStylePicker: View {
+    @Binding var selection: String
+
+    var body: some View {
+        Picker("게시판 아이콘", selection: Binding(
+            get: { ForumListDisplaySettings.symbol(for: selection) },
+            set: { selection = $0 })) {
+            ForEach(ForumListDisplaySettings.iconStyles,
+                    id: \.symbol) { style in
+                Label(LocalizedStringKey(style.label),
+                      systemImage: style.symbol)
+                    .tag(style.symbol)
+            }
+        }
+    }
 }
 
 /// List display settings shared by every list. The key keeps
@@ -568,6 +616,8 @@ struct ForumListCustomizationSheet: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(ForumListDisplaySettings.showIconKey)
     private var showIcon = true
+    @AppStorage(ForumListDisplaySettings.iconStyleKey)
+    private var iconStyle = ForumListDisplaySettings.defaultIconStyle
     @AppStorage(ForumListDisplaySettings.showStarKey)
     private var showStar = true
     @AppStorage(ForumListDisplaySettings.showChevronKey)
@@ -601,6 +651,7 @@ struct ForumListCustomizationSheet: View {
                         get: { theme.showForumIcon ?? showIcon },
                         set: { showIcon = $0 }))
                         .disabled(theme.showForumIcon != nil)
+                    ForumIconStylePicker(selection: $iconStyle)
                     Toggle("즐겨찾기 별 표시", isOn: Binding(
                         get: { theme.showFavoriteStar ?? showStar },
                         set: { showStar = $0 }))
