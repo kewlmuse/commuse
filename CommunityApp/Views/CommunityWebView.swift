@@ -961,7 +961,27 @@ struct CompareWebSheet: View {
             // it resized the web view mid-load, one more
             // bounds change while the page commits.
             ZStack(alignment: .top) {
-                WebView(model: model)
+                ZStack {
+                    WebView(model: model)
+                    // Cover until the first load reveals (same
+                    // as the post view): without it a page
+                    // that commits at the 980pt viewport is
+                    // shown shrunk while the shrink corrector
+                    // re-asserts the meta or reloads.
+                    #if os(iOS)
+                    Color(uiColor: .systemBackground)
+                        .opacity(model.hasLoaded ? 0 : 1)
+                        .animation(.easeOut(duration: 0.25),
+                                   value: model.hasLoaded)
+                        .allowsHitTesting(false)
+                    #else
+                    Color(nsColor: .windowBackgroundColor)
+                        .opacity(model.hasLoaded ? 0 : 1)
+                        .animation(.easeOut(duration: 0.25),
+                                   value: model.hasLoaded)
+                        .allowsHitTesting(false)
+                    #endif
+                }
                 if model.isLoading {
                     ProgressView().progressViewStyle(.linear)
                 }

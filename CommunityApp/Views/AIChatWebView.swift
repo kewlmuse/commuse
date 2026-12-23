@@ -297,6 +297,16 @@ struct AIChatWebRepresentable: AIChatWebRepresentableBase {
             + "AppleWebKit/605.1.15 (KHTML, like Gecko) "
             + "Version/18.0 Mobile/15E148 Safari/604.1"
         model.webView = webView
+        // Same 980pt-viewport shrink correction as the
+        // post/compare web views: this view had the load
+        // gate but no correction, so a shrunk ChatGPT/Gemini
+        // page stayed shrunk. Bounds changes (sheet detent,
+        // rotation) re-check after settling.
+        let corrector = ViewportShrinkCorrector(webView: webView)
+        coordinator.viewportCorrector = corrector
+        webView.onBoundsSizeChanged = { _ in
+            Task { @MainActor in corrector.boundsSizeChanged() }
+        }
         // Defer the initial load until the view is attached
         // to a window with stable bounds: committing earlier
         // (zero frame, or a pre-attachment layout pass at the
@@ -322,11 +332,23 @@ struct AIChatWebRepresentable: AIChatWebRepresentableBase {
     final class Coordinator: NSObject, WKNavigationDelegate,
                              WKScriptMessageHandler {
         let model: AIChatWebModel
+        var viewportCorrector: ViewportShrinkCorrector?
         init(model: AIChatWebModel) { self.model = model }
+
+        func webView(_ webView: WKWebView,
+                     didCommit navigation: WKNavigation!) {
+            Task { @MainActor in
+                await viewportCorrector?.correctIfNeeded()
+            }
+        }
 
         func webView(_ webView: WKWebView,
                      didFinish navigation: WKNavigation!) {
             model.pageDidFinish(url: webView.url)
+            Task { @MainActor in
+                await viewportCorrector?.correctIfNeeded()
+                viewportCorrector?.scheduleDelayedChecks()
+            }
         }
 
         func userContentController(
