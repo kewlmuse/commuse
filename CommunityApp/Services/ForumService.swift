@@ -2005,8 +2005,21 @@ final class ForumService {
     private let boardLabels: Set<String> = [
         "자유", "새소식", "소식", "사용기", "알뜰", "알뜰구매", "강좌", "팁",
         "질문", "나눔", "갤러리", "주식", "굴러", "경로", "음악", "AI",
-        "자유게시판", "새로운 소식", "질문과 답변", "공지", "홍보",
+        "자유게시판", "새로운 소식", "질문과 답변", "공지", "홍보", "필독",
+        // Damoang category prefixes (말머리) that are not board
+        // names: the title is the segment right after them. Without
+        // these, title selection fell back to the longest segment
+        // and a last-comment segment ("앙팡 · 12/22 23:03") beat a
+        // short real title (AI당, 2026-12-23).
+        "잡담", "정보",
     ]
+
+    /// A last-comment segment ("앙팡 · 12/22 23:03") — meta, never
+    /// the title, however long it is.
+    private func isLastCommentSegment(_ text: String) -> Bool {
+        text.range(of: "·\\s*\\d{1,2}/\\d{1,2}\\s+\\d{1,2}:\\d{2}$",
+                   options: .regularExpression) != nil
+    }
 
     /// Every string that can appear as a board-name segment in a post
     /// row: the short labels above plus Damoang's full board names.
@@ -2341,11 +2354,25 @@ final class ForumService {
         // this one. Only exact post URLs are checked: board pages,
         // aggregate pages, external links, and any other shape return
         // nil from damoangPostBoardSlug and are never dropped.
-        if let forumSlug,
+        // Global notices pinned on every board link to the notice
+        // board, not this one — they are part of this list, not
+        // cross-board widget rows (소모임 관리자 페이지 안내 /
+        // [긴급] 뮤즈… on AI당, 2026-12-23). Notice rows are exempt
+        // from the URL and label checks below.
+        let isNoticeRow = segments.contains("공지") || segments.contains("필독")
+            || segments.contains { $0.hasPrefix("[긴급]") || $0.hasPrefix("[공지]") || $0.hasPrefix("[알림]") }
+        if !isNoticeRow, let forumSlug,
            let postSlug = damoangPostBoardSlug(from: url),
            postSlug != forumSlug {
             return nil
         }
+        // A post URL on this very board proves the row is ours, so
+        // the label checks below must not drop it: Damoang category
+        // prefixes (말머리) reuse board-label words — an AI당 post
+        // categorized 사용기/질문/강좌, or a notice mentioning 소모임,
+        // was dropped as a cross-board widget row (2026-12-23).
+        let isOwnBoardPost = isNoticeRow || (forumSlug != nil
+            && damoangPostBoardSlug(from: url) == forumSlug)
         // Cross-board widget rows: Damoang's board pages include a
         // "최근 소모임 이야기" widget whose rows link to OTHER boards'
         // posts and carry that board's name as a segment — AFTER the
@@ -2360,7 +2387,7 @@ final class ForumService {
         // label (which sits before the title, ahead of the author)
         // shields it even if the author's name happens to match another
         // board's name.
-        if let ownLabels,
+        if !isOwnBoardPost, let ownLabels,
            let label = segments.first(where: { boardLabelVocabulary.contains($0) }),
            !ownLabels.contains(label) {
             return nil
@@ -2380,7 +2407,7 @@ final class ForumService {
         // is the author nickname, and nicknames such as "AI" or "Rock"
         // are in the vocabulary, so applying this there could drop
         // genuine posts.
-        if let ownLabels,
+        if !isOwnBoardPost, let ownLabels,
            normalizedHost(url) == "damoang.net",
            segments.first(where: { boardLabelVocabulary.contains($0) }) == nil {
             let firstMeaningful = link.followingText.split(separator: " ").map(String.init).first { token in
@@ -2396,8 +2423,7 @@ final class ForumService {
         }
         // Some Damoang notices carry no 공지 segment, only a bracketed
         // title prefix ("[긴급] 뮤즈 등 초대·추천 코드는…").
-        let isNotice = segments.contains("공지")
-            || segments.contains { $0.hasPrefix("[긴급]") || $0.hasPrefix("[공지]") }
+        let isNotice = isNoticeRow
 
         // Likes: the first segment that is a pure integer of 1–4 digits
         // (Damoang's heart count, e.g. "187"). Never strip a leading
@@ -2436,7 +2462,8 @@ final class ForumService {
                 // pure number nor a date, so without the views check
                 // it was picked as the title whenever the real title
                 // was skipped (공감글, 2026-12-15).
-                if isCommentCountSegment(text) || isViewsLike(text) || isDateSegment(text) {
+                if isCommentCountSegment(text) || isViewsLike(text) || isDateSegment(text)
+                    || isLastCommentSegment(text) {
                     break
                 }
                 let repeatsLater = segments[(candidate + 1)...].contains(text)
@@ -2461,7 +2488,8 @@ final class ForumService {
                 if segment == "공지" || segment == "홍보" || segment == "N" { continue }
                 if boardLabels.contains(segment) { continue }
                 if isPureNumber(segment) || isDateSegment(segment)
-                    || isViewsLike(segment) || isCommentCountSegment(segment) { continue }
+                    || isViewsLike(segment) || isCommentCountSegment(segment)
+                    || isLastCommentSegment(segment) { continue }
                 if segment.count > bestLength {
                     bestLength = segment.count
                     titleIndex = index
