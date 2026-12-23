@@ -500,6 +500,21 @@ private struct AskAISheet: View {
 
     private static let presets = ["요약해줘", "사실 확인해줘", "댓글 반응은 어때?"]
 
+    @ViewBuilder
+    private var presetChips: some View {
+        ForEach(Self.presets, id: \.self) { preset in
+            Button {
+                question = NSLocalizedString(preset, comment: "Ask AI preset")
+            } label: {
+                Text(LocalizedStringKey(preset))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(Color.accentColor.opacity(0.15)))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
     /// Share-based providers the user has not hidden in
     /// Settings; Muse as the fallback if all four are hidden
     /// (the visibility list only guarantees one of the full
@@ -570,6 +585,10 @@ private struct AskAISheet: View {
 
     var body: some View {
         NavigationStack {
+            // Scrollable: at large Dynamic Type the fixed VStack
+            // overflowed the sheet, clipping the title/chips and
+            // hiding the send button behind the keyboard.
+            ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text(postTitle)
                     .font(.headline)
@@ -579,20 +598,11 @@ private struct AskAISheet: View {
                     .lineLimit(3...6)
                     .textFieldStyle(.roundedBorder)
                     .focused($questionFocused)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(Self.presets, id: \.self) { preset in
-                            Button {
-                                question = NSLocalizedString(preset, comment: "Ask AI preset")
-                            } label: {
-                                Text(LocalizedStringKey(preset))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 6)
-                                    .background(Capsule().fill(Color.accentColor.opacity(0.15)))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
+                // Wrap instead of horizontal scroll so chips are
+                // never clipped at large text sizes.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { presetChips }
+                    VStack(alignment: .leading, spacing: 8) { presetChips }
                 }
                 Toggle("글 본문 포함", isOn: $includeBody)
                 Text(bodyStatusText)
@@ -618,21 +628,29 @@ private struct AskAISheet: View {
                         }
                     }
                 }
-                Picker("AI 선택", selection: Binding(
-                    get: { provider },
-                    set: { provider = $0 })) {
-                    ForEach(providers) { provider in
-                        Text(LocalizedStringKey(provider.rawValue))
-                            .tag(provider)
-                    }
-                }
-                .pickerStyle(.menu)
-                providerActions
-                    .disabled((extractingBody && includeBody)
-                              || (extractingImages && includeImages))
-                Spacer()
             }
             .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            // Provider + send stay pinned above the keyboard.
+            .safeAreaInset(edge: .bottom) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Picker("AI 선택", selection: Binding(
+                        get: { provider },
+                        set: { provider = $0 })) {
+                        ForEach(providers) { provider in
+                            Text(LocalizedStringKey(provider.rawValue))
+                                .tag(provider)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    providerActions
+                        .disabled((extractingBody && includeBody)
+                                  || (extractingImages && includeImages))
+                }
+                .padding()
+                .background(.bar)
+            }
             .navigationTitle("AI에게 묻기")
             .inlineTitleDisplayMode()
             .toolbar {

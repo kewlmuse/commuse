@@ -14,7 +14,7 @@ import AppKit
 /// the default 980pt viewport; when the sheet then sizes the
 /// view, the page stays scaled to ~40% width with a grey band
 /// beside it until a scroll forces the zoom to recalculate.
-private final class LayoutNotifyingWebView: WKWebView {
+final class LayoutNotifyingWebView: WKWebView {
     var onLayout: (() -> Void)?
     #if os(iOS)
     override func layoutSubviews() {
