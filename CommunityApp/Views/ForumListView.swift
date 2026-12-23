@@ -58,8 +58,6 @@ struct ForumListView: View {
         theme.showListChevron ?? showChevron
     }
     @State private var editingForum: Forum?
-    @State private var editName = ""
-    @State private var editFavorite = false
 
     private var isEditing: Bool {
         #if os(iOS)
@@ -266,24 +264,18 @@ struct ForumListView: View {
             LoginSheetView(community: community)
         }
         .sheet(item: $editingForum) { forum in
-            NavigationStack {
-                Form {
-                    TextField("이름", text: $editName)
-                    Toggle("즐겨찾기", isOn: $editFavorite)
-                }
-                .navigationTitle("게시판 편집")
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("취소") { editingForum = nil }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("저장") {
-                            forumStore.rename(forum, to: editName)
-                            forumStore.setFavorite(forum, isFavorite: editFavorite)
-                            editingForum = nil
-                        }.disabled(editName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                }
+            // Own-state sheet: parent @State set just before
+            // presentation was captured empty by sheet(item:),
+            // leaving 저장 disabled with the name filled in.
+            EditForumView(
+                forum: forum,
+                isFavorite: forumStore.isFavorite(forum),
+                icon: forumStore.iconOverride(for: forum) ?? "default"
+            ) { name, isFavorite, icon in
+                forumStore.rename(forum, to: name)
+                forumStore.setFavorite(forum, isFavorite: isFavorite)
+                forumStore.setIcon(
+                    icon == "default" ? nil : icon, for: forum)
             }
             .mediumSheet()
         }
@@ -342,32 +334,44 @@ struct ForumListView: View {
         .task { signedIn = await SiteAuth.isSignedIn(community: community) }
     }
 
-    /// The chosen forum icon; the dot style renders small
-    /// so it reads as a bullet, not a filled circle.
-    private var forumIcon: some View {
-        let symbol = ForumListDisplaySettings.symbol(for: iconStyle)
-        return Image(systemName: symbol)
-            .font(symbol == "circle.fill" ? .caption2 : nil)
-            .foregroundStyle(theme.accent ?? Color.accentColor)
+    /// This forum's icon symbol: its own override when set,
+    /// otherwise the global style; nil hides the icon (the
+    /// "none" override, or icons turned off globally/theme).
+    private func iconSymbol(for forum: Forum) -> String? {
+        guard effectiveShowIcon else { return nil }
+        switch forumStore.iconOverride(for: forum) {
+        case "none": return nil
+        case let symbol?: return ForumListDisplaySettings.symbol(for: symbol)
+        case nil: return ForumListDisplaySettings.symbol(for: iconStyle)
+        }
+    }
+
+    /// The forum icon; the dot style renders small so it
+    /// reads as a bullet, not a filled circle.
+    @ViewBuilder
+    private func forumIcon(_ forum: Forum) -> some View {
+        if let symbol = iconSymbol(for: forum) {
+            Image(systemName: symbol)
+                .font(symbol == "circle.fill" ? .caption2 : nil)
+                .foregroundStyle(theme.accent ?? Color.accentColor)
+        }
     }
 
     @ViewBuilder
     private func rowLabel(_ forum: Forum) -> some View {
         HStack(spacing: theme.widgetSpacing) {
-            if effectiveShowIcon, theme.forumIconPosition != "trailing" {
-                forumIcon
+            if theme.forumIconPosition != "trailing" {
+                forumIcon(forum)
             }
             Text(forum.name)
                 .themedText("forumName", base: theme.titleBaseStyle)
-            if effectiveShowIcon, theme.forumIconPosition == "trailing" {
-                forumIcon
+            if theme.forumIconPosition == "trailing" {
+                forumIcon(forum)
             }
         }
     }
 
     private func startEditing(_ forum: Forum) {
-        editName = forum.name
-        editFavorite = forumStore.isFavorite(forum)
         editingForum = forum
     }
 
@@ -417,6 +421,28 @@ struct ForumListView: View {
             }
         }
         .themedListRow()
+        .contextMenu {
+            Button(action: { startEditing(forum) }) {
+                Label("게시판 편집", systemImage: "pencil")
+            }
+            Menu {
+                Button(action: { forumStore.setIcon(nil, for: forum) }) {
+                    Label("기본", systemImage: ForumListDisplaySettings.symbol(for: iconStyle))
+                }
+                ForEach(ForumListDisplaySettings.individualIcons,
+                        id: \.symbol) { style in
+                    Button(action: { forumStore.setIcon(style.symbol, for: forum) }) {
+                        Label(LocalizedStringKey(style.label),
+                              systemImage: style.symbol)
+                    }
+                }
+                Button(action: { forumStore.setIcon("none", for: forum) }) {
+                    Label("숨김", systemImage: "eye.slash")
+                }
+            } label: {
+                Label("아이콘 선택", systemImage: "photo.on.rectangle")
+            }
+        }
         .swipeActions(edge: .leading) {
             Button(action: { forumStore.toggleFavorite(forum) }) {
                 Label(forumStore.isFavorite(forum) ? LocalizedStringKey("즐겨찾기 해제") : LocalizedStringKey("즐겨찾기"), systemImage: "star")
@@ -496,6 +522,52 @@ struct ForumListView: View {
     }
 }
 
+/// Forum edit sheet with its own state initialized from the
+/// forum being edited. Icon selection is "default" (global
+/// style), "none" (hidden), or an SF Symbol name.
+private struct EditForumView: View {
+    let forum: Forum
+    let onSave: (String, Bool, String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var isFavorite: Bool
+    @State private var icon: String
+
+    init(forum: Forum, isFavorite: Bool, icon: String,
+         onSave: @escaping (String, Bool, String) -> Void) {
+        self.forum = forum
+        self.onSave = onSave
+        _name = State(initialValue: forum.name)
+        _isFavorite = State(initialValue: isFavorite)
+        _icon = State(initialValue: icon)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("이름", text: $name)
+                Toggle("즐겨찾기", isOn: $isFavorite)
+                Section("게시판 아이콘") {
+                    ForumIconGridPicker(selection: $icon)
+                }
+            }
+            .navigationTitle("게시판 편집")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("취소") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("저장") {
+                        onSave(name, isFavorite, icon)
+                        dismiss()
+                    }.disabled(name.trimmingCharacters(
+                        in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+}
+
 /// Forum list row display toggles (toolbar menu),
 /// persisted in UserDefaults; all default to shown.
 enum ForumListDisplaySettings {
@@ -516,8 +588,33 @@ enum ForumListDisplaySettings {
         ("number", "해시"),
         ("circle.fill", "점"),
     ]
+    /// Wider choices for a single forum's own icon (edit sheet
+    /// grid and the row context menu). Includes the global
+    /// styles first, so a per-forum pick can match them.
+    static let individualIcons: [(symbol: String, label: String)] = iconStyles + [
+        ("star", "별"),
+        ("heart", "하트"),
+        ("flame", "불꽃"),
+        ("megaphone", "확성기"),
+        ("questionmark.circle", "물음표"),
+        ("book", "책"),
+        ("gamecontroller", "게임"),
+        ("music.note", "음악"),
+        ("photo", "사진"),
+        ("video", "영상"),
+        ("cart", "장바구니"),
+        ("briefcase", "가방"),
+        ("graduationcap", "학사모"),
+        ("cpu", "칩"),
+        ("leaf", "잎"),
+        ("globe", "지구본"),
+        ("person.2", "사람"),
+        ("calendar", "달력"),
+        ("bell", "종"),
+        ("wrench.and.screwdriver", "도구"),
+    ]
     static func symbol(for style: String) -> String {
-        iconStyles.contains { $0.symbol == style }
+        individualIcons.contains { $0.symbol == style }
             ? style : defaultIconStyle
     }
 }
@@ -540,6 +637,58 @@ struct ForumIconStylePicker: View {
                     .tag(style.symbol)
             }
         }
+    }
+}
+
+/// Per-forum icon grid for the forum edit sheet. Selection is
+/// "default" (global style), "none" (hidden), or a symbol name;
+/// the chosen cell is ringed in the accent color.
+struct ForumIconGridPicker: View {
+    @Binding var selection: String
+
+    private var choices: [(value: String, symbol: String, label: String)] {
+        [("default", "arrow.uturn.backward", "기본")]
+            + ForumListDisplaySettings.individualIcons
+                .map { ($0.symbol, $0.symbol, $0.label) }
+            + [("none", "eye.slash", "숨김")]
+    }
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 56), spacing: 8)],
+                  spacing: 8) {
+            ForEach(choices, id: \.value) { choice in
+                Button { selection = choice.value } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: choice.symbol)
+                            .font(choice.symbol == "circle.fill"
+                                  ? .caption2 : .title3)
+                        Text(LocalizedStringKey(choice.label))
+                            .font(.caption2)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background {
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(selection == choice.value
+                                  ? Color.accentColor.opacity(0.15)
+                                  : Color.clear)
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(selection == choice.value
+                                    ? Color.accentColor : Color.clear,
+                                    lineWidth: 2)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(LocalizedStringKey(choice.label))
+                .accessibilityAddTraits(selection == choice.value
+                                        ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 

@@ -1266,7 +1266,20 @@ struct FavoriteForumsView: View {
                             Section {
                                 ForEach(section.forums) { forum in
                                     ListChevronNavigationLink(destination: PostListView(forum: forum)) {
-                                        if showStar {
+                                        // A per-forum icon wins over
+                                        // the star; "none" hides both.
+                                        if let icon = forumStore.iconOverride(for: forum) {
+                                            if icon == "none" {
+                                                Text(forum.name)
+                                                    .themedText("forumName", base: .body,
+                                                                baseColor: .primary)
+                                            } else {
+                                                Label(forum.name,
+                                                      systemImage: ForumListDisplaySettings.symbol(for: icon))
+                                                    .themedText("forumName", base: .body,
+                                                                baseColor: .primary)
+                                            }
+                                        } else if showStar {
                                             Label(forum.name, systemImage: "star.fill")
                                                 .themedText("forumName", base: .body,
                                                             baseColor: .primary)

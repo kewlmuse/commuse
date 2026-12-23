@@ -14,6 +14,7 @@ import Foundation
 ///   forums.order.v1     — [community URL: [forum URL]] custom display order (flat, across groups)
 ///   forums.names.v1     — [forum URL: custom name]
 ///   forums.favorites.v1 — [forum URL] favorite forums
+///   forums.icons.v1     — [forum URL: SF Symbol name, or "none"] per-forum icon override
 @MainActor
 final class ForumStore: ObservableObject {
     private let cacheKey = "forums.cache.v2"
@@ -21,6 +22,7 @@ final class ForumStore: ObservableObject {
     private let orderKey = "forums.order.v1"
     private let namesKey = "forums.names.v1"
     private let favoritesKey = "forums.favorites.v1"
+    private let iconsKey = "forums.icons.v1"
 
     struct CachedForums: Codable {
         let groups: [ForumGroup]
@@ -48,6 +50,13 @@ final class ForumStore: ObservableObject {
     @Published var favorites: Set<String> {
         didSet { save(Array(favorites), forKey: favoritesKey) }
     }
+    /// Per-forum icon overrides, keyed by forum URL. The value is an
+    /// SF Symbol name, or "none" to hide this forum's icon; a forum
+    /// with no entry follows the global forum icon style. Like names,
+    /// entries are not pruned when a forum disappears from extraction.
+    @Published var icons: [String: String] {
+        didSet { save(icons, forKey: iconsKey) }
+    }
 
     init() {
         cache = Self.load([String: CachedForums].self, forKey: cacheKey) ?? [:]
@@ -55,6 +64,7 @@ final class ForumStore: ObservableObject {
         order = Self.load([String: [String]].self, forKey: orderKey) ?? [:]
         names = Self.load([String: String].self, forKey: namesKey) ?? [:]
         favorites = Set(Self.load([String].self, forKey: favoritesKey) ?? [])
+        icons = Self.load([String: String].self, forKey: iconsKey) ?? [:]
     }
 
     private static func load<T: Decodable>(_ type: T.Type, forKey key: String) -> T? {
@@ -149,6 +159,23 @@ final class ForumStore: ObservableObject {
             favorites.insert(forum.url)
         } else {
             favorites.remove(forum.url)
+        }
+    }
+
+    // MARK: - Per-forum icons
+
+    /// This forum's icon override: an SF Symbol name, "none" for
+    /// hidden, or nil to follow the global forum icon style.
+    func iconOverride(for forum: Forum) -> String? {
+        icons[forum.url]
+    }
+
+    /// Set (symbol name or "none") or clear (nil) a forum's icon.
+    func setIcon(_ icon: String?, for forum: Forum) {
+        if let icon {
+            icons[forum.url] = icon
+        } else {
+            icons.removeValue(forKey: forum.url)
         }
     }
 

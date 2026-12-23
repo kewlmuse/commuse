@@ -39,7 +39,7 @@ Show/hide toggles for that screen:
 | Screen | Toggles |
 | --- | --- |
 | Community list | Edit button, add button (+), search, non-favorite list, description |
-| Forum list | Icon (show/hide and icon style — list / folder / speech bubble / hash / dot; also in Settings → Forum list), favorite star, list chevron (목록 꺾쇠) |
+| Forum list | Icon (show/hide and icon style — list / folder / speech bubble / hash / dot; also in Settings → Forum list; a per-forum icon via long-press → Choose icon or Edit forum, including Default/Hidden), favorite star, list chevron (목록 꺾쇠) |
 | Post list | Hide notices, avatar, author, date, views, likes, comments, list chevron |
 | Favorites | Favorite star, community icon, search, list chevron |
 | History | Icon, community · forum · date, search, list chevron |
