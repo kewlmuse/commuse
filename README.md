@@ -32,6 +32,9 @@ Communities → Forums → Posts → Post (WebView)
    question + post title + URL + the post body text extracted
    from the loaded page, since the AI often cannot open the
    URL itself; a toggle in the sheet drops the body), and a … menu (Ask AI,
+   compare with the original web, "Read text in images" — on-device
+   Vision OCR (Korean + English) of the post's body images shown as
+   selectable text next to each image, for capture-series posts —
    reload, share, "Open in Safari") in the bottom toolbar.
    Links inside a post
    are routed: another post on the same site pushes a new post view

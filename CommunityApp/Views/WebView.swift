@@ -7,6 +7,17 @@ import WebKit
 import AppKit
 #endif
 
+/// One body image plus the text Vision read from it on
+/// device (empty when nothing was recognized). Shared by
+/// Ask AI (attachment + OCR for text-only providers) and
+/// the post view's "이미지 텍스트 읽기" sheet, which shows
+/// the same OCR as selectable, readable text.
+struct PostImageOCR: Identifiable {
+    let id: Int
+    let imageData: Data
+    let text: String
+}
+
 /// WKWebView that holds its initial load until the view is
 /// attached to a window with stable, non-zero bounds.
 /// Loading earlier lets WebKit commit the page with the
@@ -1019,11 +1030,30 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
     /// creatives are filtered by size and reader-hidden
     /// ancestors; capped at 10 images / 8 MB each.
     func extractPostImages() async -> (images: [Data], ocr: String) {
+        let results = await extractPostImageOCR()
+        var ocr = results.enumerated().compactMap { index, result in
+            result.text.isEmpty ? nil
+                : "[이미지 \(index + 1) OCR]\n\(result.text)"
+        }.joined(separator: "\n\n")
+        if ocr.count > 8000 {
+            ocr = String(ocr.prefix(8000)) + "\n…(이하 생략)"
+        }
+        return (results.map(\.imageData), ocr)
+    }
+
+    /// Per-image OCR of the post's body images, in page
+    /// order. Same extraction as Ask AI; the reading sheet
+    /// shows each image's text separately, so the mapping
+    /// is kept instead of one combined string.
+    func extractPostImageOCR() async -> [PostImageOCR] {
         let js = #"""
         (function(){
           var seen={}, out=[];
           Array.from(document.images||[]).forEach(function(img){
             var src=img.currentSrc||img.src;
+            if(!src||src.indexOf("data:")===0)
+              src=img.dataset.src||img.dataset.original
+                ||img.dataset.lazySrc||src;
             if(!src||seen[src]) return;
             var r=img.getBoundingClientRect();
             if(r.width<200||r.height<120) return;
@@ -1038,13 +1068,13 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
         })();
         """#
         guard let urls = try? await webView.evaluateJavaScript(js) as? [String]
-        else { return ([], "") }
+        else { return [] }
         let cookies = await webView.configuration.websiteDataStore
             .httpCookieStore.allCookies()
-        var images: [Data] = []
-        var ocrParts: [String] = []
+        var results: [PostImageOCR] = []
         for string in urls {
-            guard let url = URL(string: string),
+            guard let url = URL(string: string,
+                                relativeTo: currentURL)?.absoluteURL,
                   url.scheme == "http" || url.scheme == "https"
             else { continue }
             var request = URLRequest(url: url)
@@ -1065,16 +1095,12 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
                   data.count <= 8_000_000,
                   CGImageSourceCreateWithData(data as CFData, nil) != nil
             else { continue }
-            images.append(data)
-            if let text = Self.recognizeText(in: data), !text.isEmpty {
-                ocrParts.append("[이미지 \(images.count) OCR]\n\(text)")
-            }
+            results.append(PostImageOCR(
+                id: results.count,
+                imageData: data,
+                text: Self.recognizeText(in: data) ?? ""))
         }
-        var ocr = ocrParts.joined(separator: "\n\n")
-        if ocr.count > 8000 {
-            ocr = String(ocr.prefix(8000)) + "\n…(이하 생략)"
-        }
-        return (images, ocr)
+        return results
     }
 
     /// On-device OCR (Vision) for capture-series posts.

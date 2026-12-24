@@ -6086,6 +6086,83 @@
         }
       }
     },
+    "이미지 텍스트 읽기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read text in images"
+          }
+        }
+      }
+    },
+    "이미지에서 텍스트 읽는 중…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading text from images…"
+          }
+        }
+      }
+    },
+    "읽을 수 있는 텍스트가 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No readable text found."
+          }
+        }
+      }
+    },
+    "전체 복사": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy all"
+          }
+        }
+      }
+    },
+    "복사": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        }
+      }
+    },
+    "이미지 %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image %lld"
+          }
+        }
+      }
+    },
+    "기기 안에서 읽은 텍스트입니다. 캡처 화질에 따라 오인식이 있을 수 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read on device. Capture quality can cause misreads."
+          }
+        }
+      }
+    },
     "게시판 아이콘": {
       "extractionState": "manual",
       "localizations": {

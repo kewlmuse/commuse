@@ -83,6 +83,7 @@ struct CommunityWebView: View {
     @State private var showAskAI = false
     @State private var showCustomization = false
     @State private var showCompare = false
+    @State private var showImageText = false
     @AppStorage(AIFeatureSettings.enabledKey)
     private var aiEnabled = true
     // Same keys as the Settings tab's reader-mode section, so
@@ -190,6 +191,10 @@ struct CommunityWebView: View {
                 title: shareTitle,
                 urlString: model.currentURL.absoluteString,
                 nativeSummary: String(localized: "Reader 모드 글 보기"))
+        }
+        .sheet(isPresented: $showImageText) {
+            ImageTextSheet(
+                extract: { await model.extractPostImageOCR() })
         }
         .sheet(isPresented: $showAskAI) {
             AskAISheet(postTitle: shareTitle, postURL: model.currentURL,
@@ -356,6 +361,10 @@ struct CommunityWebView: View {
                 }
                 Button { showCompare = true } label: {
                     Label("웹 원본과 비교", systemImage: "rectangle.split.1x2")
+                }
+                Button { showImageText = true } label: {
+                    Label("이미지 텍스트 읽기",
+                          systemImage: "text.viewfinder")
                 }
                 Button { showCustomization = true } label: {
                     Label("글 보기 커스터마이징",
@@ -922,6 +931,149 @@ struct PostViewCustomizationSheet: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Image text (OCR) reading sheet
+
+/// Readable text from the post's body images: many posts
+/// are a series of captures (notice screenshots, video
+/// frames) whose text is small, unselectable, and invisible
+/// to Dynamic Type. This runs the same on-device Vision
+/// OCR Ask AI uses (Korean + English) and shows each
+/// image's text as selectable body text next to a thumbnail
+/// of the image it came from, so a misread can be checked
+/// against the original. Nothing leaves the device.
+private struct ImageTextSheet: View {
+    let extract: () async -> [PostImageOCR]
+    @State private var results: [PostImageOCR] = []
+    @State private var isLoading = true
+    @Environment(\.dismiss) private var dismiss
+
+    private var allText: String {
+        results.enumerated().compactMap { index, result in
+            result.text.isEmpty ? nil
+                : "[이미지 \(index + 1)]\n\(result.text)"
+        }.joined(separator: "\n\n")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if isLoading {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("이미지에서 텍스트 읽는 중…")
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if results.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: "photo.on.rectangle")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                        Text("본문 이미지를 찾지 못했습니다.")
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 24) {
+                            ForEach(Array(results.enumerated()),
+                                    id: \.element.id) { index, result in
+                                imageSection(index: index,
+                                             result: result)
+                            }
+                            Text("기기 안에서 읽은 텍스트입니다. 캡처 화질에 따라 오인식이 있을 수 있습니다.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding()
+                    }
+                }
+            }
+            .navigationTitle("이미지 텍스트 읽기")
+            .inlineTitleDisplayMode()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("닫기") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        copyToPasteboard(allText)
+                    } label: {
+                        Label("전체 복사", systemImage: "doc.on.doc")
+                    }
+                    .disabled(allText.isEmpty)
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    ShareLink(item: allText) {
+                        Label("공유", systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(allText.isEmpty)
+                }
+            }
+            .task {
+                results = await extract()
+                isLoading = false
+            }
+        }
+        .mediumLargeSheet()
+        .copyToast()
+    }
+
+    @ViewBuilder
+    private func imageSection(index: Int,
+                              result: PostImageOCR) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("이미지 \(index + 1)")
+                    .font(.headline)
+                Spacer()
+                if !result.text.isEmpty {
+                    Button {
+                        copyToPasteboard(result.text)
+                    } label: {
+                        Label("복사", systemImage: "doc.on.doc")
+                            .font(.subheadline)
+                    }
+                }
+            }
+            thumbnail(result.imageData)
+            if result.text.isEmpty {
+                Text("읽을 수 있는 텍스트가 없습니다.")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(result.text)
+                    .font(.body)
+                    .lineSpacing(4)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func thumbnail(_ data: Data) -> some View {
+        #if os(iOS)
+        if let image = UIImage(data: data) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .frame(maxHeight: 220)
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+        #else
+        if let image = NSImage(data: data) {
+            Image(nsImage: image)
+                .resizable()
+                .scaledToFit()
+                .frame(maxHeight: 220)
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+        #endif
     }
 }
 
