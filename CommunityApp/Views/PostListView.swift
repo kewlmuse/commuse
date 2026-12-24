@@ -175,24 +175,27 @@ struct PostListView: View {
                     }
                 }
             }
-            // "View as web" lives here now, not as a row in the list.
+            // Everything except write lives behind the dots
+            // button (user direction): view as web, compare
+            // with the original, and list customization.
             // .primaryAction works on both iOS and macOS.
             ToolbarItem(placement: .primaryAction) {
-                NavigationLink(destination: CommunityWebView(title: forum.name, urlString: forum.url)) {
-                    Label("웹으로 보기", systemImage: "globe")
+                Menu {
+                    NavigationLink(destination: CommunityWebView(title: forum.name, urlString: forum.url)) {
+                        Label("웹으로 보기", systemImage: "globe")
+                    }
+                    Button { showCompare = true } label: {
+                        Label("웹 원본과 비교",
+                              systemImage: "rectangle.split.1x2")
+                    }
+                    Button { showCustomization = true } label: {
+                        Label("목록 커스터마이징",
+                              systemImage: "slider.horizontal.3")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
                 }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button { showCompare = true } label: {
-                    Image(systemName: "rectangle.split.1x2")
-                }
-                .accessibilityLabel("웹 원본과 비교")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button { showCustomization = true } label: {
-                    Image(systemName: "slider.horizontal.3")
-                }
-                .accessibilityLabel("목록 커스터마이징")
+                .accessibilityLabel("더 보기")
             }
         }
         .sheet(isPresented: $showCompare) {

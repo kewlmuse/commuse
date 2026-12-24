@@ -28,6 +28,8 @@ Communities → Forums → Posts → Post (WebView)
    the site's own write page for that board in a plain web view —
    the write link discovered in the board HTML when present, else a
    per-host pattern; aggregate boards (공감글/핫게/베스트) get none.
+   Every other post-list toolbar action (view as web, compare with
+   the original, list customization) lives behind the … menu.
 3. **Post**: tap a post and it opens in the in-app WebView, with
    back / forward, an "Ask AI" button (sparkles: type a
    question or pick a preset, choose an AI provider — Muse
