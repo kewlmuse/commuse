@@ -27,6 +27,14 @@ struct PostListView: View {
     @AppStorage("postList.showDate") private var showDate = true
     @State private var showCustomization = false
     @State private var showCompare = false
+    // Write-post button: only for signed-in sites. The URL is the
+    // write link discovered in the board HTML when there is one,
+    // else SiteAuth's per-host pattern.
+    @State private var signedIn = false
+    @State private var discoveredWriteURL: String?
+    private var writeURL: String? {
+        discoveredWriteURL ?? SiteAuth.writeURL(for: forum)
+    }
     @AppStorage(ThemeStore.selectedKey) private var themeID = "system"
     @AppStorage(ThemeStore.customKey) private var themeCustomJSON = "[]"
     @AppStorage(ThemeStore.siteOverridesKey)
@@ -156,6 +164,17 @@ struct PostListView: View {
             .navigationTitle(forum.name)
         .inlineTitleDisplayMode()
         .toolbar {
+            // Write a post on the site itself (plain web view, so
+            // the site's editor, attachments, and captcha all work).
+            // Shown only when signed in to this site and a write
+            // page is known for this board.
+            if signedIn, let writeURL {
+                ToolbarItem(placement: .primaryAction) {
+                    NavigationLink(destination: CommunityWebView(title: "글쓰기", urlString: writeURL)) {
+                        Label("글쓰기", systemImage: "square.and.pencil")
+                    }
+                }
+            }
             // "View as web" lives here now, not as a row in the list.
             // .primaryAction works on both iOS and macOS.
             ToolbarItem(placement: .primaryAction) {
@@ -196,6 +215,7 @@ struct PostListView: View {
             // posts) still loads, so retry is never blocked.
             // Pull-to-refresh remains the manual reload path.
             if previewPosts == nil, posts.isEmpty { await load() }
+            signedIn = await SiteAuth.isSignedIn(urlString: forum.url)
         }
     }
 
@@ -225,6 +245,9 @@ struct PostListView: View {
             case .useDefault, .noMorePages: fetchURL = forum.url
             }
             let html = try await ForumService.shared.fetchHTML(urlString: fetchURL)
+            // The board page's own 글쓰기 link, when present, is the
+            // write URL; SiteAuth patterns are the fallback.
+            discoveredWriteURL = SiteAuth.discoveredWriteURL(html: html, boardURL: forum.url)
             posts = ForumService.shared.extractPosts(
                 forumURL: fetchURL, html: html,
                 ownLabels: ForumService.shared.ownBoardLabels(for: forum),

@@ -6459,6 +6459,17 @@
           }
         }
       }
+    },
+    "글쓰기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write post"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

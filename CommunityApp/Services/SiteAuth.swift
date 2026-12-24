@@ -70,7 +70,12 @@ enum SiteAuth {
     /// cookies don't count.
     @MainActor
     static func isSignedIn(community: Community) async -> Bool {
-        guard let host = bareHost(community.url) else { return false }
+        await isSignedIn(urlString: community.url)
+    }
+
+    @MainActor
+    static func isSignedIn(urlString: String) async -> Bool {
+        guard let host = bareHost(urlString) else { return false }
         let cookies: [HTTPCookie] = await withCheckedContinuation { continuation in
             WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
                 continuation.resume(returning: cookies)
@@ -83,6 +88,89 @@ enum SiteAuth {
             let name = cookie.name.lowercased()
             return hints.contains { name.contains($0) }
         }
+    }
+
+    /// Best-effort "write a post" page for a board, by host — same
+    /// spirit as loginURL: known shapes for the built-in sites,
+    /// nil for unknown hosts (the caller then relies on a write
+    /// link discovered in the board HTML). Aggregate boards
+    /// (공감글/새글/모아보기, 핫게, 베스트) are not writable, so
+    /// they return nil even on known hosts.
+    static func writeURL(for forum: Forum) -> String? {
+        guard let host = bareHost(forum.url),
+              var components = URLComponents(string: forum.url)
+        else { return nil }
+        let path = components.path
+        let query = Dictionary(
+            (components.queryItems ?? []).map { ($0.name, $0.value ?? "") },
+            uniquingKeysWith: { first, _ in first })
+        func finish(_ path: String, _ items: [URLQueryItem]? = nil) -> String? {
+            components.path = path
+            components.queryItems = items
+            components.fragment = nil
+            return components.string
+        }
+        switch host {
+        case "damoang.net", "clien.net", "arca.live":
+            // /{board} -> /{board}/write (아카: /b/{channel}/write).
+            let slug = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            guard !slug.isEmpty,
+                  !["feed", "new", "best", "hot"].contains(slug.split(separator: "/").last.map(String.init) ?? "")
+            else { return nil }
+            return finish("/\(slug)/write")
+        case "theqoo.net", "fmkorea.com":
+            // XE boards: /{mid} -> ?mid={mid}&act=dispBoardWrite.
+            let mid = query["mid"] ?? path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            guard !mid.isEmpty, !mid.contains("/"),
+                  !["hot", "best"].contains(mid) else { return nil }
+            return finish("/index.php", [
+                URLQueryItem(name: "mid", value: mid),
+                URLQueryItem(name: "act", value: "dispBoardWrite"),
+            ])
+        case "dcinside.com":
+            // /board/lists/?id=X -> /board/write/?id=X (mini/mgallery
+            // prefixes preserved); 실시간 베스트 (dcbest) is read-only.
+            guard let id = query["id"], id != "dcbest",
+                  path.contains("/board/lists") else { return nil }
+            return finish(path.replacingOccurrences(of: "/board/lists", with: "/board/write"),
+                          [URLQueryItem(name: "id", value: id)])
+        case "ppomppu.co.kr":
+            guard let id = query["id"] else { return nil }
+            return finish("/new/bbs_write.php", [URLQueryItem(name: "id", value: id)])
+        case "todayhumor.co.kr":
+            guard let table = query["table"] else { return nil }
+            return finish("/board/write.php", [URLQueryItem(name: "table", value: table)])
+        default:
+            return nil
+        }
+    }
+
+    /// Find a write-post link in board HTML: an href whose path or
+    /// query says write (dispBoardWrite, bbs_write, /write) or whose
+    /// link text is 글쓰기. A signed-in board page usually carries
+    /// one, and the site's own link beats the guessed patterns
+    /// above. Login/register links never count.
+    static func discoveredWriteURL(html: String, boardURL: String) -> String? {
+        let pattern = #"<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>"#
+        guard let regex = try? NSRegularExpression(
+            pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators])
+        else { return nil }
+        let ns = html as NSString
+        for match in regex.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+            let href = ns.substring(with: match.range(at: 1))
+                .replacingOccurrences(of: "&amp;", with: "&")
+            let text = ns.substring(with: match.range(at: 2))
+                .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let lower = href.lowercased()
+            guard !lower.contains("login"), !lower.contains("register"),
+                  lower.contains("write") || text == "글쓰기"
+            else { continue }
+            if let resolved = URL(string: href, relativeTo: URL(string: boardURL)) {
+                return resolved.absoluteString
+            }
+        }
+        return nil
     }
 
     /// Host with a leading "www." stripped, for login-URL lookup and

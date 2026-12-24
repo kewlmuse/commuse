@@ -23,7 +23,11 @@ Communities → Forums → Posts → Post (WebView)
    each only when the site actually shows it. Promo ("홍보") rows are
    excluded, and pinned posts get a "공지" badge. Coming back from a
    post keeps the loaded list (rows, pagination, scroll position) as-is;
-   pull to refresh for a manual reload.
+   pull to refresh for a manual reload. When signed in to the site,
+   a write button (square.and.pencil) in the post-list toolbar opens
+   the site's own write page for that board in a plain web view —
+   the write link discovered in the board HTML when present, else a
+   per-host pattern; aggregate boards (공감글/핫게/베스트) get none.
 3. **Post**: tap a post and it opens in the in-app WebView, with
    back / forward, an "Ask AI" button (sparkles: type a
    question or pick a preset, choose an AI provider — Muse
