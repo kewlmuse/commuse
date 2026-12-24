@@ -240,9 +240,14 @@ final class AIChatWebModel: NSObject, ObservableObject {
             if (seen.has(candidate)) return;
             try {
               const obj = JSON.parse(candidate);
-              if (obj && (obj.version === 1 || obj.version === 2)
+              if (obj && (((obj.version === 1 || obj.version === 2)
                   && typeof obj.name === 'string'
-                  && typeof obj.baseURL === 'string') {
+                  && typeof obj.baseURL === 'string')
+                  || (obj.kind === 'commuse-theme'
+                  && obj.theme && typeof obj.theme.name === 'string')
+                  || (typeof obj.name === 'string'
+                  && (typeof obj.accentHex === 'string'
+                      || obj.screens || obj.components)))) {
                 seen.add(candidate);
                 window.webkit.messageHandlers.commuseAI
                   .postMessage({type: 'config', json: candidate});
@@ -251,7 +256,7 @@ final class AIChatWebModel: NSObject, ObservableObject {
           });
           document.querySelectorAll('a[href]').forEach(a => {
             const href = a.href || '';
-            if (/\\.commuse\\.json(\\?|$)/.test(href) && !seen.has(href)) {
+            if (/\\.commuse(-theme)?\\.json(\\?|$)/.test(href) && !seen.has(href)) {
               seen.add(href);
               window.webkit.messageHandlers.commuseAI
                 .postMessage({type: 'fileLink', url: href});

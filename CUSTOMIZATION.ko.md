@@ -6,7 +6,8 @@
 수도 있습니다. 이 문서는 둘 다 다룹니다. 앞부분은 사용자용, 뒷부분은
 코드나 테마 파일을 다루는 개발자용입니다.
 
-English: [CUSTOMIZATION.md](CUSTOMIZATION.md)
+English: [CUSTOMIZATION.md](CUSTOMIZATION.md) · AI 테마 생성 계약
+(테마 v6): [AI-THEME.ko.md](AI-THEME.ko.md)
 
 ## 사용자용
 
@@ -80,13 +81,29 @@ English: [CUSTOMIZATION.md](CUSTOMIZATION.md)
   위치·크기·모양, 공지 배지 위치·모양·색상, 별·아이콘 위치, 커뮤니티
   행 레이아웃.
 - 텍스트 위젯별 스타일과 텍스트 위젯 순서 — 하프 시트 텍스트 탭과 같은
-  위젯입니다.
+  위젯에 더해 (v6) 내비게이션/탭/툴바/버튼/설정/빈 화면/검색/시트/
+  링크/배지/푸터/캡션 텍스트와 요소별 자간, 줄간격, 이탤릭,
+  밑줄/취소선, 대소문자, 불투명도, 최소 축소율, 줄 수 제한.
+- (v6) 다른 필드가 참조할 수 있는 이름 있는 색상 팔레트(`"$ink"`),
+  타입 있는 커스텀 값, 최상위 크롬 색상/스타일(바, 시트, 버튼,
+  링크, 의미 색상, 그림자/테두리, 심볼·컨트롤 스타일), 화면별·
+  컴포넌트별 스타일, 고정 화이트리스트의 선언형 modifier — 데이터만,
+  코드 없음. 전체 스키마는 [AI-THEME.ko.md](AI-THEME.ko.md) 참고.
 
 테마 편집에서 **기본**은 테마가 그 항목을 지정하지 않는다는 뜻이라,
 전역 하프 시트 설정이 적용됩니다. 테마가 항목을 지정하면 하프 시트에서
 그 항목이 **테마 지정** 배지와 함께 비활성화됩니다 — 테마 편집에서
 조정하세요. 필드 단위라서, 테마가 위젯 크기만 고정해도 디자인·굵기·
 색상은 시트에서 바꿀 수 있습니다.
+
+AI에게 테마 설계를 맡길 수도 있습니다. 설정 → 테마 → **AI로 테마
+만들기**는 짧은 요청과 테마 v6 계약을 Muse, 구독 앱, Apple
+Intelligence, 내 API 키 중 하나로 보내고, 돌아온
+`.commuse-theme.json` 파일/링크는 같은 가져오기 미리보기로 열립니다.
+검증에서 버려지거나 클램프된 항목이 있으면 같은 AI에게 보낼 피드백을
+복사할 수 있습니다. 계약·프롬프트·스키마·제한:
+[AI-THEME.ko.md](AI-THEME.ko.md), 완성 예제:
+`examples/AI-테마-예제.commuse-theme.json`.
 
 그 밖의 테마 동작:
 
@@ -178,12 +195,24 @@ English: [CUSTOMIZATION.md](CUSTOMIZATION.md)
 
 요소 키: `title`, `meta`, `author`, `date`, `count`,
 `communityName`, `communityDescription`, `forumName`,
-`sectionHeader`. 요소/필드가 지정되지 않았을 때의 폴백:
-author/date/count → meta, communityName/forumName → title,
-communityDescription → meta.
+`sectionHeader`, 그리고 (v6) `navigationTitle`, `tabLabel`,
+`toolbarLabel`, `buttonLabel`, `settingsLabel`, `emptyStateTitle`,
+`emptyStateMessage`, `searchPrompt`, `sheetTitle`, `linkText`,
+`badgeText`, `footer`, `caption` (`AppTheme.textElements`).
+요소/필드가 지정되지 않았을 때의 폴백:
+author/date/count/communityDescription/emptyStateMessage/
+searchPrompt/footer/caption/badgeText → meta,
+communityName/forumName/navigationTitle/settingsLabel/
+emptyStateTitle/sheetTitle → title,
+tabLabel/toolbarLabel/buttonLabel/linkText → meta
+(`AppTheme.fallbackElement(for:)`).
 
 `ThemeTextStyle` 필드는 전부 optional입니다(`design`, `sizeOffset`
-−4…+8, `weight`, `color`, `colorHex`, `hidden`). nil이면 아래
+편집기 −4…+8·가져오기 클램프 −6…+12, `weight`, `color`,
+`colorHex` — hex 또는 `"$palette"` 참조 — `hidden`, 그리고 v6
+`tracking`, `lineSpacing`, `italic`, `underline`, `strikethrough`,
+`textCase`, `opacity`, `minimumScaleFactor`, `lineLimit`). nil이면
+아래
 레이어를 따릅니다. 해결은 필드 단위 병합입니다: 테마 요소 > 테마
 폴백 > 전역 요소 > 전역 폴백 > 기본값
 (`AppTheme.textStyle(for:)`, `themeSpecifiedFields(for:)`). 행은
@@ -208,7 +237,7 @@ communityDescription → meta.
 ### 테마 파일
 
 내보내기 형식(`ThemeExport`): `{ "kind": "commuse-theme",
-"version": 5, "theme": { …AppTheme… } }`. `.commuse-theme.json`
+"version": 6, "theme": { …AppTheme… } }`. `.commuse-theme.json`
 파일이나 `commuse://theme?data=…` 딥링크로 공유합니다. 링크
 페이로드는 JSON을 zlib 압축해 `z.` 접두사와 함께 base64url로
 인코딩하며, 기존 비압축 링크(plain base64url JSON)도 그대로
@@ -216,12 +245,70 @@ communityDescription → meta.
 생성기가 만드는 wrapped zlib(0x78 헤더)도 받아들입니다.
 `AppTheme`의 커스터마이징 필드는 전부 optional이라 구버전(v1
 색상/글꼴부터 v5 텍스트 순서/숨김까지)도 지정되지 않은 항목은
-기본으로 가져와집니다. 가져오기는 `ThemeStore.sanitized(_:)`를
-거칩니다: 모르는 enum 값은 폴백, 숫자는 클램프, 잘못된 hex는 테마
-거부, CSS는 20,000자 제한, 전역 레이어는 제거. 필드를 추가할 때는
-optional로 만들고, `CodingKeys`에 넣고, sanitize하고,
-`ThemeEditView`에 노출하세요. 내보내기 버전은 구버전 앱이 파일을
-잘못 읽을 때만 올립니다.
+기본으로 가져와집니다. v6는 `generatedBy`, `themeDescription`,
+`palette`, `customValues`, 최상위 크롬, `screens`/`components`,
+`modifiers`를 추가합니다(다음 절). v6 파일을 구버전 앱에서 열어도
+핵심 필드는 적용됩니다 — 모르는 키는 무시되고 해결되지 않는
+`"$palette"` 참조는 버려집니다. 가져오기는
+`ThemeStore.sanitized(_:)`를 거칩니다: 모르는 enum 값은 폴백,
+숫자는 클램프, 핵심 색상의 잘못된 리터럴 hex는 테마 거부, CSS는
+20,000자 제한, 전역 레이어는 제거. 필드를 추가할 때는 optional로
+만들고, `CodingKeys`에 넣고, sanitize하고, `ThemeEditView`에
+노출하세요. 내보내기 버전은 구버전 앱이 파일을 잘못 읽을 때만
+올립니다. 생성기용 계약(프롬프트, 전체 필드 표, 상한)은
+[AI-THEME.ko.md](AI-THEME.ko.md)입니다.
+
+### 화면·컴포넌트·modifier·팔레트 (v6)
+
+`AppTheme` v6 필드, 전부 optional: `generatedBy` /
+`themeDescription`(자기 신고 AI 이름과 설명 한 문장, 가져오기
+요약에 표시). `palette`(`{name: "#RRGGBB"}`, 최대 32)는 모든
+`*Hex` 필드, 텍스트 `colorHex`, modifier `colorHex`, `color`
+커스텀 값에서 `"$name"`으로 참조합니다 — 참조는 참조로 저장되어
+팔레트를 편집하면 참조하는 곳이 함께 바뀌고, 정의되지 않은 참조는
+그 필드만 버립니다. `customValues`(`{name: ThemeCustomValue}`,
+`kind`는 string/number/bool/color, 맞는
+`stringValue`/`numberValue`/`boolValue`, 범위당 최대 32)는 왕복용
+타입 주석으로 실행되지 않으며 모르는 키는 시각 효과가 보장되지
+않습니다. 최상위 크롬 색상(`secondaryBackgroundHex`,
+`surfaceHex`, `navigationBarHex`, `tabBarHex`, `toolbarHex`,
+`sheetHex`, `buttonHex`, `buttonTextHex`, `linkHex`,
+`destructiveHex`, `successHex`, `warningHex`, `shadowHex`,
+`borderHex`)과 스타일(`borderWidth`, `shadowRadius`,
+`shadowOpacity`, `navigationTitleDisplayMode`, `tabBarVisibility`,
+`toolbarVisibility`, `buttonStyle`, `controlSize`,
+`symbolVariant`, `symbolRenderingMode`, `imageScale`,
+`dynamicTypeSize`, `scrollIndicators`, `globalTracking`,
+`globalLineSpacing`).
+
+`screens`(community, forum, postList, postView, favorites,
+history, settings, search, sheets)와 `components`
+(navigationBar, tabBar, toolbar, bottomBar, primaryButton,
+secondaryButton, toggle, searchField, sheet, card, badge, avatar,
+divider, emptyState, progress, link, menu, listRow, sectionHeader,
+textField, picker, slider)는 키마다 `ThemeComponentStyle`을
+매핑합니다 — optional `backgroundHex`/`foregroundHex`/
+`accentHex`/`tintHex`/`borderHex`, `borderWidth`, `cornerRadius`,
+`opacity`, `fontDesign`/`fontSizeOffset`/`fontWeight`, `padding`/
+`horizontalPadding`/`verticalPadding`, `shadowRadius`/
+`shadowOpacity`/`shadowOffsetY`, `hidden`, `modifiers`,
+`customValues`. 해결은 필드 단위: 컴포넌트 스타일 > 화면 스타일 >
+최상위 크롬/핵심 필드 > 전역 > 앱 기본값. `hidden`은 뒤로/닫기나
+미리보기 종료 어포던스를 숨기지 않습니다.
+
+`ThemeModifierSpec`(`{name, number?/string?/bool?/colorHex?}`)은
+`ThemeModifierSpec.allowedNames`의 35개 이름 화이트리스트(opacity,
+cornerRadius, borderWidth/Color, shadow*, padding*, scale,
+rotation, blur, saturation, contrast, brightness, tracking,
+lineSpacing, textCase, underline, strikethrough, italic,
+fontWeight, fontDesign, foregroundColor, backgroundColor, tint,
+hidden, lineLimit, minimumScaleFactor, symbolVariant,
+symbolRenderingMode, imageScale, controlSize, buttonStyle)에서
+고른 선언형 조정 하나입니다. 코드·식·URL 없음. 모르는 이름은
+버리고, 숫자는 AI-THEME.ko.md 범위로 클램프하며, 스타일/키당 최대
+24입니다. 순서: 화면 스타일 modifier, 컴포넌트
+스타일 modifier, 최상위 `modifiers` 맵(화면/컴포넌트 키별) 순으로,
+각 배열은 이름 있는 필드 뒤에 순서대로.
 
 ### 팩·프리셋·번들 파일
 

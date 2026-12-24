@@ -160,6 +160,7 @@ struct PostListView: View {
         // themedList must sit INSIDE siteTheme so it reads the
         // site-override theme from the environment, not the global.
         .themedList()
+        .themedScreen("postList")
         .siteTheme(urlString: forum.url)
             .navigationTitle(forum.name)
         .inlineTitleDisplayMode()

@@ -134,6 +134,21 @@ Verified live in the macOS app (and installed on iPhone) unless noted.
   HTML page. The API sends no CORS header, so browsers can't call
   it directly.
 
+- **Official repo (checked 2026-12-25)**: 다모앙 release notices
+  (e.g. v25.1.4-1) link PRs in `github.com/damoang/dmg-gnu`, and
+  the old `damoang/theme` README referenced `damoang/docker` —
+  that is the official org/repo line. All three now return 404
+  to unauthenticated GitHub API/search (private or removed), so
+  no upstream source is readable from here; do not treat
+  similarly named third-party repos as official. The public
+  `damoang-users` org is community plugins, not the site core:
+  `g5-da_member_memo` (member memo — the feature behind the
+  `/api/v1/members/batch/memo` lookup above) and
+  `g5-da_reaction` (emoji reactions on posts/comments, used in
+  the web post view). Ground 다모앙 changes in live HTML/API
+  evidence and these plugin contracts, not in guessed upstream
+  internals.
+
 ### 클리앙 (clien.net) — grouped, mobile redirect
 
 - iPhone UA → 302 to `m.clien.net`. Desktop anchors contain the

@@ -196,7 +196,8 @@ struct CommunityApp: App {
                         package, optionIndex: index)
                 }
             }
-            .tint(theme.accent)
+            .themedChrome()
+            .tint(theme.linkColor ?? theme.accent)
             .preferredColorScheme(theme.scheme)
             .environment(\.appTheme, theme)
             .environment(\.locale,

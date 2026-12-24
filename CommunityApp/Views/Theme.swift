@@ -21,10 +21,26 @@ struct ThemeTextStyle: Codable, Equatable {
     var colorHex: String?
     /// Hide this text widget entirely. Nil = shown.
     var hidden: Bool?
+    // v6 text modifiers. All optional.
+    var tracking: Double?
+    var lineSpacing: Double?
+    var italic: Bool?
+    var underline: Bool?
+    var strikethrough: Bool?
+    /// automatic / uppercase / lowercase
+    var textCase: String?
+    var opacity: Double?
+    var minimumScaleFactor: Double?
+    var lineLimit: Int?
 
     var isEmpty: Bool {
         design == nil && sizeOffset == nil && weight == nil
             && color == nil && colorHex == nil && hidden == nil
+            && tracking == nil && lineSpacing == nil
+            && italic == nil && underline == nil
+            && strikethrough == nil && textCase == nil
+            && opacity == nil && minimumScaleFactor == nil
+            && lineLimit == nil
     }
     var hasFont: Bool {
         design != nil || sizeOffset != nil || weight != nil
@@ -42,6 +58,17 @@ struct ThemeTextStyle: Codable, Equatable {
             fields.insert("color")
         }
         if hidden != nil { fields.insert("hidden") }
+        if tracking != nil { fields.insert("tracking") }
+        if lineSpacing != nil { fields.insert("lineSpacing") }
+        if italic != nil { fields.insert("italic") }
+        if underline != nil { fields.insert("underline") }
+        if strikethrough != nil { fields.insert("strikethrough") }
+        if textCase != nil { fields.insert("textCase") }
+        if opacity != nil { fields.insert("opacity") }
+        if minimumScaleFactor != nil {
+            fields.insert("minimumScaleFactor")
+        }
+        if lineLimit != nil { fields.insert("lineLimit") }
         return fields
     }
     /// This style merged field by field over a lower layer:
@@ -53,7 +80,112 @@ struct ThemeTextStyle: Codable, Equatable {
             weight: weight ?? base.weight,
             color: color ?? base.color,
             colorHex: colorHex ?? base.colorHex,
-            hidden: hidden ?? base.hidden)
+            hidden: hidden ?? base.hidden,
+            tracking: tracking ?? base.tracking,
+            lineSpacing: lineSpacing ?? base.lineSpacing,
+            italic: italic ?? base.italic,
+            underline: underline ?? base.underline,
+            strikethrough: strikethrough ?? base.strikethrough,
+            textCase: textCase ?? base.textCase,
+            opacity: opacity ?? base.opacity,
+            minimumScaleFactor: minimumScaleFactor
+                ?? base.minimumScaleFactor,
+            lineLimit: lineLimit ?? base.lineLimit)
+    }
+}
+
+
+/// A typed custom value a theme (or an AI generating one)
+/// can carry for screens/components. Values are data only:
+/// the app interprets known keys, unknown keys are kept
+/// for round-tripping but never executed.
+struct ThemeCustomValue: Codable, Equatable {
+    /// string / number / bool / color
+    var kind: String
+    var stringValue: String?
+    var numberValue: Double?
+    var boolValue: Bool?
+    init(kind: String, stringValue: String? = nil,
+         numberValue: Double? = nil, boolValue: Bool? = nil) {
+        self.kind = kind
+        self.stringValue = stringValue
+        self.numberValue = numberValue
+        self.boolValue = boolValue
+    }
+}
+
+/// One declarative SwiftUI modifier from the whitelist.
+/// No code: name + scalar parameters only, validated and
+/// clamped on import. See ThemeModifierSpec.allowedNames.
+struct ThemeModifierSpec: Codable, Equatable {
+    var name: String
+    var number: Double?
+    var string: String?
+    var bool: Bool?
+    var colorHex: String?
+    init(name: String, number: Double? = nil,
+         string: String? = nil, bool: Bool? = nil,
+         colorHex: String? = nil) {
+        self.name = name
+        self.number = number
+        self.string = string
+        self.bool = bool
+        self.colorHex = colorHex
+    }
+    static let allowedNames: Set<String> = [
+        "opacity", "cornerRadius", "borderWidth",
+        "borderColor", "shadowRadius", "shadowOpacity",
+        "shadowOffsetY", "padding", "horizontalPadding",
+        "verticalPadding", "scale", "rotation", "blur",
+        "saturation", "contrast", "brightness", "tracking",
+        "lineSpacing", "textCase", "underline",
+        "strikethrough", "italic", "fontWeight",
+        "fontDesign", "foregroundColor", "backgroundColor",
+        "tint", "hidden", "lineLimit",
+        "minimumScaleFactor", "symbolVariant",
+        "symbolRenderingMode", "imageScale", "controlSize",
+        "buttonStyle",
+    ]
+}
+
+/// Style for one screen or SwiftUI component kind.
+/// Every field optional; unspecified follows the theme,
+/// then the app default. Hex fields accept "#RRGGBB" or a
+/// palette reference "$name".
+struct ThemeComponentStyle: Codable, Equatable {
+    var backgroundHex: String?
+    var foregroundHex: String?
+    var accentHex: String?
+    var tintHex: String?
+    var borderHex: String?
+    var borderWidth: Double?
+    var cornerRadius: Double?
+    var opacity: Double?
+    var fontDesign: String?
+    var fontSizeOffset: Double?
+    var fontWeight: String?
+    var padding: Double?
+    var horizontalPadding: Double?
+    var verticalPadding: Double?
+    var shadowRadius: Double?
+    var shadowOpacity: Double?
+    var shadowOffsetY: Double?
+    var hidden: Bool?
+    var modifiers: [ThemeModifierSpec]?
+    var customValues: [String: ThemeCustomValue]?
+    var isEmpty: Bool {
+        backgroundHex == nil && foregroundHex == nil
+            && accentHex == nil && tintHex == nil
+            && borderHex == nil && borderWidth == nil
+            && cornerRadius == nil && opacity == nil
+            && fontDesign == nil && fontSizeOffset == nil
+            && fontWeight == nil && padding == nil
+            && horizontalPadding == nil
+            && verticalPadding == nil
+            && shadowRadius == nil && shadowOpacity == nil
+            && shadowOffsetY == nil && hidden == nil
+            && (modifiers?.isEmpty ?? true)
+            && (customValues?.isEmpty ?? true)
     }
 }
 
@@ -160,6 +292,64 @@ struct AppTheme: Codable, Identifiable, Equatable {
     /// Text widget order (element keys). Nil = global order
     /// from the half sheets, else the default order.
     var textElementOrder: [String]?
+    // v6 chrome / screens / components / custom values.
+    // All optional; older themes decode as nil.
+    var generatedBy: String?
+    var themeDescription: String?
+    /// Named colors referenced as "$name" in any hex field.
+    var palette: [String: String]?
+    var customValues: [String: ThemeCustomValue]?
+    /// Per-screen styles: community, forum, postList,
+    /// postView, favorites, history, settings, search,
+    /// sheets.
+    var screens: [String: ThemeComponentStyle]?
+    /// Per-component styles: navigationBar, tabBar,
+    /// toolbar, bottomBar, primaryButton, secondaryButton,
+    /// toggle, searchField, sheet, card, badge, avatar,
+    /// divider, emptyState, progress, link, menu, listRow,
+    /// sectionHeader, textField, picker, slider.
+    var components: [String: ThemeComponentStyle]?
+    /// Declarative modifiers by screen/component key.
+    var modifiers: [String: [ThemeModifierSpec]]?
+    var secondaryBackgroundHex: String?
+    var surfaceHex: String?
+    var navigationBarHex: String?
+    var tabBarHex: String?
+    var toolbarHex: String?
+    var sheetHex: String?
+    var buttonHex: String?
+    var buttonTextHex: String?
+    var linkHex: String?
+    var destructiveHex: String?
+    var successHex: String?
+    var warningHex: String?
+    var shadowHex: String?
+    var borderHex: String?
+    var borderWidth: Double?
+    var shadowRadius: Double?
+    var shadowOpacity: Double?
+    /// automatic / inline / large
+    var navigationTitleDisplayMode: String?
+    /// automatic / visible / hidden
+    var tabBarVisibility: String?
+    var toolbarVisibility: String?
+    /// automatic / plain / bordered / borderedProminent /
+    /// borderless
+    var buttonStyle: String?
+    /// mini / small / regular / large / extraLarge
+    var controlSize: String?
+    /// none / fill / circle / square / slash
+    var symbolVariant: String?
+    /// monochrome / hierarchical / palette / multicolor
+    var symbolRenderingMode: String?
+    /// small / medium / large
+    var imageScale: String?
+    /// xSmall ... accessibility5 (cap; nil = system)
+    var dynamicTypeSize: String?
+    /// automatic / visible / hidden
+    var scrollIndicators: String?
+    var globalTracking: Double?
+    var globalLineSpacing: Double?
     /// Global text-widget styles from the half sheets,
     /// attached when the theme is resolved for display
     /// (ThemeStore.current / effective). Not part of the
@@ -196,6 +386,19 @@ struct AppTheme: Codable, Identifiable, Equatable {
         case communityIconSize, communityLayout
         case showCommunityDescription, textStyles
         case textElementOrder
+        case generatedBy, themeDescription, palette
+        case customValues, screens, components, modifiers
+        case secondaryBackgroundHex, surfaceHex
+        case navigationBarHex, tabBarHex, toolbarHex
+        case sheetHex, buttonHex, buttonTextHex, linkHex
+        case destructiveHex, successHex, warningHex
+        case shadowHex, borderHex, borderWidth
+        case shadowRadius, shadowOpacity
+        case navigationTitleDisplayMode, tabBarVisibility
+        case toolbarVisibility, buttonStyle, controlSize
+        case symbolVariant, symbolRenderingMode, imageScale
+        case dynamicTypeSize, scrollIndicators
+        case globalTracking, globalLineSpacing
     }
 
     var accent: Color? { Color(hex: accentHex) }
@@ -283,7 +486,20 @@ struct AppTheme: Codable, Identifiable, Equatable {
     /// Text element keys, in editor order.
     static let textElements = ["title", "meta", "author",
         "date", "count", "communityName",
-        "communityDescription", "forumName", "sectionHeader"]
+        "communityDescription", "forumName", "sectionHeader",
+        "navigationTitle", "tabLabel", "toolbarLabel",
+        "buttonLabel", "settingsLabel", "emptyStateTitle",
+        "emptyStateMessage", "searchPrompt", "sheetTitle",
+        "linkText", "badgeText", "footer", "caption"]
+    static let screenKeys = ["community", "forum",
+        "postList", "postView", "favorites", "history",
+        "settings", "search", "sheets"]
+    static let componentKeys = ["navigationBar", "tabBar",
+        "toolbar", "bottomBar", "primaryButton",
+        "secondaryButton", "toggle", "searchField", "sheet",
+        "card", "badge", "avatar", "divider", "emptyState",
+        "progress", "link", "menu", "listRow",
+        "sectionHeader", "textField", "picker", "slider"]
 
     /// Fallback element whose style an element inherits
     /// field by field (author/date/count and the community
@@ -291,10 +507,16 @@ struct AppTheme: Codable, Identifiable, Equatable {
     /// over title), matching their previous shared fonts.
     static func fallbackElement(for element: String) -> String? {
         switch element {
-        case "author", "date", "count", "communityDescription":
+        case "author", "date", "count", "communityDescription",
+             "emptyStateMessage", "searchPrompt", "footer",
+             "caption", "badgeText":
             return "meta"
-        case "communityName", "forumName":
+        case "communityName", "forumName", "navigationTitle",
+             "settingsLabel", "emptyStateTitle", "sheetTitle":
             return "title"
+        case "tabLabel", "toolbarLabel", "buttonLabel",
+             "linkText":
+            return "meta"
         default:
             return nil
         }
@@ -347,6 +569,19 @@ struct AppTheme: Codable, Identifiable, Equatable {
         case "communityName": return "커뮤니티 이름"
         case "communityDescription": return "커뮤니티 설명"
         case "forumName": return "게시판 이름"
+        case "navigationTitle": return "내비게이션 제목"
+        case "tabLabel": return "탭 이름"
+        case "toolbarLabel": return "툴바 이름"
+        case "buttonLabel": return "버튼 이름"
+        case "settingsLabel": return "설정 이름"
+        case "emptyStateTitle": return "빈 화면 제목"
+        case "emptyStateMessage": return "빈 화면 설명"
+        case "searchPrompt": return "검색 안내"
+        case "sheetTitle": return "시트 제목"
+        case "linkText": return "링크 텍스트"
+        case "badgeText": return "배지 텍스트"
+        case "footer": return "푸터"
+        case "caption": return "캡션"
         default: return "섹션 제목"
         }
     }
@@ -514,6 +749,42 @@ init(from decoder: Decoder) throws {
     showCommunityDescription = try c.decodeIfPresent(Bool.self, forKey: .showCommunityDescription)
     textStyles = try c.decodeIfPresent([String: ThemeTextStyle].self, forKey: .textStyles)
     textElementOrder = try c.decodeIfPresent([String].self, forKey: .textElementOrder)
+    generatedBy = try c.decodeIfPresent(String.self, forKey: .generatedBy)
+    themeDescription = try c.decodeIfPresent(String.self, forKey: .themeDescription)
+    palette = try c.decodeIfPresent([String: String].self, forKey: .palette)
+    customValues = try c.decodeIfPresent([String: ThemeCustomValue].self, forKey: .customValues)
+    screens = try c.decodeIfPresent([String: ThemeComponentStyle].self, forKey: .screens)
+    components = try c.decodeIfPresent([String: ThemeComponentStyle].self, forKey: .components)
+    modifiers = try c.decodeIfPresent([String: [ThemeModifierSpec]].self, forKey: .modifiers)
+    secondaryBackgroundHex = try c.decodeIfPresent(String.self, forKey: .secondaryBackgroundHex)
+    surfaceHex = try c.decodeIfPresent(String.self, forKey: .surfaceHex)
+    navigationBarHex = try c.decodeIfPresent(String.self, forKey: .navigationBarHex)
+    tabBarHex = try c.decodeIfPresent(String.self, forKey: .tabBarHex)
+    toolbarHex = try c.decodeIfPresent(String.self, forKey: .toolbarHex)
+    sheetHex = try c.decodeIfPresent(String.self, forKey: .sheetHex)
+    buttonHex = try c.decodeIfPresent(String.self, forKey: .buttonHex)
+    buttonTextHex = try c.decodeIfPresent(String.self, forKey: .buttonTextHex)
+    linkHex = try c.decodeIfPresent(String.self, forKey: .linkHex)
+    destructiveHex = try c.decodeIfPresent(String.self, forKey: .destructiveHex)
+    successHex = try c.decodeIfPresent(String.self, forKey: .successHex)
+    warningHex = try c.decodeIfPresent(String.self, forKey: .warningHex)
+    shadowHex = try c.decodeIfPresent(String.self, forKey: .shadowHex)
+    borderHex = try c.decodeIfPresent(String.self, forKey: .borderHex)
+    borderWidth = try c.decodeIfPresent(Double.self, forKey: .borderWidth)
+    shadowRadius = try c.decodeIfPresent(Double.self, forKey: .shadowRadius)
+    shadowOpacity = try c.decodeIfPresent(Double.self, forKey: .shadowOpacity)
+    navigationTitleDisplayMode = try c.decodeIfPresent(String.self, forKey: .navigationTitleDisplayMode)
+    tabBarVisibility = try c.decodeIfPresent(String.self, forKey: .tabBarVisibility)
+    toolbarVisibility = try c.decodeIfPresent(String.self, forKey: .toolbarVisibility)
+    buttonStyle = try c.decodeIfPresent(String.self, forKey: .buttonStyle)
+    controlSize = try c.decodeIfPresent(String.self, forKey: .controlSize)
+    symbolVariant = try c.decodeIfPresent(String.self, forKey: .symbolVariant)
+    symbolRenderingMode = try c.decodeIfPresent(String.self, forKey: .symbolRenderingMode)
+    imageScale = try c.decodeIfPresent(String.self, forKey: .imageScale)
+    dynamicTypeSize = try c.decodeIfPresent(String.self, forKey: .dynamicTypeSize)
+    scrollIndicators = try c.decodeIfPresent(String.self, forKey: .scrollIndicators)
+    globalTracking = try c.decodeIfPresent(Double.self, forKey: .globalTracking)
+    globalLineSpacing = try c.decodeIfPresent(Double.self, forKey: .globalLineSpacing)
     globalTextStyles = nil
     globalTextElementOrder = nil
     themeSpecifiedListStyleFields = []
@@ -1338,13 +1609,49 @@ struct ThemedTextModifier: ViewModifier {
             ?? .system(base, design: theme.design)
                 .weight(baseWeight)
         let color = theme.textColor(for: element) ?? baseColor
+        let style = theme.textStyle(for: element)
+        let styledFont = style.italic == true
+            ? font.italic() : font
+        var view = AnyView(content.font(styledFont))
+        if let color {
+            view = AnyView(view.foregroundStyle(color))
+        }
+        if let tracking = style.tracking
+            ?? theme.globalTracking {
+            view = AnyView(view.tracking(tracking))
+        }
+        if let spacing = style.lineSpacing
+            ?? theme.globalLineSpacing {
+            view = AnyView(view.lineSpacing(spacing))
+        }
+        switch style.textCase {
+        case "uppercase":
+            view = AnyView(view.textCase(.uppercase))
+        case "lowercase":
+            view = AnyView(view.textCase(.lowercase))
+        default:
+            break
+        }
+        if style.underline == true {
+            view = AnyView(view.underline())
+        }
+        if style.strikethrough == true {
+            view = AnyView(view.strikethrough())
+        }
+        if let opacity = style.opacity {
+            view = AnyView(view.opacity(opacity))
+        }
+        if let limit = style.lineLimit {
+            view = AnyView(view.lineLimit(limit))
+        }
+        if let factor = style.minimumScaleFactor {
+            view = AnyView(view.minimumScaleFactor(factor))
+        }
         return Group {
             if theme.isTextHidden(element) {
                 EmptyView()
-            } else if let color {
-                content.font(font).foregroundStyle(color)
             } else {
-                content.font(font)
+                view
             }
         }
     }
@@ -1883,6 +2190,9 @@ struct ThemeSettingsView: View {
     @State private var showThemeImporter = false
     @State private var themeImportError: String?
     @State private var showSaveCurrent = false
+    @State private var showAIGeneration = false
+    @AppStorage(AIFeatureSettings.enabledKey)
+    private var aiEnabled = true
     @State private var showSkinPackExport = false
     @State private var saveCurrentName = ""
 
@@ -1957,6 +2267,14 @@ struct ThemeSettingsView: View {
                     Label("새 테마 만들기",
                           systemImage: "plus.circle")
                 }
+                if aiEnabled {
+                    Button {
+                        showAIGeneration = true
+                    } label: {
+                        Label("AI로 테마 만들기",
+                              systemImage: "sparkles")
+                    }
+                }
                 Button {
                     saveCurrentName = String(localized: "내 테마")
                     showSaveCurrent = true
@@ -2028,6 +2346,9 @@ struct ThemeSettingsView: View {
         }
         .sheet(isPresented: $showSkinPackExport) {
             SkinPackExportView()
+        }
+        .sheet(isPresented: $showAIGeneration) {
+            ThemeAIGenerationView()
         }
         .alert("현재 커스터마이징을 테마로 저장",
                isPresented: $showSaveCurrent) {
@@ -2350,6 +2671,125 @@ private struct ThemeEditView: View {
                         }
                     }
                 }
+
+                Section("앱 크롬") {
+                    optionalColorRow("내비게이션 바 색상",
+                                     hex: $theme.navigationBarHex)
+                    optionalColorRow("탭 바 색상",
+                                     hex: $theme.tabBarHex)
+                    optionalColorRow("시트 색상",
+                                     hex: $theme.sheetHex)
+                    optionalColorRow("링크 색상",
+                                     hex: $theme.linkHex)
+                    optionalColorRow("보조 배경 색상",
+                                     hex: $theme.secondaryBackgroundHex)
+                    optionalColorRow("표면 색상",
+                                     hex: $theme.surfaceHex)
+                    optionalColorRow("버튼 색상",
+                                     hex: $theme.buttonHex)
+                    optionalColorRow("버튼 텍스트 색상",
+                                     hex: $theme.buttonTextHex)
+                    optionalColorRow("테두리 색상",
+                                     hex: $theme.borderHex)
+                    optionalColorRow("그림자 색상",
+                                     hex: $theme.shadowHex)
+                    enumPicker("내비게이션 제목",
+                               value: $theme.navigationTitleDisplayMode,
+                               options: [("automatic", "자동"),
+                                         ("inline", "인라인"),
+                                         ("large", "크게")])
+                    enumPicker("탭 바 표시",
+                               value: $theme.tabBarVisibility,
+                               options: [("automatic", "자동"),
+                                         ("visible", "표시"),
+                                         ("hidden", "숨김")])
+                    enumPicker("버튼 스타일",
+                               value: $theme.buttonStyle,
+                               options: [("automatic", "자동"),
+                                         ("plain", "일반"),
+                                         ("bordered", "테두리"),
+                                         ("borderedProminent", "강조 테두리"),
+                                         ("borderless", "테두리 없음")])
+                    enumPicker("컨트롤 크기",
+                               value: $theme.controlSize,
+                               options: [("mini", "아주 작게"),
+                                         ("small", "작게"),
+                                         ("regular", "보통"),
+                                         ("large", "크게"),
+                                         ("extraLarge", "아주 크게")])
+                    enumPicker("심볼 변형",
+                               value: $theme.symbolVariant,
+                               options: [("none", "없음"),
+                                         ("fill", "채움"),
+                                         ("circle", "원"),
+                                         ("square", "사각형"),
+                                         ("slash", "사선")])
+                    enumPicker("심볼 렌더링",
+                               value: $theme.symbolRenderingMode,
+                               options: [("monochrome", "단색"),
+                                         ("hierarchical", "계층"),
+                                         ("palette", "팔레트"),
+                                         ("multicolor", "다색")])
+                    enumPicker("스크롤 표시",
+                               value: $theme.scrollIndicators,
+                               options: [("automatic", "자동"),
+                                         ("visible", "표시"),
+                                         ("hidden", "숨김")])
+                }
+                Section("화면별 스타일") {
+                    ForEach(AppTheme.screenKeys, id: \.self) { key in
+                        DisclosureGroup {
+                            componentStyleEditor(
+                                style: screenStyleBinding(key))
+                        } label: {
+                            HStack {
+                                Text(LocalizedStringKey(
+                                    screenLabel(key)))
+                                Spacer()
+                                if theme.screens?[key] != nil {
+                                    Text("사용자 지정")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+                Section("컴포넌트 스타일") {
+                    ForEach(AppTheme.componentKeys,
+                            id: \.self) { key in
+                        DisclosureGroup {
+                            componentStyleEditor(
+                                style: componentStyleBinding(key))
+                        } label: {
+                            HStack {
+                                Text(LocalizedStringKey(
+                                    componentLabel(key)))
+                                Spacer()
+                                if theme.components?[key] != nil {
+                                    Text("사용자 지정")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+                if theme.palette?.isEmpty == false
+                    || theme.customValues?.isEmpty == false
+                    || theme.modifiers?.isEmpty == false
+                    || theme.generatedBy != nil {
+                    Section("사용자 지정 값") {
+                        if let generatedBy = theme.generatedBy {
+                            Label("생성 AI: \(generatedBy)",
+                                  systemImage: "sparkles")
+                                .font(.footnote)
+                        }
+                        Text("팔레트 \(theme.palette?.count ?? 0)개 · 사용자 지정 값 \(theme.customValues?.count ?? 0)개 · 수정자 \(theme.modifiers?.values.reduce(0) { $0 + $1.count } ?? 0)개 (AI/파일로 편집)")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Section("미리보기") {
                     HStack(spacing: 12) {
                         RoundedRectangle(
@@ -2416,6 +2856,108 @@ private struct ThemeEditView: View {
         }
     }
 
+
+
+    private func screenLabel(_ key: String) -> String {
+        switch key {
+        case "community": return "커뮤니티 목록"
+        case "forum": return "게시판 목록"
+        case "postList": return "글 목록"
+        case "postView": return "글 보기"
+        case "favorites": return "즐겨찾기"
+        case "history": return "기록"
+        case "settings": return "설정"
+        case "search": return "검색"
+        default: return "시트"
+        }
+    }
+    private func componentLabel(_ key: String) -> String {
+        switch key {
+        case "navigationBar": return "내비게이션 바"
+        case "tabBar": return "탭 바"
+        case "toolbar": return "툴바"
+        case "bottomBar": return "하단 바"
+        case "primaryButton": return "주 버튼"
+        case "secondaryButton": return "보조 버튼"
+        case "toggle": return "토글"
+        case "searchField": return "검색 필드"
+        case "sheet": return "시트"
+        case "card": return "카드"
+        case "badge": return "배지"
+        case "avatar": return "아바타"
+        case "divider": return "구분선"
+        case "emptyState": return "빈 화면"
+        case "progress": return "진행 표시"
+        case "link": return "링크"
+        case "menu": return "메뉴"
+        case "listRow": return "목록 행"
+        case "sectionHeader": return "섹션 제목"
+        case "textField": return "텍스트 필드"
+        case "picker": return "피커"
+        default: return "슬라이더"
+        }
+    }
+    private func screenStyleBinding(
+        _ key: String) -> Binding<ThemeComponentStyle> {
+        Binding(
+            get: { theme.screens?[key]
+                ?? ThemeComponentStyle() },
+            set: { style in
+                var styles = theme.screens ?? [:]
+                if style.isEmpty {
+                    styles.removeValue(forKey: key)
+                } else {
+                    styles[key] = style
+                }
+                theme.screens = styles.isEmpty ? nil : styles
+            })
+    }
+    private func componentStyleBinding(
+        _ key: String) -> Binding<ThemeComponentStyle> {
+        Binding(
+            get: { theme.components?[key]
+                ?? ThemeComponentStyle() },
+            set: { style in
+                var styles = theme.components ?? [:]
+                if style.isEmpty {
+                    styles.removeValue(forKey: key)
+                } else {
+                    styles[key] = style
+                }
+                theme.components = styles.isEmpty
+                    ? nil : styles
+            })
+    }
+    @ViewBuilder
+    private func componentStyleEditor(
+        style: Binding<ThemeComponentStyle>) -> some View {
+        optionalColorRow("배경 색상",
+                         hex: style.backgroundHex)
+        optionalColorRow("텍스트 색상",
+                         hex: style.foregroundHex)
+        optionalColorRow("강조 색상", hex: style.accentHex)
+        optionalColorRow("테두리 색상", hex: style.borderHex)
+        doublePicker("모서리 둥글기",
+                     value: style.cornerRadius,
+                     options: [0, 4, 8, 12, 16, 24])
+        doublePicker("불투명도", value: style.opacity,
+                     options: [0.5, 0.75, 0.9, 1])
+        doublePicker("여백", value: style.padding,
+                     options: [0, 4, 8, 12, 16])
+        enumPicker("글꼴 디자인", value: style.fontDesign,
+                   options: [("default", "기본"),
+                             ("serif", "명조"),
+                             ("rounded", "둥근 글꼴"),
+                             ("monospaced", "고정폭")])
+        enumPicker("굵기", value: style.fontWeight,
+                   options: [("light", "가늘게"),
+                             ("regular", "보통"),
+                             ("medium", "중간"),
+                             ("semibold", "약간 굵게"),
+                             ("bold", "굵게"),
+                             ("heavy", "아주 굵게")])
+        triState("숨김", value: style.hidden)
+    }
 
     /// Binding to one element's style; writing an empty style
     /// removes it, so unspecified stays unspecified.
@@ -2528,7 +3070,7 @@ private struct ThemeEditView: View {
 /// import can tell a theme apart from a site config.
 struct ThemeExport: Codable {
     var kind: String = "commuse-theme"
-    var version: Int = 5
+    var version: Int = 6
     var theme: AppTheme
 }
 
@@ -2626,11 +3168,25 @@ extension ThemeStore {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !theme.name.isEmpty, theme.name.count <= 60
         else { return nil }
-        for hex in [theme.accentHex, theme.backgroundHex,
-                    theme.textHex]
-        where !hex.isEmpty && Color(hex: hex) == nil {
+        // Top-level hexes may reference the palette ("$name");
+        // normalize them to literals, every other hex field
+        // resolves at use time.
+        func resolvedTop(_ hex: String) -> String? {
+            if hex.isEmpty { return hex }
+            if Color(hex: hex) != nil { return hex }
+            if hex.hasPrefix("$"),
+               let value = theme.palette?[
+                   String(hex.dropFirst())],
+               Color(hex: value) != nil { return value }
             return nil
         }
+        guard let accent = resolvedTop(theme.accentHex),
+              let background = resolvedTop(theme.backgroundHex),
+              let text = resolvedTop(theme.textHex)
+        else { return nil }
+        theme.accentHex = accent
+        theme.backgroundHex = background
+        theme.textHex = text
         if !["default", "serif", "rounded", "monospaced"]
             .contains(theme.fontDesign) { theme.fontDesign = "default" }
         if !["compact", "regular", "roomy"]
@@ -2746,6 +3302,238 @@ extension ThemeStore {
                 if !style.isEmpty { cleaned[element] = style }
             }
             theme.textStyles = cleaned.isEmpty ? nil : cleaned
+        }
+
+        // v6: palette / custom values / screens /
+        // components / modifiers / chrome. Unknown keys
+        // and modifier names are dropped, numbers clamped,
+        // hex must be #RRGGBB or a palette reference.
+        if let generatedBy = theme.generatedBy {
+            theme.generatedBy = String(
+                generatedBy.prefix(100))
+        }
+        if let description = theme.themeDescription {
+            theme.themeDescription = String(
+                description.prefix(500))
+        }
+        if let palette = theme.palette {
+            var cleaned: [String: String] = [:]
+            for (name, hex) in palette.prefix(32)
+            where name.range(
+                of: "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
+                options: .regularExpression) != nil
+                && Color(hex: hex) != nil {
+                cleaned[name] = hex
+            }
+            theme.palette = cleaned.isEmpty ? nil : cleaned
+        }
+        func validHex(_ hex: String?) -> String? {
+            guard let hex, !hex.isEmpty else { return nil }
+            if hex.hasPrefix("$") {
+                return theme.palette?[
+                    String(hex.dropFirst())] != nil
+                    ? hex : nil
+            }
+            return Color(hex: hex) != nil ? hex : nil
+        }
+        func cleanedValues(
+            _ values: [String: ThemeCustomValue]?
+        ) -> [String: ThemeCustomValue]? {
+            guard let values else { return nil }
+            var cleaned: [String: ThemeCustomValue] = [:]
+            for (key, value) in values.prefix(64)
+            where key.count <= 64 {
+                var value = value
+                switch value.kind {
+                case "string":
+                    value.stringValue = value.stringValue
+                        .map { String($0.prefix(500)) }
+                    value.numberValue = nil
+                    value.boolValue = nil
+                case "number":
+                    value.stringValue = nil
+                    value.boolValue = nil
+                    if value.numberValue == nil { continue }
+                case "bool":
+                    value.stringValue = nil
+                    value.numberValue = nil
+                    if value.boolValue == nil { continue }
+                case "color":
+                    value.stringValue = validHex(
+                        value.stringValue)
+                    value.numberValue = nil
+                    value.boolValue = nil
+                    if value.stringValue == nil { continue }
+                default:
+                    continue
+                }
+                cleaned[key] = value
+            }
+            return cleaned.isEmpty ? nil : cleaned
+        }
+        func cleanedModifiers(
+            _ specs: [ThemeModifierSpec]?
+        ) -> [ThemeModifierSpec]? {
+            guard let specs else { return nil }
+            var cleaned: [ThemeModifierSpec] = []
+            for var spec in specs.prefix(24)
+            where ThemeModifierSpec.allowedNames
+                .contains(spec.name) {
+                if let number = spec.number {
+                    spec.number = min(max(number, -1000), 1000)
+                }
+                if let string = spec.string {
+                    spec.string = String(string.prefix(64))
+                }
+                spec.colorHex = validHex(spec.colorHex)
+                cleaned.append(spec)
+            }
+            return cleaned.isEmpty ? nil : cleaned
+        }
+        func cleanedStyle(
+            _ style: ThemeComponentStyle
+        ) -> ThemeComponentStyle? {
+            var style = style
+            style.backgroundHex = validHex(style.backgroundHex)
+            style.foregroundHex = validHex(style.foregroundHex)
+            style.accentHex = validHex(style.accentHex)
+            style.tintHex = validHex(style.tintHex)
+            style.borderHex = validHex(style.borderHex)
+            style.borderWidth = clamped(style.borderWidth,
+                                        0...8)
+            style.cornerRadius = clamped(style.cornerRadius,
+                                         0...40)
+            style.opacity = clamped(style.opacity, 0...1)
+            style.fontDesign = validEnum(style.fontDesign,
+                ["default", "serif", "rounded", "monospaced"])
+            style.fontSizeOffset = clamped(
+                style.fontSizeOffset, -6...12)
+            style.fontWeight = validEnum(style.fontWeight,
+                ["light", "regular", "medium", "semibold",
+                 "bold", "heavy"])
+            style.padding = clamped(style.padding, 0...64)
+            style.horizontalPadding = clamped(
+                style.horizontalPadding, 0...64)
+            style.verticalPadding = clamped(
+                style.verticalPadding, 0...64)
+            style.shadowRadius = clamped(style.shadowRadius,
+                                         0...40)
+            style.shadowOpacity = clamped(
+                style.shadowOpacity, 0...1)
+            style.shadowOffsetY = clamped(
+                style.shadowOffsetY, -40...40)
+            style.modifiers = cleanedModifiers(style.modifiers)
+            style.customValues = cleanedValues(
+                style.customValues)
+            return style.isEmpty ? nil : style
+        }
+        theme.customValues = cleanedValues(theme.customValues)
+        if let screens = theme.screens {
+            var cleaned: [String: ThemeComponentStyle] = [:]
+            for (key, style) in screens
+            where AppTheme.screenKeys.contains(key) {
+                if let style = cleanedStyle(style) {
+                    cleaned[key] = style
+                }
+            }
+            theme.screens = cleaned.isEmpty ? nil : cleaned
+        }
+        if let components = theme.components {
+            var cleaned: [String: ThemeComponentStyle] = [:]
+            for (key, style) in components
+            where AppTheme.componentKeys.contains(key) {
+                if let style = cleanedStyle(style) {
+                    cleaned[key] = style
+                }
+            }
+            theme.components = cleaned.isEmpty ? nil : cleaned
+        }
+        if let modifiers = theme.modifiers {
+            var cleaned: [String: [ThemeModifierSpec]] = [:]
+            for (key, specs) in modifiers
+            where AppTheme.screenKeys.contains(key)
+                || AppTheme.componentKeys.contains(key) {
+                if let specs = cleanedModifiers(specs) {
+                    cleaned[key] = specs
+                }
+            }
+            theme.modifiers = cleaned.isEmpty ? nil : cleaned
+        }
+        theme.secondaryBackgroundHex = validHex(
+            theme.secondaryBackgroundHex)
+        theme.surfaceHex = validHex(theme.surfaceHex)
+        theme.navigationBarHex = validHex(
+            theme.navigationBarHex)
+        theme.tabBarHex = validHex(theme.tabBarHex)
+        theme.toolbarHex = validHex(theme.toolbarHex)
+        theme.sheetHex = validHex(theme.sheetHex)
+        theme.buttonHex = validHex(theme.buttonHex)
+        theme.buttonTextHex = validHex(theme.buttonTextHex)
+        theme.linkHex = validHex(theme.linkHex)
+        theme.destructiveHex = validHex(theme.destructiveHex)
+        theme.successHex = validHex(theme.successHex)
+        theme.warningHex = validHex(theme.warningHex)
+        theme.shadowHex = validHex(theme.shadowHex)
+        theme.borderHex = validHex(theme.borderHex)
+        theme.borderWidth = clamped(theme.borderWidth, 0...8)
+        theme.shadowRadius = clamped(theme.shadowRadius,
+                                     0...40)
+        theme.shadowOpacity = clamped(theme.shadowOpacity,
+                                      0...1)
+        theme.navigationTitleDisplayMode = validEnum(
+            theme.navigationTitleDisplayMode,
+            ["automatic", "inline", "large"])
+        theme.tabBarVisibility = validEnum(
+            theme.tabBarVisibility,
+            ["automatic", "visible", "hidden"])
+        theme.toolbarVisibility = validEnum(
+            theme.toolbarVisibility,
+            ["automatic", "visible", "hidden"])
+        theme.buttonStyle = validEnum(theme.buttonStyle,
+            ["automatic", "plain", "bordered",
+             "borderedProminent", "borderless"])
+        theme.controlSize = validEnum(theme.controlSize,
+            ["mini", "small", "regular", "large",
+             "extraLarge"])
+        theme.symbolVariant = validEnum(theme.symbolVariant,
+            ["none", "fill", "circle", "square", "slash"])
+        theme.symbolRenderingMode = validEnum(
+            theme.symbolRenderingMode,
+            ["monochrome", "hierarchical", "palette",
+             "multicolor"])
+        theme.imageScale = validEnum(theme.imageScale,
+            ["small", "medium", "large"])
+        theme.dynamicTypeSize = validEnum(
+            theme.dynamicTypeSize,
+            ["xSmall", "small", "medium", "large", "xLarge",
+             "xxLarge", "xxxLarge", "accessibility1",
+             "accessibility2", "accessibility3",
+             "accessibility4", "accessibility5"])
+        theme.scrollIndicators = validEnum(
+            theme.scrollIndicators,
+            ["automatic", "visible", "hidden"])
+        theme.globalTracking = clamped(theme.globalTracking,
+                                       -2...10)
+        theme.globalLineSpacing = clamped(
+            theme.globalLineSpacing, -4...24)
+        if var styles = theme.textStyles {
+            for (element, var style) in styles {
+                style.tracking = clamped(style.tracking,
+                                         -2...10)
+                style.lineSpacing = clamped(
+                    style.lineSpacing, -4...24)
+                style.textCase = validEnum(style.textCase,
+                    ["automatic", "uppercase", "lowercase"])
+                style.opacity = clamped(style.opacity, 0...1)
+                style.minimumScaleFactor = clamped(
+                    style.minimumScaleFactor, 0.1...1)
+                if let limit = style.lineLimit,
+                   !(1...20).contains(limit) {
+                    style.lineLimit = nil
+                }
+                styles[element] = style
+            }
+            theme.textStyles = styles
         }
         theme.isBuiltIn = false
         return theme
@@ -3072,6 +3860,7 @@ struct ThemeImportView: View {
                         Label("미리보기", systemImage: "eye")
                     }
                     Button("가져와서 적용") { save(select: true) }
+                        .themedComponent("primaryButton")
                     Button("가져오기만") { save(select: false) }
                 }
             }
@@ -3116,6 +3905,22 @@ struct ThemeImportView: View {
         if theme.hasTextStyles {
             parts.append(String(localized: "텍스트 위젯"))
         }
+        if theme.screens?.isEmpty == false {
+            parts.append(String(localized: "화면별 스타일"))
+        }
+        if theme.components?.isEmpty == false {
+            parts.append(String(localized: "컴포넌트 스타일"))
+        }
+        if theme.palette?.isEmpty == false
+            || theme.customValues?.isEmpty == false
+            || theme.modifiers?.isEmpty == false {
+            parts.append(String(localized: "사용자 지정 값·수정자"))
+        }
+        if theme.navigationBarHex != nil
+            || theme.tabBarHex != nil
+            || theme.sheetHex != nil {
+            parts.append(String(localized: "앱 크롬"))
+        }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -3133,5 +3938,955 @@ struct ThemeImportView: View {
         if select { selectedID = imported.id }
         ThemeStore.endPreview()
         dismiss()
+    }
+}
+
+// MARK: - Theme v6: screens, components, modifiers, AI
+
+extension AppTheme {
+    /// Resolve "#RRGGBB" or "$paletteName" to a color.
+    func resolvedColor(_ hex: String?) -> Color? {
+        guard let hex, !hex.isEmpty else { return nil }
+        if hex.hasPrefix("$") {
+            return palette?[String(hex.dropFirst())]
+                .flatMap { Color(hex: $0) }
+        }
+        return Color(hex: hex)
+    }
+    var secondaryBackground: Color? {
+        resolvedColor(secondaryBackgroundHex)
+    }
+    var surface: Color? { resolvedColor(surfaceHex) }
+    var navigationBarColor: Color? {
+        resolvedColor(components?["navigationBar"]?.backgroundHex)
+            ?? resolvedColor(navigationBarHex)
+    }
+    var tabBarColor: Color? {
+        resolvedColor(components?["tabBar"]?.backgroundHex)
+            ?? resolvedColor(tabBarHex)
+    }
+    var sheetColor: Color? {
+        resolvedColor(components?["sheet"]?.backgroundHex)
+            ?? resolvedColor(screens?["sheets"]?.backgroundHex)
+            ?? resolvedColor(sheetHex)
+    }
+    var linkColor: Color? {
+        resolvedColor(components?["link"]?.foregroundHex)
+            ?? resolvedColor(linkHex)
+    }
+    func componentStyle(_ key: String) -> ThemeComponentStyle? {
+        components?[key]
+    }
+    func screenStyle(_ key: String) -> ThemeComponentStyle? {
+        screens?[key]
+    }
+    func modifierSpecs(for key: String) -> [ThemeModifierSpec] {
+        (components?[key]?.modifiers ?? [])
+            + (screens?[key]?.modifiers ?? [])
+            + (modifiers?[key] ?? [])
+    }
+    /// Theme as worn by one screen: screen style fields
+    /// override the theme's own, field by field.
+    func applyingScreen(_ key: String) -> AppTheme {
+        guard let style = screens?[key] else { return self }
+        var theme = self
+        if let hex = style.backgroundHex,
+           resolvedColor(hex) != nil {
+            theme.backgroundHex = resolvedHex(hex)
+        }
+        if let hex = style.foregroundHex,
+           resolvedColor(hex) != nil {
+            theme.textHex = resolvedHex(hex)
+        }
+        if let hex = style.accentHex ?? style.tintHex,
+           resolvedColor(hex) != nil {
+            theme.accentHex = resolvedHex(hex)
+        }
+        if let radius = style.cornerRadius {
+            theme.cornerRadius = radius
+        }
+        if let design = style.fontDesign {
+            theme.fontDesign = design
+        }
+        return theme
+    }
+    func resolvedHex(_ hex: String) -> String {
+        if hex.hasPrefix("$"),
+           let value = palette?[String(hex.dropFirst())] {
+            return value
+        }
+        return hex
+    }
+    var hasV6Customization: Bool {
+        palette?.isEmpty == false
+            || customValues?.isEmpty == false
+            || screens?.isEmpty == false
+            || components?.isEmpty == false
+            || modifiers?.isEmpty == false
+            || navigationBarHex != nil || tabBarHex != nil
+            || sheetHex != nil || buttonStyle != nil
+            || controlSize != nil || symbolVariant != nil
+    }
+}
+
+/// Applies declarative modifier specs (whitelist only;
+/// unknown names are dropped at sanitize time and ignored
+/// here too, so a hand-edited stored theme cannot inject
+/// behavior).
+struct ThemeDeclarativeModifier: ViewModifier {
+    let specs: [ThemeModifierSpec]
+    @Environment(\.appTheme) private var theme
+    func body(content: Content) -> some View {
+        var view = AnyView(content)
+        for spec in specs.prefix(24) {
+            view = apply(spec, to: view)
+        }
+        return view
+    }
+    private func apply(_ spec: ThemeModifierSpec,
+                       to view: AnyView) -> AnyView {
+        let n = spec.number ?? 0
+        switch spec.name {
+        case "opacity":
+            return AnyView(view.opacity(min(max(n, 0), 1)))
+        case "cornerRadius":
+            return AnyView(view.clipShape(RoundedRectangle(
+                cornerRadius: min(max(n, 0), 40),
+                style: .continuous)))
+        case "borderWidth", "borderColor":
+            let width = spec.name == "borderWidth"
+                ? min(max(n, 0), 8) : 1
+            let color = theme.resolvedColor(spec.colorHex)
+                ?? theme.resolvedColor(theme.borderHex)
+                ?? Color.primary.opacity(0.2)
+            return AnyView(view.overlay(RoundedRectangle(
+                cornerRadius: theme.cornerRadius,
+                style: .continuous)
+                .strokeBorder(color, lineWidth: width)))
+        case "shadowRadius", "shadowOpacity", "shadowOffsetY":
+            return AnyView(view.shadow(
+                color: (theme.resolvedColor(theme.shadowHex)
+                        ?? Color.black)
+                    .opacity(spec.name == "shadowOpacity"
+                             ? min(max(n, 0), 1)
+                             : theme.shadowOpacity ?? 0.2),
+                radius: spec.name == "shadowRadius"
+                    ? min(max(n, 0), 40)
+                    : theme.shadowRadius ?? 8,
+                y: spec.name == "shadowOffsetY"
+                    ? min(max(n, -40), 40) : 2))
+        case "padding":
+            return AnyView(view.padding(min(max(n, 0), 64)))
+        case "horizontalPadding":
+            return AnyView(view.padding(
+                .horizontal, min(max(n, 0), 64)))
+        case "verticalPadding":
+            return AnyView(view.padding(
+                .vertical, min(max(n, 0), 64)))
+        case "scale":
+            return AnyView(view.scaleEffect(
+                min(max(n == 0 ? 1 : n, 0.5), 2)))
+        case "rotation":
+            return AnyView(view.rotationEffect(
+                .degrees(min(max(n, -180), 180))))
+        case "blur":
+            return AnyView(view.blur(radius: min(max(n, 0), 20)))
+        case "saturation":
+            return AnyView(view.saturation(min(max(n, 0), 3)))
+        case "contrast":
+            return AnyView(view.contrast(min(max(n, 0), 3)))
+        case "brightness":
+            return AnyView(view.brightness(
+                min(max(n, -1), 1)))
+        case "foregroundColor":
+            if let color = theme.resolvedColor(spec.colorHex) {
+                return AnyView(view.foregroundStyle(color))
+            }
+            return view
+        case "backgroundColor":
+            if let color = theme.resolvedColor(spec.colorHex) {
+                return AnyView(view.background(color))
+            }
+            return view
+        case "tint":
+            return AnyView(view.tint(
+                theme.resolvedColor(spec.colorHex)))
+        case "hidden":
+            return spec.bool == true
+                ? AnyView(view.hidden()) : view
+        case "lineLimit":
+            return AnyView(view.lineLimit(
+                Int(min(max(n, 1), 20))))
+        case "minimumScaleFactor":
+            return AnyView(view.minimumScaleFactor(
+                min(max(n, 0.1), 1)))
+        case "fontWeight":
+            return AnyView(view.fontWeight(
+                AppTheme.weightValue(spec.string)))
+        case "fontDesign":
+            let design = theme.designValue(spec.string)
+                ?? theme.design
+            return AnyView(view.font(
+                .system(.body, design: design)))
+        case "symbolVariant":
+            return AnyView(view.symbolVariant(
+                ThemeChrome.symbolVariant(spec.string)))
+        case "symbolRenderingMode":
+            return AnyView(ThemeChrome
+                .applyRenderingMode(spec.string, to: view))
+        case "imageScale":
+            return AnyView(view.imageScale(
+                ThemeChrome.imageScale(spec.string)))
+        case "controlSize":
+            return AnyView(view.controlSize(
+                ThemeChrome.controlSize(spec.string)))
+        case "buttonStyle":
+            return ThemeChrome.applyButtonStyle(spec.string,
+                                                to: view)
+        default:
+            // tracking/lineSpacing/textCase/underline/
+            // strikethrough/italic apply to text elements
+            // (ThemeTextStyle); on generic views they are
+            // intentionally inert rather than guessed.
+            return view
+        }
+    }
+}
+
+enum ThemeChrome {
+    static func symbolVariant(_ raw: String?) -> SymbolVariants {
+        switch raw {
+        case "fill": return .fill
+        case "circle": return .circle
+        case "square": return .square
+        case "slash": return .slash
+        default: return .none
+        }
+    }
+    static func imageScale(_ raw: String?) -> Image.Scale {
+        switch raw {
+        case "small": return .small
+        case "large": return .large
+        default: return .medium
+        }
+    }
+    static func controlSize(_ raw: String?) -> ControlSize {
+        switch raw {
+        case "mini": return .mini
+        case "small": return .small
+        case "large": return .large
+        case "extraLarge": return .extraLarge
+        default: return .regular
+        }
+    }
+    static func dynamicTypeCap(_ raw: String?)
+        -> DynamicTypeSize? {
+        switch raw {
+        case "xSmall": return .xSmall
+        case "small": return .small
+        case "medium": return .medium
+        case "large": return .large
+        case "xLarge": return .xLarge
+        case "xxLarge": return .xxLarge
+        case "xxxLarge": return .xxxLarge
+        case "accessibility1": return .accessibility1
+        case "accessibility2": return .accessibility2
+        case "accessibility3": return .accessibility3
+        case "accessibility4": return .accessibility4
+        case "accessibility5": return .accessibility5
+        default: return nil
+        }
+    }
+    static func applyRenderingMode(_ raw: String?,
+                                   to view: AnyView) -> AnyView {
+        switch raw {
+        case "monochrome":
+            return AnyView(view.symbolRenderingMode(.monochrome))
+        case "hierarchical":
+            return AnyView(view.symbolRenderingMode(.hierarchical))
+        case "palette":
+            return AnyView(view.symbolRenderingMode(.palette))
+        case "multicolor":
+            return AnyView(view.symbolRenderingMode(.multicolor))
+        default:
+            return view
+        }
+    }
+    static func applyButtonStyle(_ raw: String?,
+                                 to view: AnyView) -> AnyView {
+        switch raw {
+        case "plain":
+            return AnyView(view.buttonStyle(.plain))
+        case "bordered":
+            return AnyView(view.buttonStyle(.bordered))
+        case "borderedProminent":
+            return AnyView(view.buttonStyle(.borderedProminent))
+        case "borderless":
+            return AnyView(view.buttonStyle(.borderless))
+        default:
+            return view
+        }
+    }
+}
+
+/// One component kind wearing its theme style + modifiers.
+struct ThemedComponentModifier: ViewModifier {
+    let key: String
+    @Environment(\.appTheme) private var theme
+    func body(content: Content) -> some View {
+        let style = theme.componentStyle(key)
+        var view = AnyView(content)
+        if let style {
+            if style.hidden == true {
+                return AnyView(EmptyView())
+            }
+            if let color = theme.resolvedColor(
+                style.backgroundHex) {
+                view = AnyView(view.background(
+                    color,
+                    in: RoundedRectangle(
+                        cornerRadius: style.cornerRadius
+                            ?? theme.cornerRadius,
+                        style: .continuous)))
+            }
+            if let color = theme.resolvedColor(
+                style.foregroundHex) {
+                view = AnyView(view.foregroundStyle(color))
+            }
+            if let color = theme.resolvedColor(
+                style.tintHex ?? style.accentHex) {
+                view = AnyView(view.tint(color))
+            }
+            if let width = style.borderWidth, width > 0 {
+                view = AnyView(view.overlay(RoundedRectangle(
+                    cornerRadius: style.cornerRadius
+                        ?? theme.cornerRadius,
+                    style: .continuous)
+                    .strokeBorder(
+                        theme.resolvedColor(style.borderHex)
+                            ?? Color.primary.opacity(0.2),
+                        lineWidth: width)))
+            }
+            if let radius = style.cornerRadius {
+                view = AnyView(view.clipShape(RoundedRectangle(
+                    cornerRadius: radius, style: .continuous)))
+            }
+            if let opacity = style.opacity {
+                view = AnyView(view.opacity(opacity))
+            }
+            if style.fontDesign != nil
+                || style.fontSizeOffset != nil
+                || style.fontWeight != nil {
+                let design = theme.designValue(style.fontDesign)
+                    ?? theme.design
+                view = AnyView(view.font(.system(
+                    size: 17 + (style.fontSizeOffset ?? 0),
+                    weight: AppTheme.weightValue(
+                        style.fontWeight) ?? .regular,
+                    design: design)))
+            }
+            if let padding = style.padding {
+                view = AnyView(view.padding(padding))
+            }
+            if let padding = style.horizontalPadding {
+                view = AnyView(view.padding(.horizontal, padding))
+            }
+            if let padding = style.verticalPadding {
+                view = AnyView(view.padding(.vertical, padding))
+            }
+            if let radius = style.shadowRadius {
+                view = AnyView(view.shadow(
+                    color: Color.black.opacity(
+                        style.shadowOpacity ?? 0.2),
+                    radius: radius,
+                    y: style.shadowOffsetY ?? 2))
+            }
+        }
+        return AnyView(view.modifier(ThemeDeclarativeModifier(
+            specs: theme.modifierSpecs(for: key))))
+    }
+}
+
+/// One screen wearing its screen style: environment theme
+/// resolved for the screen, background, navigation chrome,
+/// scroll indicators, and declarative modifiers. Screen
+/// `hidden` is ignored on purpose — a theme must not be
+/// able to hide a whole screen.
+struct ThemedScreenModifier: ViewModifier {
+    let key: String
+    @Environment(\.appTheme) private var theme
+    func body(content: Content) -> some View {
+        let screenTheme = theme.applyingScreen(key)
+        var view = AnyView(content
+            .environment(\.appTheme, screenTheme)
+            .tint(screenTheme.linkColor ?? screenTheme.accent)
+            .background(screenTheme.background
+                        ?? Color.clear))
+        #if os(iOS)
+        if let color = screenTheme.navigationBarColor {
+            view = AnyView(view
+                .toolbarBackground(color, for: .navigationBar)
+                .toolbarBackground(.visible,
+                                   for: .navigationBar))
+        }
+        switch screenTheme.navigationTitleDisplayMode {
+        case "inline":
+            view = AnyView(view.navigationBarTitleDisplayMode(
+                .inline))
+        case "large":
+            view = AnyView(view.navigationBarTitleDisplayMode(
+                .large))
+        default:
+            break
+        }
+        if screenTheme.toolbarVisibility == "hidden" {
+            view = AnyView(view.toolbar(.hidden,
+                                        for: .navigationBar))
+        } else if screenTheme.toolbarVisibility == "visible" {
+            view = AnyView(view.toolbar(.visible,
+                                        for: .navigationBar))
+        }
+        #endif
+        switch screenTheme.scrollIndicators {
+        case "visible":
+            view = AnyView(view.scrollIndicators(.visible))
+        case "hidden":
+            view = AnyView(view.scrollIndicators(.hidden))
+        default:
+            break
+        }
+        if let style = theme.screenStyle(key),
+           let color = theme.resolvedColor(style.foregroundHex) {
+            view = AnyView(view.foregroundStyle(color))
+        }
+        return view.modifier(ThemeDeclarativeModifier(
+            specs: theme.modifierSpecs(for: key)))
+    }
+}
+
+/// App-wide chrome from the theme: tab bar, control size,
+/// symbols, Dynamic Type cap, button style.
+struct ThemedChromeModifier: ViewModifier {
+    @Environment(\.appTheme) private var theme
+    func body(content: Content) -> some View {
+        var view = AnyView(content)
+        #if os(iOS)
+        if let color = theme.tabBarColor {
+            view = AnyView(view
+                .toolbarBackground(color, for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar))
+        }
+        if theme.tabBarVisibility == "hidden" {
+            view = AnyView(view.toolbar(.hidden, for: .tabBar))
+        } else if theme.tabBarVisibility == "visible" {
+            view = AnyView(view.toolbar(.visible, for: .tabBar))
+        }
+        #endif
+        if theme.controlSize != nil {
+            view = AnyView(view.controlSize(
+                ThemeChrome.controlSize(theme.controlSize)))
+        }
+        if theme.symbolVariant != nil {
+            view = AnyView(view.symbolVariant(
+                ThemeChrome.symbolVariant(theme.symbolVariant)))
+        }
+        if theme.symbolRenderingMode != nil {
+            view = ThemeChrome.applyRenderingMode(
+                theme.symbolRenderingMode, to: view)
+        }
+        if theme.imageScale != nil {
+            view = AnyView(view.imageScale(
+                ThemeChrome.imageScale(theme.imageScale)))
+        }
+        if let cap = ThemeChrome.dynamicTypeCap(
+            theme.dynamicTypeSize) {
+            view = AnyView(view.dynamicTypeSize(
+                DynamicTypeSize.xSmall...cap))
+        }
+        if theme.buttonStyle != nil {
+            view = ThemeChrome.applyButtonStyle(
+                theme.buttonStyle, to: view)
+        }
+        if let tracking = theme.globalTracking {
+            view = AnyView(view.tracking(tracking))
+        }
+        if let spacing = theme.globalLineSpacing {
+            view = AnyView(view.lineSpacing(spacing))
+        }
+        return view
+    }
+}
+
+extension View {
+    func themedComponent(_ key: String) -> some View {
+        modifier(ThemedComponentModifier(key: key))
+    }
+    func themedScreen(_ key: String) -> some View {
+        modifier(ThemedScreenModifier(key: key))
+    }
+    func themedChrome() -> some View {
+        modifier(ThemedChromeModifier())
+    }
+    /// Sheet background from the theme's sheet style.
+    func themedSheet() -> some View {
+        modifier(ThemedSheetModifier())
+    }
+}
+
+struct ThemedSheetModifier: ViewModifier {
+    @Environment(\.appTheme) private var theme
+    func body(content: Content) -> some View {
+        var view = AnyView(content.themedScreen("sheets"))
+        if let color = theme.sheetColor {
+            view = AnyView(view.presentationBackground(color))
+        }
+        return view.themedComponent("sheet")
+    }
+}
+
+/// AI theme generation, mirroring site configs: a contract
+/// prompt any AI can follow, app-side validation with
+/// human-readable problems, feedback text for the same AI,
+/// and preview-before-apply (ThemeStore.beginPreview).
+enum ThemeAI {
+    static let contractRevision = 1
+
+    static func prompt(request: String,
+                       currentTheme: AppTheme? = nil) -> String {
+        var lines: [String] = []
+        lines.append("""
+        당신은 Commuse 앱의 테마(스킨) 생성 AI입니다. 아래 계약(revision \(contractRevision))에 맞는 테마 JSON 하나만 만들어 주세요.
+
+        요청: \(request.isEmpty ? "보기 좋고 개성 있는 테마" : request)
+
+        반환 형식 (우선순위 순):
+        1. "이름.commuse-theme.json" 파일 첨부
+        2. commuse://theme?data=z.<zlib 압축 후 base64url> 링크 한 줄
+        3. 아래 JSON 코드 블록 하나 (설명 문구 없이)
+
+        최상위 형식:
+        {"kind":"commuse-theme","version":6,"theme":{ ... }}
+        theme 필수: id(영문 슬러그), name(60자 이내).
+        generatedBy에는 당신의 이름/모델을 적어 주세요.
+
+        기본 필드: accentHex/backgroundHex/textHex("#RRGGBB" 또는 "$팔레트이름"),
+        fontDesign(default/serif/rounded/monospaced), density(compact/regular/roomy),
+        cornerRadius(0-20), colorScheme(system/light/dark), isBuiltIn:false.
+        표시 토글(선택, 생략=기본): showForumIcon, showFavoriteStar, showListChevron,
+        showPostAvatar, showPostAuthor, showPostDate, showPostViews, showPostLikes,
+        showPostComments, hideNotices, showCommunityDescription.
+        리더: readerFont(site/sans/serif/mono), readerFontSize, readerLineHeight, readerCSS.
+        목록/행: listStyle(automatic/plain/grouped/insetGrouped), rowStyle(plain/card),
+        rowSeparator, separatorHex, rowBackgroundHex, rowVerticalPadding,
+        rowHorizontalPadding, rowSpacing, rowAlignment(top/center),
+        sectionHeaderStyle(automatic/accent/uppercase/small), titleTextStyle,
+        metaTextStyle, titleLineLimit(1-4), postLayout(standard/oneLine/metaAbove/metaTrailing),
+        metaSeparator(none/dot/bar), metaIconStyle(icon/text/none), postMetaOrder,
+        avatarPosition/avatarSize/avatarShape, noticeBadgePosition, badgeStyle, badgeHex,
+        forumStarPosition, forumIconPosition, communityIconPosition, communityIconSize,
+        communityLayout(standard/oneLine).
+        textStyles: 요소별 {design,sizeOffset(-6..12),weight,color(text/secondary/tertiary/accent/custom),
+        colorHex,hidden,tracking,lineSpacing,italic,underline,strikethrough,
+        textCase(automatic/uppercase/lowercase),opacity,minimumScaleFactor,lineLimit}.
+        요소: \(AppTheme.textElements.joined(separator: ", ")).
+        textElementOrder: 요소 키 배열.
+
+        v6 확장:
+        palette: {"이름":"#RRGGBB"} (최대 32개). 다른 hex 필드에서 "$이름"으로 참조.
+        customValues: {"키":{"kind":"string|number|bool|color","stringValue":...,"numberValue":...,"boolValue":...}} (최대 64개, 데이터일 뿐 코드 아님).
+        screens: 화면별 스타일. 키: \(AppTheme.screenKeys.joined(separator: ", ")).
+        components: 컴포넌트별 스타일. 키: \(AppTheme.componentKeys.joined(separator: ", ")).
+        화면/컴포넌트 스타일 필드: backgroundHex, foregroundHex, accentHex, tintHex,
+        borderHex, borderWidth(0-8), cornerRadius(0-40), opacity(0-1), fontDesign,
+        fontSizeOffset(-6..12), fontWeight, padding/horizontalPadding/verticalPadding(0-64),
+        shadowRadius(0-40), shadowOpacity(0-1), shadowOffsetY(-40..40), hidden(컴포넌트만),
+        modifiers, customValues.
+        modifiers: {"화면/컴포넌트키":[{"name":...,"number":...,"string":...,"bool":...,"colorHex":...}]}
+        허용 name만: \(ThemeModifierSpec.allowedNames.sorted().joined(separator: ", ")).
+        크롬: secondaryBackgroundHex, surfaceHex, navigationBarHex, tabBarHex, toolbarHex,
+        sheetHex, buttonHex, buttonTextHex, linkHex, destructiveHex, successHex,
+        warningHex, shadowHex, borderHex, borderWidth, shadowRadius, shadowOpacity,
+        navigationTitleDisplayMode(automatic/inline/large),
+        tabBarVisibility/toolbarVisibility(automatic/visible/hidden),
+        buttonStyle(automatic/plain/bordered/borderedProminent/borderless),
+        controlSize(mini/small/regular/large/extraLarge),
+        symbolVariant(none/fill/circle/square/slash),
+        symbolRenderingMode(monochrome/hierarchical/palette/multicolor),
+        imageScale(small/medium/large),
+        dynamicTypeSize(xSmall..accessibility5, 최대 크기 상한),
+        scrollIndicators(automatic/visible/hidden), globalTracking, globalLineSpacing.
+
+        규칙:
+        - 모르는 키/값은 만들지 마세요. 앱이 검증에서 버리거나 거부합니다.
+        - 코드/스크립트/URL/이미지는 넣지 마세요. 선언적 값만 허용됩니다.
+        - 배경과 텍스트 대비를 충분히 확보하세요 (다크 테마는 colorScheme:"dark").
+        - 지정하지 않은 필드는 생략하세요. 전부 채울 필요 없습니다.
+        - 전체 JSON은 32KB 이내로 유지하세요.
+        """)
+        if let currentTheme {
+            lines.append("""
+            현재 테마(수정 요청이면 이를 바탕으로 바꾸세요):
+            \(ThemeStore.exportJSON(currentTheme))
+            """)
+        }
+        return lines.joined(separator: "\n\n")
+    }
+
+    /// Extract a theme from an AI reply: fenced JSON, bare
+    /// JSON, wrapper or bare theme, or a commuse://theme
+    /// link anywhere in the text.
+    static func parseReply(_ text: String) -> AppTheme? {
+        if let theme = ThemeDeepLink.parse(text) {
+            return theme
+        }
+        guard let start = text.firstIndex(of: "{"),
+              let end = text.lastIndex(of: "}"),
+              start < end else { return nil }
+        return ThemeStore.parseExport(
+            String(text[start...end]))
+    }
+
+    /// Human-readable validation problems for AI feedback.
+    /// Empty = the reply parses as a usable theme (fields
+    /// the sanitizer would silently drop are reported here
+    /// so the AI can fix them instead of guessing).
+    static func validationProblems(forJSON text: String)
+        -> [String] {
+        var problems: [String] = []
+        let trimmed = text.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard let start = trimmed.firstIndex(of: "{"),
+              let end = trimmed.lastIndex(of: "}"),
+              start < end,
+              let data = String(trimmed[start...end])
+                .data(using: .utf8),
+              let object = try? JSONSerialization
+                .jsonObject(with: data) as? [String: Any]
+        else {
+            return [String(localized:
+                "JSON 객체를 찾지 못했습니다")]
+        }
+        let themeObject: [String: Any]
+        if let kind = object["kind"] as? String {
+            if kind != "commuse-theme" {
+                problems.append(String(localized:
+                    "kind가 commuse-theme이 아닙니다: \(kind)"))
+            }
+            if let version = object["version"] as? Int,
+               version > 6 {
+                problems.append(String(localized:
+                    "version \(version)은 이 앱이 지원하지 않습니다 (최대 6)"))
+            }
+            themeObject = object["theme"] as? [String: Any]
+                ?? [:]
+            if themeObject.isEmpty {
+                problems.append(String(localized:
+                    "theme 객체가 없습니다"))
+            }
+        } else {
+            themeObject = object
+        }
+        let name = (themeObject["name"] as? String ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty {
+            problems.append(String(localized:
+                "theme.name이 비어 있습니다"))
+        }
+        if name.count > 60 {
+            problems.append(String(localized:
+                "theme.name이 60자를 넘습니다"))
+        }
+        func checkKeys(_ field: String, allowed: [String]) {
+            guard let dict = themeObject[field]
+                as? [String: Any] else { return }
+            for key in dict.keys where !allowed.contains(key) {
+                problems.append(String(localized:
+                    "\(field)에 모르는 키: \(key)"))
+            }
+        }
+        checkKeys("screens", allowed: AppTheme.screenKeys)
+        checkKeys("components",
+                  allowed: AppTheme.componentKeys)
+        checkKeys("textStyles",
+                  allowed: AppTheme.textElements)
+        checkKeys("modifiers",
+                  allowed: AppTheme.screenKeys
+                    + AppTheme.componentKeys)
+        func checkModifiers(_ specs: Any?, _ where_: String) {
+            guard let specs = specs as? [[String: Any]]
+            else { return }
+            if specs.count > 24 {
+                problems.append(String(localized:
+                    "\(where_) modifiers가 24개를 넘습니다"))
+            }
+            for spec in specs {
+                let name = spec["name"] as? String ?? ""
+                if !ThemeModifierSpec.allowedNames
+                    .contains(name) {
+                    problems.append(String(localized:
+                        "\(where_)에 허용되지 않은 modifier: \(name)"))
+                }
+            }
+        }
+        if let modifiers = themeObject["modifiers"]
+            as? [String: Any] {
+            for (key, specs) in modifiers {
+                checkModifiers(specs, "modifiers.\(key)")
+            }
+        }
+        for field in ["screens", "components"] {
+            if let dict = themeObject[field]
+                as? [String: [String: Any]] {
+                for (key, style) in dict {
+                    checkModifiers(style["modifiers"],
+                                   "\(field).\(key)")
+                }
+            }
+        }
+        if let palette = themeObject["palette"]
+            as? [String: Any], palette.count > 32 {
+            problems.append(String(localized:
+                "palette가 32개를 넘습니다"))
+        }
+        if data.count > 32 * 1024 {
+            problems.append(String(localized:
+                "테마 JSON이 32KB를 넘습니다"))
+        }
+        if problems.isEmpty, parseReply(text) == nil {
+            problems.append(String(localized:
+                "테마로 파싱하지 못했습니다 (hex 색상 형식을 확인하세요)"))
+        }
+        return problems
+    }
+
+    static func feedbackText(problems: [String],
+                             originalJSON: String) -> String {
+        """
+        Commuse 테마 검증에서 아래 문제가 발견됐습니다. 계약(revision \(contractRevision))에 맞게 고친 테마 JSON만 다시 보내 주세요 (파일 첨부 우선, 링크 또는 JSON 코드 블록).
+
+        문제:
+        \(problems.map { "- \($0)" }.joined(separator: "\n"))
+
+        원래 JSON:
+        \(String(originalJSON.prefix(12000)))
+        """
+    }
+}
+
+/// "AI로 테마 만들기" sheet: describe a theme, send the
+/// contract prompt to the chosen AI (share sheet, web
+/// composer fill, or in-process generation), validate the
+/// reply, and preview it on the running app before saving.
+/// Mirrors the site-config analysis sheet.
+struct ThemeAIGenerationView: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(AIProviderVisibility.storageKey)
+    private var hiddenProvidersRaw = ""
+    @AppStorage(AIFeatureSettings.enabledKey)
+    private var aiEnabled = true
+    @State private var request = ""
+    @State private var provider: SiteConfigAIProvider = .Muse
+    @State private var apiKey = ""
+    @State private var model = ""
+    @State private var replyJSON = ""
+    @State private var problems: [String] = []
+    @State private var message: String?
+    @State private var isGenerating = false
+    @State private var generationTask: Task<Void, Never>?
+    @State private var aiWebFill: AIWebFill?
+    @State private var jsonExpanded = false
+
+    private var prompt: String {
+        ThemeAI.prompt(request: request)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("테마 설명") {
+                    TextField("예: 비 오는 밤, 네온 사인, 둥근 글꼴",
+                              text: $request, axis: .vertical)
+                        .lineLimit(2...5)
+                }
+                Section("AI 선택") {
+                    Picker("AI", selection: $provider) {
+                        ForEach(AIProviderVisibility
+                            .visibleProviders(
+                                hiddenProvidersRaw)) { provider in
+                            Text(LocalizedStringKey(
+                                provider.rawValue))
+                                .tag(provider)
+                        }
+                    }
+                    if provider.needsAPIKey {
+                        SecureField("API 키 (Keychain에 저장)",
+                                    text: $apiKey)
+                        TextField("모델", text: $model)
+                    }
+                    if provider == .Muse
+                        || provider == .subscriptionApps {
+                        ShareLink(item: prompt) {
+                            Label("AI에게 테마 요청 보내기",
+                                  systemImage: "sparkles")
+                        }
+                        Text("AI가 .commuse-theme.json 파일로 답하면 그 파일을 Commuse로 열어 주세요. 링크로 답하면 탭하면 미리보기가 열립니다. JSON으로 답하면 아래에 붙여넣어 주세요.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else if provider == .chatGPTWeb
+                        || provider == .geminiWeb {
+                        let service: AIWebChatService =
+                            provider == .geminiWeb
+                            ? .gemini : .chatGPT
+                        Button {
+                            aiWebFill = AIWebFill(
+                                service: service, text: prompt)
+                        } label: {
+                            Label("\(service.title) 열기 (프롬프트 자동 채움)",
+                                  systemImage: "safari")
+                        }
+                        Text("앱 안 웹뷰로 열고 요청을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 답에 테마 JSON이 나타나면 자동으로 감지합니다.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else if isGenerating {
+                        HStack {
+                            ProgressView()
+                            Text("생성 중…")
+                            Spacer()
+                            Button("취소", role: .destructive) {
+                                generationTask?.cancel()
+                            }
+                        }
+                    } else {
+                        Button {
+                            generationTask = Task {
+                                await generate()
+                            }
+                        } label: {
+                            Label("테마 생성",
+                                  systemImage: "wand.and.stars")
+                        }
+                        .disabled(provider.needsAPIKey
+                                  && apiKey.isEmpty)
+                    }
+                    Button {
+                        copyToPasteboard(prompt)
+                    } label: {
+                        Label("프롬프트 복사",
+                              systemImage: "doc.on.doc")
+                    }
+                }
+                Section("테마 JSON") {
+                    DisclosureGroup(
+                        replyJSON.isEmpty
+                            ? "JSON 붙여넣기/편집"
+                            : "JSON 보기/편집 (\(replyJSON.count)자)",
+                        isExpanded: $jsonExpanded) {
+                        TextEditor(text: $replyJSON)
+                            .font(.caption.monospaced())
+                            .autocorrectionDisabled()
+                            .frame(minHeight: 140)
+                    }
+                    .font(.footnote)
+                    Button("검증하고 미리보기") {
+                        validateAndPreview()
+                    }
+                    .disabled(replyJSON.isEmpty)
+                    if !problems.isEmpty {
+                        ForEach(problems, id: \.self) { problem in
+                            Label(problem,
+                                  systemImage:
+                                    "exclamationmark.triangle")
+                                .font(.footnote)
+                                .foregroundStyle(.orange)
+                        }
+                        Button {
+                            copyToPasteboard(ThemeAI
+                                .feedbackText(
+                                    problems: problems,
+                                    originalJSON: replyJSON))
+                        } label: {
+                            Label("AI에게 피드백 복사",
+                                  systemImage: "doc.on.doc")
+                        }
+                        ShareLink(item: ThemeAI.feedbackText(
+                            problems: problems,
+                            originalJSON: replyJSON)) {
+                            Label("AI에게 피드백 공유",
+                                  systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    if let message {
+                        Text(LocalizedStringKey(message))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .navigationTitle("AI로 테마 만들기")
+            .copyToast()
+            .themedSheet()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("닫기") { dismiss() }
+                }
+            }
+            .sheet(item: $aiWebFill) { fill in
+                AIChatWebView(service: fill.service,
+                              fillText: fill.text) { json in
+                    replyJSON = json
+                    aiWebFill = nil
+                    validateAndPreview()
+                }
+            }
+            .onAppear {
+                if provider.needsAPIKey {
+                    apiKey = AIKeychain.key(for: provider) ?? ""
+                }
+            }
+            .onChange(of: provider) { _, newProvider in
+                if newProvider.needsAPIKey {
+                    apiKey = AIKeychain.key(
+                        for: newProvider) ?? ""
+                }
+            }
+        }
+    }
+
+    private func validateAndPreview() {
+        problems = ThemeAI.validationProblems(
+            forJSON: replyJSON)
+        guard let theme = ThemeAI.parseReply(replyJSON)
+        else {
+            if problems.isEmpty {
+                problems = [String(localized:
+                    "테마 JSON을 찾지 못했습니다")]
+            }
+            return
+        }
+        // Preview on the running app; saving happens only
+        // from the import summary after ending preview.
+        dismiss()
+        ThemeStore.beginPreview(theme)
+    }
+
+    private func generate() async {
+        isGenerating = true
+        defer { isGenerating = false }
+        if provider.needsAPIKey {
+            AIKeychain.setKey(apiKey, for: provider)
+        }
+        do {
+            let theme = try await ForumService.shared
+                .generateTheme(
+                    provider: provider, apiKey: apiKey,
+                    model: model.isEmpty
+                        ? provider.defaultModel : model,
+                    prompt: prompt)
+            replyJSON = ThemeStore.exportJSON(theme)
+            problems = []
+            validateAndPreview()
+        } catch {
+            message = error.localizedDescription
+        }
     }
 }

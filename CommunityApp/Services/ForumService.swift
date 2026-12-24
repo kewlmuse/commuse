@@ -3837,6 +3837,60 @@ extension ForumService {
         return config
     }
 
+
+    /// Generate a theme (v6) with an in-process AI provider,
+    /// mirroring generateSiteConfig: same providers, same
+    /// Keychain keys, reply parsed + validated by the app,
+    /// previewed before anything is saved.
+    func generateTheme(provider: SiteConfigAIProvider,
+                       apiKey: String, model: String,
+                       prompt: String,
+                       onProgress: (@Sendable (SiteConfigGenerationProgress) -> Void)? = nil)
+        async throws -> AppTheme {
+        onProgress?(SiteConfigGenerationProgress(
+            phase: String(localized: "요청 전송 중…")))
+        let text: String
+        switch provider {
+        case .anthropic:
+            text = try await anthropicCompletion(
+                apiKey: apiKey, model: model, prompt: prompt,
+                onProgress: onProgress)
+        case .openAI:
+            text = try await openAICompletion(
+                apiKey: apiKey, model: model, prompt: prompt,
+                onProgress: onProgress)
+        case .appleIntelligence:
+            text = try await appleIntelligenceCompletion(
+                prompt: prompt, onProgress: onProgress)
+        case .appleIntelligenceCloud:
+            text = try await privateCloudComputeCompletion(
+                prompt: prompt, onProgress: onProgress)
+        case .Muse, .subscriptionApps, .chatGPTWeb, .geminiWeb:
+            throw NSError(domain: "ThemeAI", code: 2,
+                userInfo: [NSLocalizedDescriptionKey:
+                    String(localized: "공유 시트로 요청하세요")])
+        }
+        onProgress?(SiteConfigGenerationProgress(
+            phase: String(localized: "응답 파싱 중…")))
+        let problems = ThemeAI.validationProblems(forJSON: text)
+        guard let parsedTheme = ThemeAI.parseReply(text) else {
+            throw NSError(domain: "ThemeAI", code: 3,
+                userInfo: [NSLocalizedDescriptionKey:
+                    problems.isEmpty
+                        ? String(localized: "테마 JSON을 찾지 못했습니다")
+                        : problems.joined(separator: "\n")])
+        }
+        var theme = parsedTheme
+        if (theme.generatedBy ?? "").trimmingCharacters(
+            in: .whitespacesAndNewlines).isEmpty {
+            theme.generatedBy = provider.needsAPIKey
+                && !model.isEmpty
+                ? "\(provider.rawValue) (\(model))"
+                : provider.rawValue
+        }
+        return theme
+    }
+
     private func postJSON(url: String, headers: [String: String],
                           body: [String: Any]) async throws -> [String: Any] {
         guard let endpoint = URL(string: url) else { throw URLError(.badURL) }

@@ -178,6 +178,7 @@ struct ContentView: View {
             .communityListSearchable(isPresented: showSearch,
                                      text: $searchText)
             .themedList()
+            .themedScreen("community")
             .navigationTitle("커뮤니티")
             .toolbar {
                 // `.topBarLeading` / `.topBarTrailing` are iOS-only; on macOS
@@ -1004,6 +1005,7 @@ struct HistoryView: View {
                 }
             }
             .themedList()
+            .themedScreen("history")
             .navigationTitle("기록")
             .historySearchable(isPresented: showSearch,
                                text: $searchText)
@@ -1314,6 +1316,7 @@ struct FavoriteForumsView: View {
                 }
             }
             .themedList()
+            .themedScreen("favorites")
             .navigationTitle("즐겨찾기")
             .favoritesSearchable(isPresented: showSearch,
                                  text: $searchText)
@@ -1782,6 +1785,7 @@ struct SettingsView: View {
                 }
             }
             .themedList()
+            .themedScreen("settings")
             .navigationTitle("설정")
             .sheet(isPresented: $showSitePackExport) {
                 SitePackExportView()

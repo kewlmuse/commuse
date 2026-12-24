@@ -1,0 +1,515 @@
+{
+  "kind": "commuse-theme",
+  "theme": {
+    "accentHex": "$vermilion",
+    "avatarPosition": "leading",
+    "avatarShape": "rounded",
+    "avatarSize": 40,
+    "backgroundHex": "$celadonPaper",
+    "badgeHex": "$vermilion",
+    "badgeStyle": "capsule",
+    "borderHex": "$line",
+    "borderWidth": 1,
+    "buttonHex": "$celadonDeep",
+    "buttonStyle": "borderedProminent",
+    "buttonTextHex": "#FFFFFF",
+    "colorScheme": "light",
+    "communityIconPosition": "leading",
+    "communityIconSize": 32,
+    "communityLayout": "standard",
+    "components": {
+      "avatar": {
+        "borderHex": "$line",
+        "borderWidth": 1,
+        "cornerRadius": 12
+      },
+      "badge": {
+        "backgroundHex": "$vermilion",
+        "cornerRadius": 999,
+        "fontSizeOffset": -1,
+        "fontWeight": "bold",
+        "foregroundHex": "#FFFFFF",
+        "horizontalPadding": 8,
+        "verticalPadding": 2
+      },
+      "bottomBar": {
+        "backgroundHex": "$surface",
+        "borderHex": "$line",
+        "borderWidth": 0.5
+      },
+      "card": {
+        "backgroundHex": "$surface",
+        "borderHex": "$line",
+        "borderWidth": 1,
+        "cornerRadius": 14,
+        "customValues": {
+          "elevation": {
+            "kind": "number",
+            "numberValue": 2
+          }
+        },
+        "shadowOffsetY": 2,
+        "shadowOpacity": 0.1,
+        "shadowRadius": 8
+      },
+      "divider": {
+        "foregroundHex": "$line",
+        "opacity": 0.8
+      },
+      "emptyState": {
+        "accentHex": "$celadon",
+        "foregroundHex": "$ink",
+        "modifiers": [
+          {
+            "name": "imageScale",
+            "string": "large"
+          },
+          {
+            "name": "symbolRenderingMode",
+            "string": "hierarchical"
+          }
+        ],
+        "padding": 24
+      },
+      "link": {
+        "foregroundHex": "$celadonDeep",
+        "modifiers": [
+          {
+            "bool": false,
+            "name": "underline"
+          },
+          {
+            "name": "fontWeight",
+            "string": "semibold"
+          }
+        ]
+      },
+      "listRow": {
+        "backgroundHex": "$surface",
+        "horizontalPadding": 16,
+        "modifiers": [
+          {
+            "name": "cornerRadius",
+            "number": 14
+          }
+        ],
+        "verticalPadding": 10
+      },
+      "menu": {
+        "backgroundHex": "$surface",
+        "cornerRadius": 14
+      },
+      "navigationBar": {
+        "backgroundHex": "$celadonPaper",
+        "borderHex": "$line",
+        "borderWidth": 0.5,
+        "foregroundHex": "$ink",
+        "tintHex": "$vermilion"
+      },
+      "picker": {
+        "tintHex": "$celadonDeep"
+      },
+      "primaryButton": {
+        "backgroundHex": "$celadonDeep",
+        "cornerRadius": 12,
+        "foregroundHex": "#FFFFFF",
+        "horizontalPadding": 16,
+        "modifiers": [
+          {
+            "name": "buttonStyle",
+            "string": "borderedProminent"
+          },
+          {
+            "name": "controlSize",
+            "string": "large"
+          },
+          {
+            "name": "fontWeight",
+            "string": "semibold"
+          }
+        ],
+        "shadowOffsetY": 2,
+        "shadowOpacity": 0.2,
+        "shadowRadius": 6,
+        "verticalPadding": 10
+      },
+      "progress": {
+        "tintHex": "$celadonDeep"
+      },
+      "searchField": {
+        "backgroundHex": "#E2EDE3",
+        "cornerRadius": 12,
+        "foregroundHex": "$ink",
+        "horizontalPadding": 10,
+        "verticalPadding": 8
+      },
+      "secondaryButton": {
+        "backgroundHex": "#E2EDE3",
+        "borderHex": "$line",
+        "borderWidth": 1,
+        "cornerRadius": 12,
+        "foregroundHex": "$celadonDeep",
+        "modifiers": [
+          {
+            "name": "buttonStyle",
+            "string": "bordered"
+          }
+        ]
+      },
+      "sectionHeader": {
+        "fontWeight": "bold",
+        "foregroundHex": "$vermilion",
+        "modifiers": [
+          {
+            "name": "tracking",
+            "number": 1.2
+          },
+          {
+            "name": "textCase",
+            "string": "uppercase"
+          }
+        ]
+      },
+      "sheet": {
+        "backgroundHex": "$surface",
+        "cornerRadius": 20
+      },
+      "slider": {
+        "tintHex": "$celadonDeep"
+      },
+      "tabBar": {
+        "backgroundHex": "$surface",
+        "borderHex": "$line",
+        "borderWidth": 0.5,
+        "modifiers": [
+          {
+            "name": "symbolVariant",
+            "string": "fill"
+          },
+          {
+            "name": "symbolRenderingMode",
+            "string": "hierarchical"
+          }
+        ],
+        "tintHex": "$celadonDeep"
+      },
+      "textField": {
+        "backgroundHex": "$surface",
+        "borderHex": "$line",
+        "borderWidth": 1,
+        "cornerRadius": 10,
+        "foregroundHex": "$ink",
+        "horizontalPadding": 10,
+        "verticalPadding": 8
+      },
+      "toggle": {
+        "tintHex": "$celadon"
+      },
+      "toolbar": {
+        "backgroundHex": "$surface",
+        "tintHex": "$celadonDeep"
+      }
+    },
+    "controlSize": "regular",
+    "cornerRadius": 14,
+    "customValues": {
+      "cardElevation": {
+        "kind": "number",
+        "numberValue": 2
+      },
+      "heroSymbol": {
+        "kind": "string",
+        "stringValue": "leaf"
+      },
+      "highlight": {
+        "kind": "color",
+        "stringValue": "$vermilion"
+      },
+      "mood": {
+        "kind": "string",
+        "stringValue": "calm, ceramic, paper"
+      },
+      "preferLargeTitles": {
+        "boolValue": true,
+        "kind": "bool"
+      }
+    },
+    "density": "roomy",
+    "destructiveHex": "#B3261E",
+    "fontDesign": "serif",
+    "forumIconPosition": "leading",
+    "forumStarPosition": "trailing",
+    "generatedBy": "Example AI (replace with your model name)",
+    "globalLineSpacing": 2,
+    "globalTracking": 0.2,
+    "hideNotices": false,
+    "id": "ai-example-celadon",
+    "imageScale": "medium",
+    "isBuiltIn": false,
+    "linkHex": "$celadonDeep",
+    "listStyle": "insetGrouped",
+    "metaIconStyle": "icon",
+    "metaSeparator": "dot",
+    "metaTextStyle": "footnote",
+    "modifiers": {
+      "listRow": [
+        {
+          "name": "saturation",
+          "number": 1.05
+        }
+      ],
+      "primaryButton": [
+        {
+          "name": "scale",
+          "number": 1.0
+        }
+      ]
+    },
+    "name": "AI 예제 — 청자",
+    "navigationBarHex": "$celadonPaper",
+    "navigationTitleDisplayMode": "large",
+    "noticeBadgePosition": "beforeTitle",
+    "palette": {
+      "celadon": "#7FA98C",
+      "celadonDeep": "#3E6B52",
+      "celadonPaper": "#EDF3EE",
+      "ink": "#22302A",
+      "line": "#C9D8CC",
+      "surface": "#F8FBF7",
+      "vermilion": "#C0392B"
+    },
+    "postLayout": "standard",
+    "postMetaOrder": [
+      "author",
+      "memo",
+      "date",
+      "comments",
+      "likes",
+      "views"
+    ],
+    "readerFont": "serif",
+    "readerFontSize": 18,
+    "readerLineHeight": 1.8,
+    "rowAlignment": "top",
+    "rowBackgroundHex": "$surface",
+    "rowHorizontalPadding": 16,
+    "rowSeparator": "hidden",
+    "rowSpacing": 12,
+    "rowStyle": "card",
+    "rowVerticalPadding": 10,
+    "screens": {
+      "community": {
+        "accentHex": "$vermilion",
+        "backgroundHex": "$celadonPaper",
+        "foregroundHex": "$ink",
+        "modifiers": [
+          {
+            "name": "symbolVariant",
+            "string": "fill"
+          }
+        ],
+        "padding": 4
+      },
+      "favorites": {
+        "backgroundHex": "$celadonPaper"
+      },
+      "forum": {
+        "backgroundHex": "$celadonPaper"
+      },
+      "history": {
+        "backgroundHex": "$celadonPaper"
+      },
+      "postList": {
+        "backgroundHex": "$celadonPaper",
+        "modifiers": [
+          {
+            "name": "lineSpacing",
+            "number": 2
+          }
+        ]
+      },
+      "postView": {
+        "backgroundHex": "$surface",
+        "customValues": {
+          "readerMaxWidth": {
+            "kind": "number",
+            "numberValue": 680
+          }
+        },
+        "foregroundHex": "$ink"
+      },
+      "search": {
+        "backgroundHex": "$celadonPaper"
+      },
+      "settings": {
+        "backgroundHex": "#E7EFE8"
+      },
+      "sheets": {
+        "backgroundHex": "$surface",
+        "cornerRadius": 20,
+        "shadowOffsetY": 4,
+        "shadowOpacity": 0.18,
+        "shadowRadius": 16
+      }
+    },
+    "scrollIndicators": "automatic",
+    "secondaryBackgroundHex": "#E2EDE3",
+    "sectionHeaderStyle": "accent",
+    "separatorHex": "$line",
+    "shadowHex": "#22302A",
+    "shadowOpacity": 0.12,
+    "shadowRadius": 8,
+    "sheetHex": "$surface",
+    "showCommunityDescription": true,
+    "showFavoriteStar": true,
+    "showForumIcon": true,
+    "showListChevron": true,
+    "showPostAuthor": true,
+    "showPostAvatar": true,
+    "showPostComments": true,
+    "showPostDate": true,
+    "showPostLikes": true,
+    "showPostViews": true,
+    "successHex": "#2E7D4F",
+    "surfaceHex": "$surface",
+    "symbolRenderingMode": "hierarchical",
+    "symbolVariant": "none",
+    "tabBarHex": "$surface",
+    "tabBarVisibility": "visible",
+    "textElementOrder": [
+      "title",
+      "author",
+      "date",
+      "count",
+      "meta",
+      "communityName",
+      "communityDescription",
+      "forumName",
+      "sectionHeader",
+      "navigationTitle",
+      "tabLabel",
+      "toolbarLabel",
+      "buttonLabel",
+      "settingsLabel",
+      "emptyStateTitle",
+      "emptyStateMessage",
+      "searchPrompt",
+      "sheetTitle",
+      "linkText",
+      "badgeText",
+      "footer",
+      "caption"
+    ],
+    "textHex": "$ink",
+    "textStyles": {
+      "author": {
+        "color": "custom",
+        "colorHex": "$celadonDeep",
+        "weight": "semibold"
+      },
+      "badgeText": {
+        "sizeOffset": -1,
+        "tracking": 0.4,
+        "weight": "bold"
+      },
+      "buttonLabel": {
+        "tracking": 0.2,
+        "weight": "semibold"
+      },
+      "caption": {
+        "color": "secondary",
+        "lineSpacing": 2,
+        "sizeOffset": -1
+      },
+      "communityDescription": {
+        "color": "secondary",
+        "lineLimit": 1
+      },
+      "communityName": {
+        "sizeOffset": 2,
+        "weight": "bold"
+      },
+      "count": {
+        "color": "accent",
+        "weight": "bold"
+      },
+      "date": {
+        "color": "tertiary",
+        "design": "monospaced"
+      },
+      "emptyStateMessage": {
+        "color": "secondary",
+        "lineSpacing": 3
+      },
+      "emptyStateTitle": {
+        "color": "text",
+        "sizeOffset": 2,
+        "weight": "semibold"
+      },
+      "footer": {
+        "color": "tertiary",
+        "sizeOffset": -1
+      },
+      "forumName": {
+        "weight": "semibold"
+      },
+      "linkText": {
+        "color": "custom",
+        "colorHex": "$celadonDeep",
+        "underline": false
+      },
+      "meta": {
+        "color": "secondary",
+        "opacity": 0.9,
+        "sizeOffset": 0
+      },
+      "navigationTitle": {
+        "design": "serif",
+        "tracking": 0.3,
+        "weight": "bold"
+      },
+      "searchPrompt": {
+        "color": "tertiary",
+        "italic": false
+      },
+      "sectionHeader": {
+        "color": "accent",
+        "sizeOffset": 1,
+        "textCase": "uppercase",
+        "tracking": 1.2,
+        "weight": "bold"
+      },
+      "settingsLabel": {
+        "weight": "regular"
+      },
+      "sheetTitle": {
+        "design": "serif",
+        "weight": "bold"
+      },
+      "tabLabel": {
+        "sizeOffset": 0,
+        "weight": "medium"
+      },
+      "title": {
+        "color": "text",
+        "design": "serif",
+        "lineLimit": 2,
+        "lineSpacing": 2,
+        "minimumScaleFactor": 0.85,
+        "sizeOffset": 1,
+        "tracking": 0.2,
+        "weight": "semibold"
+      },
+      "toolbarLabel": {
+        "weight": "medium"
+      }
+    },
+    "themeDescription": "청자빛 배경에 먹색 글자, 주홍 포인트. AI가 테마 v6 형식으로 만든 예제입니다.",
+    "titleLineLimit": 2,
+    "titleTextStyle": "body",
+    "toolbarHex": "$surface",
+    "toolbarVisibility": "automatic",
+    "warningHex": "#B26A00"
+  },
+  "version": 6
+}

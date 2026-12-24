@@ -216,6 +216,7 @@ struct ForumListView: View {
         // themedList must sit INSIDE siteTheme so it reads the
         // site-override theme from the environment, not the global.
         .themedList()
+        .themedScreen("forum")
         .siteTheme(urlString: community.url)
             .navigationTitle(community.name)
         .inlineTitleDisplayMode()

@@ -7,7 +7,8 @@ export, import, and share. This document covers both: the first half
 is for users, the second half for developers working on the code or
 writing theme files.
 
-한국어 문서: [CUSTOMIZATION.ko.md](CUSTOMIZATION.ko.md)
+한국어 문서: [CUSTOMIZATION.ko.md](CUSTOMIZATION.ko.md) · AI theme
+generation contract (theme v6): [AI-THEME.md](AI-THEME.md)
 
 ## For users
 
@@ -89,7 +90,17 @@ create, duplicate, edit, and delete your own. A theme can carry:
   position/size/shape, notice badge position/shape/color, star and
   icon positions, community row layout.
 - Per-element text widget styles and text widget order — the same
-  widgets as the half sheet's text tab.
+  widgets as the half sheet's text tab, plus (v6) navigation/tab/
+  toolbar/button/settings/empty-state/search/sheet/link/badge/
+  footer/caption text and tracking, line spacing, italic,
+  underline/strikethrough, text case, opacity, minimum scale, and
+  line limit per element.
+- (v6) A named color palette other fields can reference (`"$ink"`),
+  typed custom values, top-level chrome colors/styles (bars, sheet,
+  buttons, links, semantic colors, shadows/borders, symbol and
+  control styles), per-screen and per-component styles, and
+  declarative modifiers from a fixed whitelist — data only, no
+  code. See [AI-THEME.md](AI-THEME.md) for the full schema.
 
 **기본** in the theme editor means the theme does not specify that
 item, so your global half-sheet setting applies. When a theme *does*
@@ -97,6 +108,15 @@ specify an item, the half sheet shows it disabled with a **테마 지정**
 (theme-specified) badge — edit it in the theme instead. This is
 field-by-field: a theme that fixes only a widget's size still lets
 you change its design, weight, and color in the sheet.
+
+An AI can also design a theme for you: Settings → Theme → **AI로
+테마 만들기** (Create theme with AI) sends a short brief plus the
+theme v6 contract to Muse, a subscription app, Apple Intelligence,
+or your API key, and the returned `.commuse-theme.json` file/link
+opens in the same import preview, with copyable feedback for the
+same AI when validation drops or clamps something. Contract,
+prompt, schema, and limits: [AI-THEME.md](AI-THEME.md); worked
+example: `examples/AI-테마-예제.commuse-theme.json`.
 
 Other theme actions:
 
@@ -202,12 +222,24 @@ screen behind the sheet live.
 
 Element keys: `title`, `meta`, `author`, `date`, `count`,
 `communityName`, `communityDescription`, `forumName`,
-`sectionHeader`. Fallbacks when an element/field is unspecified:
-author/date/count → meta, communityName/forumName → title,
-communityDescription → meta.
+`sectionHeader`, plus (v6) `navigationTitle`, `tabLabel`,
+`toolbarLabel`, `buttonLabel`, `settingsLabel`, `emptyStateTitle`,
+`emptyStateMessage`, `searchPrompt`, `sheetTitle`, `linkText`,
+`badgeText`, `footer`, `caption` (`AppTheme.textElements`).
+Fallbacks when an element/field is unspecified:
+author/date/count/communityDescription/emptyStateMessage/
+searchPrompt/footer/caption/badgeText → meta,
+communityName/forumName/navigationTitle/settingsLabel/
+emptyStateTitle/sheetTitle → title,
+tabLabel/toolbarLabel/buttonLabel/linkText → meta
+(`AppTheme.fallbackElement(for:)`).
 
 `ThemeTextStyle` fields are all optional (`design`, `sizeOffset`
-−4…+8, `weight`, `color`, `colorHex`, `hidden`); nil = follow the
+−4…+8 in the editor, clamped −6…+12 on import, `weight`, `color`,
+`colorHex` — hex or `"$palette"` reference — `hidden`, and v6
+`tracking`, `lineSpacing`, `italic`, `underline`, `strikethrough`,
+`textCase`, `opacity`, `minimumScaleFactor`, `lineLimit`); nil =
+follow the
 layer below. Resolution merges field by field:
 theme element > theme fallback > global element > global fallback >
 default (`AppTheme.textStyle(for:)`, `themeSpecifiedFields(for:)`).
@@ -233,7 +265,7 @@ globally customized widgets show 사용자 지정.
 ### Theme files
 
 Export format (`ThemeExport`): `{ "kind": "commuse-theme",
-"version": 5, "theme": { …AppTheme… } }`, shared as
+"version": 6, "theme": { …AppTheme… } }`, shared as
 `.commuse-theme.json` or a `commuse://theme?data=…` deep link.
 Link payloads are zlib-compressed JSON, base64url-encoded with a
 `z.` prefix; legacy uncompressed links (plain base64url JSON) still
@@ -241,12 +273,74 @@ import. The app emits raw deflate; import also accepts the wrapped
 zlib form (0x78 header) external generators produce.
 Every customization field on `AppTheme` is optional, so older
 versions (v1 colors/fonts through v5 text order/hidden) import with
-unspecified items at 기본. Import runs `ThemeStore.sanitized(_:)`:
-unknown enum values fall back, numbers are clamped, invalid hex
-rejects the theme, CSS is capped at 20,000 characters, and the global
-layer is stripped. When adding a field: make it optional, add it to
+unspecified items at 기본; v6 adds `generatedBy`,
+`themeDescription`, `palette`, `customValues`, top-level chrome,
+`screens`/`components`, and `modifiers` (next section). A v6 file
+in an older app still applies its core fields — unknown keys are
+ignored and unresolved `"$palette"` references drop. Import runs
+`ThemeStore.sanitized(_:)`: unknown enum values fall back, numbers
+are clamped, invalid literal hex in the core colors rejects the
+theme, CSS is capped at 20,000 characters, and the global layer is
+stripped. When adding a field: make it optional, add it to
 `CodingKeys`, sanitize it, expose it in `ThemeEditView`, and bump
-the export version only if older apps would misread the file.
+the export version only if older apps would misread the file. The
+generator-facing contract (prompt, full field tables, caps) is
+[AI-THEME.md](AI-THEME.md).
+
+### Screens, components, modifiers, palette (v6)
+
+`AppTheme` v6 fields, all optional: `generatedBy` /
+`themeDescription` (self-reported AI name and one-sentence
+description, shown in the import summary); `palette`
+(`{name: "#RRGGBB"}`, ≤ 32) referenced as `"$name"` from any `*Hex`
+field, text `colorHex`, modifier `colorHex`, and `color` custom
+values — references are stored as references, so editing the
+palette recolors referrers, and an undefined reference drops just
+that field; `customValues` (`{name: ThemeCustomValue}`,
+`kind` string/number/bool/color with the matching
+`stringValue`/`numberValue`/`boolValue`, ≤ 64 per scope) — typed
+annotations kept for round-tripping, never executed, unknown keys
+without guaranteed visual effect; top-level chrome colors
+(`secondaryBackgroundHex`, `surfaceHex`, `navigationBarHex`,
+`tabBarHex`, `toolbarHex`, `sheetHex`, `buttonHex`,
+`buttonTextHex`, `linkHex`, `destructiveHex`, `successHex`,
+`warningHex`, `shadowHex`, `borderHex`) and styles (`borderWidth`,
+`shadowRadius`, `shadowOpacity`, `navigationTitleDisplayMode`,
+`tabBarVisibility`, `toolbarVisibility`, `buttonStyle`,
+`controlSize`, `symbolVariant`, `symbolRenderingMode`,
+`imageScale`, `dynamicTypeSize`, `scrollIndicators`,
+`globalTracking`, `globalLineSpacing`).
+
+`screens` (community, forum, postList, postView, favorites,
+history, settings, search, sheets) and `components`
+(navigationBar, tabBar, toolbar, bottomBar, primaryButton,
+secondaryButton, toggle, searchField, sheet, card, badge, avatar,
+divider, emptyState, progress, link, menu, listRow, sectionHeader,
+textField, picker, slider) map each key to a
+`ThemeComponentStyle` — optional `backgroundHex`/`foregroundHex`/
+`accentHex`/`tintHex`/`borderHex`, `borderWidth`, `cornerRadius`,
+`opacity`, `fontDesign`/`fontSizeOffset`/`fontWeight`, `padding`/
+`horizontalPadding`/`verticalPadding`, `shadowRadius`/
+`shadowOpacity`/`shadowOffsetY`, `hidden`, `modifiers`,
+`customValues`. Resolution is field by field: component style >
+screen style > top-level chrome/core fields > global > app
+default. `hidden` never hides back/close or preview-exit
+affordances.
+
+`ThemeModifierSpec` (`{name, number?/string?/bool?/colorHex?}`) is
+one declarative adjustment from the 35-name whitelist in
+`ThemeModifierSpec.allowedNames` (opacity, cornerRadius,
+borderWidth/Color, shadow*, padding*, scale, rotation, blur,
+saturation, contrast, brightness, tracking, lineSpacing, textCase,
+underline, strikethrough, italic, fontWeight, fontDesign,
+foregroundColor, backgroundColor, tint, hidden, lineLimit,
+minimumScaleFactor, symbolVariant, symbolRenderingMode,
+imageScale, controlSize, buttonStyle). No code, expressions, or
+URLs; unknown names drop, numbers clamp to the AI-THEME.md ranges,
+≤ 24 modifiers per style/key. Order: screen
+style modifiers, then component style modifiers, then the
+top-level `modifiers` map by screen/component key, each array in
+order after the named fields.
 
 ### Pack, preset, and bundle files
 

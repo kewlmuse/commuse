@@ -126,6 +126,7 @@ struct CommunityWebView: View {
 
     var body: some View {
         content
+            .themedScreen("postView")
             .siteTheme(urlString: urlString)
             .modifier(LinkRoutingModifier(pushedLink: $pushedLink,
                                           safariLink: $safariLink))
@@ -191,6 +192,7 @@ struct CommunityWebView: View {
                 title: shareTitle,
                 urlString: model.currentURL.absoluteString,
                 nativeSummary: String(localized: "Reader 모드 글 보기"))
+                .themedSheet()
         }
         .sheet(isPresented: $showImageText) {
             ImageTextSheet(
@@ -200,6 +202,7 @@ struct CommunityWebView: View {
             AskAISheet(postTitle: shareTitle, postURL: model.currentURL,
                        extractBody: { await model.extractPostText() },
                        extractImages: { await model.extractPostImages() })
+                .themedSheet()
         }
         .sheet(item: $pendingImport) { config in
             SiteConfigImportView(config: config)
