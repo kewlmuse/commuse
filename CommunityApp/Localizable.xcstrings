@@ -7669,6 +7669,17 @@
           }
         }
       }
+    },
+    "공유된 파일이 너무 큽니다. 8MB 이하 파일만 가져올 수 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The shared file is too large. Only files up to 8 MB can be imported."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

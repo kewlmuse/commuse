@@ -1,4 +1,5 @@
 import SwiftUI
+import Compression
 import CoreTransferable
 import UniformTypeIdentifiers
 #if os(iOS)
@@ -428,15 +429,39 @@ struct ContentView: View {
         }
     }
 
+    /// Shared-file payload from the share extension: plain
+    /// base64url JSON, or "z." + zlib-compressed JSON. The
+    /// cap matches the extension's 8 MB — a theme file
+    /// embedding custom fonts reaches ~5.6 MB of JSON, so
+    /// the old 1 MB cap rejected exactly those files.
     private func handleSharedFilePayload(_ payload: String) {
+        let maxSharedFileBytes = 8 * 1024 * 1024
+        var payload = payload
+        let isCompressed = payload.hasPrefix("z.")
+        if isCompressed { payload = String(payload.dropFirst(2)) }
         var base64 = payload
             .replacingOccurrences(of: "-", with: "+")
             .replacingOccurrences(of: "_", with: "/")
         while base64.count % 4 != 0 { base64 += "=" }
-        guard payload.count <= 1024 * 1024 * 2,
-              let data = Data(base64Encoded: base64),
-              data.count <= 1024 * 1024,
-              let text = String(data: data, encoding: .utf8) else {
+        guard payload.count <= maxSharedFileBytes * 2,
+              let decoded = Data(base64Encoded: base64),
+              decoded.count <= maxSharedFileBytes else {
+            importError = String(localized: "공유된 설정 파일을 해독할 수 없습니다.")
+            return
+        }
+        let data: Data
+        if isCompressed {
+            guard let inflated = ThemeDeepLink.zlib(
+                decoded, operation: COMPRESSION_STREAM_DECODE,
+                cap: maxSharedFileBytes) else {
+                importError = String(localized: "공유된 설정 파일을 해독할 수 없습니다.")
+                return
+            }
+            data = inflated
+        } else {
+            data = decoded
+        }
+        guard let text = String(data: data, encoding: .utf8) else {
             importError = String(localized: "공유된 설정 파일을 해독할 수 없습니다.")
             return
         }
