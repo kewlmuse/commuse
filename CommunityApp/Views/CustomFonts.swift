@@ -63,6 +63,7 @@ enum CustomFontStore {
     }
 
     private static var cachedAvailable: [ImportedFont]?
+    private static var cachedAvailableNames: Set<String>?
     private static var registeredFiles: Set<String> = []
     private static var isEnumerating = false
 
@@ -87,6 +88,7 @@ enum CustomFontStore {
             try? data.write(to: metadataURL, options: .atomic)
         }
         cachedAvailable = nil
+        cachedAvailableNames = nil
     }
 
     /// Register every imported font file. Called at launch
@@ -117,6 +119,7 @@ enum CustomFontStore {
         if ok || alreadyRegistered {
             registeredFiles.insert(fileName)
             cachedAvailable = nil
+            cachedAvailableNames = nil
             return true
         }
         return false
@@ -321,13 +324,20 @@ enum CustomFontStore {
                 $1.displayName) == .orderedAscending
         }
         cachedAvailable = result
+        cachedAvailableNames = nil
         return result
     }
 
     private static var availableNames: Set<String> {
-        Set(availableFonts().flatMap {
-            [$0.name, $0.familyName]
+        if let cachedAvailableNames {
+            return cachedAvailableNames
+        }
+        let names = Set(availableFonts().flatMap {
+            [$0.name.lowercased(),
+             $0.familyName.lowercased()]
         })
+        cachedAvailableNames = names
+        return names
     }
 
     /// A theme fontName is usable when it names an
@@ -335,9 +345,7 @@ enum CustomFontStore {
     /// case-insensitive; the stored spelling is kept.
     static func isAvailable(_ name: String?) -> Bool {
         guard let name = cleanedName(name) else { return false }
-        return availableNames.contains {
-            $0.caseInsensitiveCompare(name) == .orderedSame
-        }
+        return availableNames.contains(name.lowercased())
     }
 
     static func cleanedName(_ name: String?) -> String? {
@@ -534,6 +542,7 @@ enum CustomFontStore {
             _ = CTFontManagerRegisterFontsForURL(
                 url as CFURL, .process, &error)
             cachedAvailable = nil
+            cachedAvailableNames = nil
         }
     }
 

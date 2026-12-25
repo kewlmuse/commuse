@@ -1071,8 +1071,13 @@ enum ThemeStore {
     /// a notification so the root view re-renders with (or
     /// without) the preview theme — a plain static would
     /// leave the list behind the sheet stale on cancel.
+    /// Bumped whenever preview state changes, so the
+    /// effective-theme cache below never serves a stale
+    /// preview theme.
+    static var previewGeneration = 0
     static var previewOverride: AppTheme? {
         didSet {
+            previewGeneration += 1
             NotificationCenter.default.post(
                 name: .themePreviewOverrideChanged, object: nil)
         }
@@ -1084,9 +1089,37 @@ enum ThemeStore {
     /// exactly as applying the bundle would.
     static var previewSiteThemes: [String: AppTheme] = [:] {
         didSet {
+            previewGeneration += 1
             NotificationCenter.default.post(
                 name: .themePreviewOverrideChanged, object: nil)
         }
+    }
+
+    /// Memoized current/effective themes. Resolving a
+    /// theme decodes the custom-theme JSON and global
+    /// customization JSON; list rows asked for it per row
+    /// per render, which made touches feel slow. The key
+    /// covers every input, so a settings/theme/preview
+    /// change naturally misses and recomputes.
+    private static var themeCache: [String: AppTheme] = [:]
+    private static func cacheKey(
+        _ parts: [String?]) -> String {
+        parts.map { part in
+            guard let part else { return "-" }
+            return "\(part.count):\(part.hashValue)"
+        }.joined(separator: "|")
+            + "|g\(previewGeneration)"
+    }
+    static func cachedTheme(
+        key: String,
+        compute: () -> AppTheme) -> AppTheme {
+        if let hit = themeCache[key] { return hit }
+        let theme = compute()
+        if themeCache.count > 32 {
+            themeCache.removeAll()
+        }
+        themeCache[key] = theme
+        return theme
     }
     /// A preview (theme or bundle) is running. A bundle
     /// with only site themes/configs has no master
@@ -1382,6 +1415,24 @@ enum ThemeStore {
                         globalJSON: String? = nil,
                         listStyleJSON: String? = nil,
                         textOrderJSON: String? = nil) -> AppTheme {
+        cachedTheme(key: "current|" + cacheKey(
+            [selectedID, customJSON, globalJSON,
+             listStyleJSON, textOrderJSON])) {
+            currentUncached(
+                selectedID: selectedID,
+                customJSON: customJSON,
+                globalJSON: globalJSON,
+                listStyleJSON: listStyleJSON,
+                textOrderJSON: textOrderJSON)
+        }
+    }
+
+    private static func currentUncached(
+        selectedID: String,
+        customJSON: String,
+        globalJSON: String? = nil,
+        listStyleJSON: String? = nil,
+        textOrderJSON: String? = nil) -> AppTheme {
         if let previewOverride {
             return attachingGlobals(
                 to: previewOverride,
@@ -3387,6 +3438,29 @@ extension ThemeStore {
                           globalJSON: String? = nil,
                           listStyleJSON: String? = nil,
                           textOrderJSON: String? = nil) -> AppTheme {
+        cachedTheme(key: "effective|" + cacheKey(
+            [selectedID, customJSON, overridesJSON,
+             hostKey(for: urlString) ?? urlString,
+             globalJSON, listStyleJSON,
+             textOrderJSON])) {
+            effectiveUncached(
+                selectedID: selectedID,
+                customJSON: customJSON,
+                overridesJSON: overridesJSON,
+                urlString: urlString,
+                globalJSON: globalJSON,
+                listStyleJSON: listStyleJSON,
+                textOrderJSON: textOrderJSON)
+        }
+    }
+
+    private static func effectiveUncached(
+        selectedID: String, customJSON: String,
+        overridesJSON: String,
+        urlString: String,
+        globalJSON: String? = nil,
+        listStyleJSON: String? = nil,
+        textOrderJSON: String? = nil) -> AppTheme {
         // A bundle preview's per-site theme wins on its
         // site; the preview master wins everywhere else.
         if let key = hostKey(for: urlString),
