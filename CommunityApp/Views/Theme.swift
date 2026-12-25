@@ -4070,8 +4070,19 @@ struct ThemeImportView: View {
                     } label: {
                         Label("미리보기", systemImage: "eye")
                     }
-                    Button("가져와서 적용") { save(select: true) }
-                        .themedComponent("primaryButton")
+                    // Not themedComponent("primaryButton"): its
+                    // background/padding wrap the whole Button,
+                    // so a theme that also sets a prominent
+                    // button style draws a second, offset shape
+                    // behind the button's own capsule. A plain
+                    // full-width prominent button stays clean
+                    // under every theme.
+                    Button { save(select: true) } label: {
+                        Text("가져와서 적용")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                     Button("가져오기만") { save(select: false) }
                 }
             }
@@ -4557,10 +4568,19 @@ struct ThemedScreenModifier: ViewModifier {
                         ?? Color.clear))
         #if os(iOS)
         if let color = screenTheme.navigationBarColor {
+            // No toolbarBackground(.visible) here: forcing
+            // the bar background visible rendered the large
+            // title in the bar's own color (한지붓 paper on
+            // paper — invisible on list screens, verified in
+            // the simulator; toolbarColorScheme alone did not
+            // fix it). The color alone still paints the bar
+            // once content scrolls under it, and the scheme
+            // pin keeps the title readable for dark bars
+            // under a light master theme (and vice versa).
             view = AnyView(view
                 .toolbarBackground(color, for: .navigationBar)
-                .toolbarBackground(.visible,
-                                   for: .navigationBar))
+                .toolbarColorScheme(screenTheme.scheme,
+                                    for: .navigationBar))
         }
         switch screenTheme.navigationTitleDisplayMode {
         case "inline":

@@ -1803,8 +1803,13 @@ struct PackImportView: View {
                     } label: {
                         Label("미리보기", systemImage: "eye")
                     }
-                    Button("선택 항목 적용") { apply() }
-                        .disabled(!canApply)
+                    Button { apply() } label: {
+                        Text("선택 항목 적용")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(!canApply)
                 }
             }
             .navigationTitle(LocalizedStringKey(package.title))
