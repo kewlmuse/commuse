@@ -735,6 +735,14 @@ extension ThemeStore {
             userInfo: ["optionIndex": optionIndex])
     }
 
+    /// Restore a package preview kept after declining a
+    /// replacement import (no new notification).
+    static func restorePackPreview(_ package: ImportPackage,
+                                   optionIndex: Int) {
+        setPreviewOption(package, optionIndex: optionIndex)
+        previewActive = true
+    }
+
     /// Switch the running preview to another option
     /// (another preset / skin) without restarting it.
     static func setPreviewOption(_ package: ImportPackage,
@@ -1165,6 +1173,8 @@ struct PresetListView: View {
     @State private var showSnapshot = false
     @State private var snapshotName = ""
     @State private var resultMessage: String?
+    @State private var pendingDeletePreset: Preset?
+    private var isPreviewing: Bool { ThemeStore.isPreviewing }
 
     private var presets: [Preset] {
         PresetStore.presets(from: presetsJSON)
@@ -1176,6 +1186,14 @@ struct PresetListView: View {
 
     var body: some View {
         List {
+            if isPreviewing {
+                Section {
+                    Label("미리보기 중에는 프리셋 변경이 잠겨 있습니다. 미리보기를 종료한 뒤 변경하세요.",
+                          systemImage: "eye")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
             Section("프리셋") {
                 if presets.isEmpty {
                     Text("저장된 프리셋이 없습니다. 현재 상태로 만들거나 번들에서 가져올 수 있습니다.")
@@ -1189,23 +1207,25 @@ struct PresetListView: View {
                             .foregroundStyle(.secondary)
                         HStack(spacing: 16) {
                             Button("적용") { apply(preset) }
+                                .disabled(isPreviewing)
                             Button("미리보기") {
                                 ThemeStore.beginPackPreview(
                                     .savedPreset(preset,
                                                  themes: themes))
                             }
                             Button("편집") { editing = preset }
+                                .disabled(isPreviewing)
                         }
                         .buttonStyle(.borderless)
                     }
-                    .swipeActions(edge: .trailing) {
+                    .swipeActions(edge: .trailing,
+                                  allowsFullSwipe: false) {
                         Button(role: .destructive) {
-                            save(presets.filter {
-                                $0.id != preset.id
-                            })
+                            pendingDeletePreset = preset
                         } label: {
                             Label("삭제", systemImage: "trash")
                         }
+                        .disabled(isPreviewing)
                     }
                 }
             }
@@ -1217,6 +1237,7 @@ struct PresetListView: View {
                     Label("현재 상태로 프리셋 만들기",
                           systemImage: "camera.on.rectangle")
                 }
+                .disabled(isPreviewing)
             } footer: {
                 Text("현재 커뮤니티 목록과 마스터 테마, 사이트별 테마를 프리셋으로 저장합니다. 적용하면 마스터·사이트별 스킨이 바뀌고, 없는 사이트는 건너뜁니다.")
             }
@@ -1260,6 +1281,26 @@ struct PresetListView: View {
             Button("확인", role: .cancel) { resultMessage = nil }
         } message: {
             Text(LocalizedStringKey(resultMessage ?? ""))
+        }
+        .confirmationDialog(
+            "프리셋을 삭제할까요?",
+            isPresented: Binding(
+                get: { pendingDeletePreset != nil },
+                set: { if !$0 { pendingDeletePreset = nil } }),
+            titleVisibility: .visible) {
+            if let preset = pendingDeletePreset {
+                Button("삭제", role: .destructive) {
+                    save(presets.filter { $0.id != preset.id })
+                    pendingDeletePreset = nil
+                }
+            }
+            Button("취소", role: .cancel) {
+                pendingDeletePreset = nil
+            }
+        } message: {
+            if let preset = pendingDeletePreset {
+                Text("\(preset.name) 프리셋을 삭제합니다. 테마와 사이트 설정은 삭제되지 않습니다.")
+            }
         }
     }
 
@@ -1648,23 +1689,42 @@ struct PackImportView: View {
     /// Skin id to make master when there are no presets;
     /// "" = none. Defaults to the first skin.
     @State private var applyMasterSkinID: String
-    @State private var previewOptionIndex = 0
+    @State private var previewOptionIndex: Int
     @State private var previews: [String: SiteConfigPreview] = [:]
     @State private var previewsDone = false
     @State private var resultMessage: String?
 
     init(package: ImportPackage,
+         previewOptionIndex: Int? = nil,
          onPreview: @escaping (Int) -> Void = { _ in }) {
         self.package = package
         self.onPreview = onPreview
+        let optionCount = package.previewOptions.count
+        let initialOption = previewOptionIndex.map {
+            min(max($0, 0), max(optionCount - 1, 0))
+        }
+        _previewOptionIndex = State(
+            initialValue: initialOption ?? 0)
         _savePresetIDs = State(
             initialValue: Set(package.bundle.presets.map(\.id)))
-        _applyPresetID = State(
-            initialValue: package.bundle.presets
-                .first { $0.hasSkins }?.id ?? "")
-        _applyMasterSkinID = State(
-            initialValue: package.bundle.presets.isEmpty
-                ? (package.bundle.skins.first?.id ?? "") : "")
+        // Preselect exactly what was previewed; with no
+        // preview context, apply nothing by default rather
+        // than silently applying the first preset/skin.
+        _applyPresetID = State(initialValue: {
+            guard let initialOption,
+                  package.bundle.presets.indices
+                      .contains(initialOption)
+            else { return "" }
+            return package.bundle.presets[initialOption].id
+        }())
+        _applyMasterSkinID = State(initialValue: {
+            guard package.bundle.presets.isEmpty,
+                  let initialOption,
+                  package.bundle.skins.indices
+                      .contains(initialOption)
+            else { return "" }
+            return package.bundle.skins[initialOption].id
+        }())
     }
 
     private var bundle: CommuseBundle { package.bundle }
@@ -1681,10 +1741,61 @@ struct PackImportView: View {
     }
 
     private var canApply: Bool {
-        !selectedConfigs.isEmpty || !keptSkins.isEmpty
-            || !savePresetIDs.isEmpty
-            || !applyPresetID.isEmpty
-            || !applyMasterSkinID.isEmpty
+        (bundle.configs.isEmpty || previewsDone)
+            && (!selectedConfigs.isEmpty || !keptSkins.isEmpty
+                || !savePresetIDs.isEmpty
+                || !applyPresetID.isEmpty
+                || !applyMasterSkinID.isEmpty)
+    }
+
+    /// Skins a saved/applied preset references: stored
+    /// with the preset even when their toggle is off.
+    private var forcedSkinIDs: Set<String> {
+        var ids: Set<String> = []
+        for preset in bundle.presets
+        where savePresetIDs.contains(preset.id)
+            || preset.id == applyPresetID {
+            ids.formUnion(preset.referencedSkinIDs)
+        }
+        return ids
+    }
+
+    private var replacementNotes: [String] {
+        var notes: [String] = []
+        let replacing = bundle.configs.filter { config in
+            !excludedConfigIDs.contains(config.id)
+                && store.communities.contains {
+                    URL(string: $0.url)?.host
+                        == URL(string: config.baseURL)?.host
+                        && $0.siteConfig != nil
+                }
+        }
+        if !replacing.isEmpty {
+            notes.append(String(localized:
+                "기존 사이트 설정 \(replacing.count)개를 교체합니다."))
+        }
+        if !applyMasterSkinID.isEmpty {
+            notes.append(String(localized:
+                "현재 마스터 테마를 교체합니다."))
+        }
+        if let preset = bundle.presets.first(
+            where: { $0.id == applyPresetID }) {
+            if preset.masterSkinID != nil {
+                notes.append(String(localized:
+                    "현재 마스터 테마를 교체합니다."))
+            }
+            let overrides = ThemeStore.overrides(
+                from: overridesJSON)
+            let cleared = preset.sites.filter {
+                preset.siteSkins[$0] == nil
+                    && overrides[$0] != nil
+            }.count
+            if cleared > 0 {
+                notes.append(String(localized:
+                    "사이트별 테마 지정 \(cleared)개를 해제합니다."))
+            }
+        }
+        return notes
     }
 
     var body: some View {
@@ -1695,6 +1806,20 @@ struct PackImportView: View {
                     Text(packageSummary)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    ForEach(replacementNotes, id: \.self) { note in
+                        Label(note,
+                              systemImage: "arrow.triangle.2.circlepath")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
+                    if !bundle.configs.isEmpty && !previewsDone {
+                        HStack(spacing: 6) {
+                            ProgressView()
+                            Text("사이트 설정 확인 중… 확인이 끝나면 적용할 수 있습니다.")
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    }
                 } header: {
                     Text(LocalizedStringKey(package.title))
                 }
@@ -1726,14 +1851,25 @@ struct PackImportView: View {
                                             .insert(skin.id)
                                     }
                                 })) {
-                                SkinRowLabel(skin: skin)
+                                VStack(alignment: .leading,
+                                       spacing: 2) {
+                                    SkinRowLabel(skin: skin)
+                                    if excludedSkinIDs
+                                        .contains(skin.id),
+                                       forcedSkinIDs
+                                        .contains(skin.id) {
+                                        Text("프리셋 때문에 함께 저장됩니다.")
+                                            .font(.caption)
+                                            .foregroundStyle(.orange)
+                                    }
+                                }
                             }
                         }
                         if bundle.presets.isEmpty {
                             Picker("마스터로 적용",
                                    selection: $applyMasterSkinID) {
                                 Text("적용 안 함").tag("")
-                                ForEach(bundle.skins) { skin in
+                                ForEach(keptSkins) { skin in
                                     Text(LocalizedStringKey(
                                         skin.name))
                                         .tag(skin.id)
@@ -1776,7 +1912,9 @@ struct PackImportView: View {
                         Picker("지금 적용할 프리셋",
                                selection: $applyPresetID) {
                             Text("적용 안 함").tag("")
-                            ForEach(bundle.presets) { preset in
+                            ForEach(bundle.presets.filter {
+                                savePresetIDs.contains($0.id)
+                            }) { preset in
                                 Text(preset.name).tag(preset.id)
                             }
                         }
@@ -1825,6 +1963,17 @@ struct PackImportView: View {
                 }
             }
             .task { await runPreviews() }
+            .onChange(of: excludedSkinIDs) { _, excluded in
+                if excluded.contains(applyMasterSkinID) {
+                    applyMasterSkinID = ""
+                }
+            }
+            .onChange(of: savePresetIDs) { _, saved in
+                if !applyPresetID.isEmpty,
+                   !saved.contains(applyPresetID) {
+                    applyPresetID = ""
+                }
+            }
             .alert("가져오기 완료", isPresented: Binding(
                 get: { resultMessage != nil },
                 set: { if !$0 { resultMessage = nil } }
@@ -1889,6 +2038,9 @@ struct PackImportView: View {
                 Text(config.baseURL)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Text(LocalizedStringKey(configTargetNote(config)))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 if config.hasScript {
                     Label("스크립트 포함 (v2)",
                           systemImage: "scroll")
@@ -1925,6 +2077,18 @@ struct PackImportView: View {
         .disabled(previewsDone && !usable)
     }
 
+    private func configTargetNote(_ config: SiteConfig) -> String {
+        let host = URL(string: config.baseURL)?.host
+        if let existing = store.communities.first(where: {
+            URL(string: $0.url)?.host == host
+        }) {
+            return existing.siteConfig == nil
+                ? String(localized: "기존 사이트에 적용됩니다.")
+                : String(localized: "기존 설정을 교체합니다.")
+        }
+        return String(localized: "새 사이트로 추가됩니다.")
+    }
+
     private func runPreviews() async {
         for config in bundle.configs
         where previews[config.id] == nil {
@@ -1944,6 +2108,15 @@ struct PackImportView: View {
     }
 
     private func apply() {
+        let appliedConfigCount = selectedConfigs.count
+        let excludedConfigCount = bundle.configs.count
+            - appliedConfigCount
+        let excludedSkinCount = bundle.skins.filter {
+            excludedSkinIDs.contains($0.id)
+                && !forcedSkinIDs.contains($0.id)
+        }.count
+        let excludedPresetCount = bundle.presets.count
+            - savePresetIDs.count
         // Configs first: applying one can add its community,
         // which a preset site then matches instead of being
         // skipped.
@@ -2066,11 +2239,25 @@ struct PackImportView: View {
         }
         customJSON = ThemeStore.encode(custom)
         ThemeStore.endPreview()
-        if skipped.isEmpty {
-            dismiss()
-        } else {
-            resultMessage = String(localized:
-                "없는 사이트는 건너뛰었습니다: \(skipped.joined(separator: ", "))")
+        var lines = [String(localized:
+            "사이트 설정 \(appliedConfigCount)개 적용 · 스킨 \(idMap.count)개 저장 · 프리셋 \(savePresetIDs.count)개 저장")]
+        if !applyPresetID.isEmpty {
+            lines.append(String(localized:
+                "선택한 프리셋을 지금 적용했습니다."))
+        } else if !applyMasterSkinID.isEmpty {
+            lines.append(String(localized:
+                "선택한 스킨을 지금 적용했습니다."))
         }
+        let excluded = excludedConfigCount + excludedSkinCount
+            + excludedPresetCount
+        if excluded > 0 {
+            lines.append(String(localized:
+                "제외한 항목 \(excluded)개는 가져오지 않았습니다."))
+        }
+        if !skipped.isEmpty {
+            lines.append(String(localized:
+                "없는 사이트는 건너뛰었습니다: \(skipped.joined(separator: ", "))"))
+        }
+        resultMessage = lines.joined(separator: "\n")
     }
 }

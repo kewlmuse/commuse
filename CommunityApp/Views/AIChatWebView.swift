@@ -53,7 +53,51 @@ struct AIChatWebView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 statusBar
-                AIChatWebRepresentable(model: model, service: service)
+                ZStack(alignment: .top) {
+                    AIChatWebRepresentable(model: model, service: service)
+                    if model.isLoading {
+                        ProgressView().progressViewStyle(.linear)
+                    }
+                    if let loadError = model.loadError {
+                        VStack(spacing: 12) {
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.largeTitle)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                            Text("페이지를 불러오지 못했습니다")
+                                .font(.headline)
+                                .multilineTextAlignment(.center)
+                            Text(LocalizedStringKey(loadError))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .textSelection(.enabled)
+                            Button {
+                                copied = false
+                                model.pendingFill = fillText
+                                model.reload()
+                            } label: {
+                                Label("다시 시도", systemImage: "arrow.clockwise")
+                                    .frame(minHeight: 44)
+                            }
+                            .themedProminentButtonStyle()
+                        }
+                        .padding(24)
+                        .frame(maxWidth: 420)
+                        .background(.regularMaterial,
+                                    in: RoundedRectangle(cornerRadius: 16))
+                        .padding()
+                        .frame(maxWidth: .infinity,
+                               maxHeight: .infinity)
+                        #if os(iOS)
+                        .background(Color(uiColor: .systemBackground)
+                            .opacity(0.72))
+                        #else
+                        .background(Color(nsColor: .windowBackgroundColor)
+                            .opacity(0.72))
+                        #endif
+                    }
+                }
             }
             .navigationTitle(LocalizedStringKey(service.title))
             .copyToast()
@@ -63,6 +107,15 @@ struct AIChatWebView: View {
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {
+                        copied = false
+                        model.pendingFill = fillText
+                        model.reload()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .accessibilityLabel("새로고침")
+                    Button {
+                        copied = false
                         model.fillComposer(fillText, selectors: service.composerSelectors)
                     } label: {
                         Label("프롬프트 채우기", systemImage: "text.cursor")
@@ -77,12 +130,29 @@ struct AIChatWebView: View {
                 }
             }
             .onAppear {
+                copied = false
                 model.service = service
                 model.detectConfig = detectConfig
                 model.pendingFill = fillText
             }
+            .onChange(of: fillText) { _, _ in copied = false }
+            .onChange(of: model.loadError) { _, _ in copied = false }
             .onChange(of: model.detectedConfigJSON) { _, json in
                 if let json { onConfigDetected(json) }
+            }
+            .confirmationDialog(
+                "입력란에 이미 내용이 있습니다",
+                isPresented: Binding(
+                    get: { model.replaceConfirmationNeeded },
+                    set: { model.replaceConfirmationNeeded = $0 }),
+                titleVisibility: .visible) {
+                Button("프롬프트로 교체", role: .destructive) {
+                    model.confirmReplaceComposer(
+                        fillText, selectors: service.composerSelectors)
+                }
+                Button("취소", role: .cancel) {}
+            } message: {
+                Text("입력란의 현재 내용을 프롬프트로 바꿀까요?")
             }
         }
     }
@@ -120,6 +190,9 @@ final class AIChatWebModel: NSObject, ObservableObject {
     @Published var status: AIChatStatus? = AIChatStatus(
         text: "로그인 후 프롬프트가 자동으로 채워집니다. 전송은 직접 눌러 주세요.")
     @Published var detectedConfigJSON: String? = nil
+    @Published var isLoading = true
+    @Published var loadError: String?
+    @Published var replaceConfirmationNeeded = false
     /// Fill attempted once the page (and composer) is ready.
     var pendingFill: String? = nil
     var service: AIWebChatService = .chatGPT
@@ -128,20 +201,69 @@ final class AIChatWebModel: NSObject, ObservableObject {
     private var fillAttempts = 0
     weak var webView: WKWebView?
 
-    func fillComposer(_ text: String, selectors: [String]? = nil) {
+    func reload() {
+        loadError = nil
+        isLoading = true
+        fillAttempts = 0
+        if let webView, webView.url != nil {
+            webView.reload()
+        } else {
+            webView?.load(URLRequest(url: service.url))
+        }
+    }
+
+    func pageDidStart() {
+        isLoading = true
+        loadError = nil
+    }
+
+    func pageDidFail(_ error: Error) {
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain,
+           nsError.code == NSURLErrorCancelled {
+            return
+        }
+        isLoading = false
+        loadError = error.localizedDescription
+        status = AIChatStatus(
+            text: "페이지를 불러오지 못했습니다. 다시 시도하거나 프롬프트 복사로 붙여넣어 주세요.",
+            isWarning: true)
+    }
+
+    func confirmReplaceComposer(_ text: String,
+                                selectors: [String]? = nil) {
+        replaceConfirmationNeeded = false
+        fillComposer(text, selectors: selectors,
+                     allowReplace: true)
+    }
+
+    /// Fill the composer. Automatic fills (and a first manual
+    /// tap) never overwrite text already typed: they report
+    /// "occupied" instead, and only an explicit confirmation
+    /// replaces it.
+    func fillComposer(_ text: String, selectors: [String]? = nil,
+                      allowReplace: Bool = false,
+                      automatic: Bool = false) {
         guard let webView else { return }
         let encoded = (try? JSONSerialization.data(
-            withJSONObject: [text, selectors ?? service.composerSelectors]))
-            .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\", []]"
+            withJSONObject: [text, selectors ?? service.composerSelectors,
+                             allowReplace] as [Any]))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\", [], false]"
         let js = """
         (() => {
           const text = \(encoded)[0];
+          const allowReplace = \(encoded)[2];
           let el = null;
           for (const sel of \(encoded)[1]) {
             el = document.querySelector(sel);
             if (el) break;
           }
           if (!el) return 'no-composer';
+          const existing = (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')
+            ? (el.value || '') : (el.innerText || el.textContent || '');
+          if (!allowReplace && existing.trim() && existing.trim() !== text.trim()) {
+            return 'occupied';
+          }
           el.focus();
           if (el.tagName === 'TEXTAREA') {
             const setter = Object.getOwnPropertyDescriptor(
@@ -162,22 +284,45 @@ final class AIChatWebModel: NSObject, ObservableObject {
         webView.evaluateJavaScript(js) { [weak self] result, _ in
             Task { @MainActor in
                 guard let self else { return }
-                if (result as? String) == "filled" {
+                switch result as? String {
+                case "filled":
                     self.status = AIChatStatus(
                         text: self.detectConfig
                             ? "프롬프트를 채웠습니다. 내용을 확인하고 전송을 눌러 주세요. 답에 설정 JSON이 나타나면 미리보기를 제안합니다."
                             : "프롬프트를 채웠습니다. 내용을 확인하고 전송을 눌러 주세요.")
                     self.pendingFill = nil
-                } else {
+                case "occupied":
+                    if automatic {
+                        self.pendingFill = nil
+                        self.status = AIChatStatus(
+                            text: "입력란에 이미 내용이 있어 자동으로 채우지 않았습니다. 프롬프트 채우기를 누르면 교체 여부를 확인합니다.",
+                            isWarning: true)
+                    } else {
+                        self.replaceConfirmationNeeded = true
+                    }
+                default:
                     self.status = AIChatStatus(
                         text: "입력란을 찾지 못했습니다. 로그인 상태인지 확인하거나, 프롬프트 복사로 붙여넣어 주세요.",
                         isWarning: true)
+                    if automatic, self.pendingFill != nil,
+                       self.fillAttempts < 6 {
+                        self.fillAttempts += 1
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .seconds(1.2))
+                            if let pending = self.pendingFill {
+                                self.fillComposer(pending,
+                                                  automatic: true)
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
     func pageDidFinish(url: URL?) {
+        isLoading = false
+        loadError = nil
         let host = url?.host ?? ""
         if host.contains("accounts.google.") {
             status = AIChatStatus(text: service.ssoGuidance,
@@ -189,7 +334,9 @@ final class AIChatWebModel: NSObject, ObservableObject {
         // Composer may mount after load; retry briefly.
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.2))
-            if self.pendingFill != nil { self.fillComposer(pendingFill) }
+            if self.pendingFill != nil {
+                self.fillComposer(pendingFill, automatic: true)
+            }
         }
     }
 
@@ -341,10 +488,27 @@ struct AIChatWebRepresentable: AIChatWebRepresentableBase {
         init(model: AIChatWebModel) { self.model = model }
 
         func webView(_ webView: WKWebView,
+                     didStartProvisionalNavigation navigation: WKNavigation!) {
+            model.pageDidStart()
+        }
+
+        func webView(_ webView: WKWebView,
                      didCommit navigation: WKNavigation!) {
             Task { @MainActor in
                 await viewportCorrector?.correctIfNeeded()
             }
+        }
+
+        func webView(_ webView: WKWebView,
+                     didFail navigation: WKNavigation!,
+                     withError error: Error) {
+            model.pageDidFail(error)
+        }
+
+        func webView(_ webView: WKWebView,
+                     didFailProvisionalNavigation navigation: WKNavigation!,
+                     withError error: Error) {
+            model.pageDidFail(error)
         }
 
         func webView(_ webView: WKWebView,

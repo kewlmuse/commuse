@@ -34,6 +34,89 @@ private struct SharedLink: Identifiable {
     }
 }
 
+/// Badge shown when the current theme, rather than the
+/// stored global setting, determines a control's value.
+private struct ThemeSpecifiedBadge: View {
+    var body: some View {
+        Text("테마 지정")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Color.secondary.opacity(0.14),
+                        in: Capsule())
+            .accessibilityLabel("테마 지정")
+    }
+}
+
+/// Toggle that displays the effective value: a
+/// theme-specified value wins over the stored global
+/// setting and is disabled, with a badge explaining why.
+private struct EffectiveThemeToggle: View {
+    let title: String
+    let themeValue: Bool?
+    @Binding var storedValue: Bool
+
+    var body: some View {
+        Toggle(isOn: Binding(
+            get: { themeValue ?? storedValue },
+            set: { storedValue = $0 })) {
+            HStack(spacing: 6) {
+                Text(LocalizedStringKey(title))
+                if themeValue != nil {
+                    ThemeSpecifiedBadge()
+                }
+            }
+        }
+        .disabled(themeValue != nil)
+    }
+}
+
+/// Canonical form used only to detect duplicate site
+/// URLs. The stored URL itself is left as entered (with
+/// https:// added when omitted), so existing community
+/// ids do not change.
+private enum SiteURLValidation {
+    static func normalizedURL(_ raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed.rangeOfCharacter(
+                from: .whitespacesAndNewlines) == nil
+        else { return nil }
+        let lower = trimmed.lowercased()
+        let candidate: String
+        if lower.hasPrefix("https://")
+            || lower.hasPrefix("http://") {
+            candidate = trimmed
+        } else if lower.contains("://") {
+            return nil
+        } else {
+            candidate = "https://" + trimmed
+        }
+        guard let url = URL(string: candidate),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
+              let host = url.host, !host.isEmpty
+        else { return nil }
+        return url
+    }
+
+    static func canonicalKey(_ raw: String) -> String? {
+        guard let url = normalizedURL(raw),
+              let host = url.host?.lowercased()
+        else { return nil }
+        var path = url.path
+        while path.count > 1 && path.hasSuffix("/") {
+            path.removeLast()
+        }
+        if path == "/" { path = "" }
+        let port = url.port.map { ":\($0)" } ?? ""
+        let query = url.query.map { "?\($0)" } ?? ""
+        return "\(host)\(port)\(path)\(query)"
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject private var store: CommunityStore
     /// Selected tab, so a shared URL/config arriving while
@@ -86,7 +169,20 @@ struct ContentView: View {
     @State private var sharedLink: SharedLink?
     @State private var importError: String?
     @State private var clipboardCandidate: String?
-    @State private var dismissedClipboard: String?
+    @State private var clipboardCandidateDetail: String?
+    /// Persisted so dismissing a clipboard import offer
+    /// survives relaunch without storing the (possibly
+    /// large) clipboard text itself.
+    @AppStorage("clipboard.dismissedImportHash")
+    private var dismissedClipboardHash = ""
+    /// Last pasteboard change already inspected this
+    /// launch; reading the string again on every
+    /// foreground can retrigger the system paste prompt
+    /// for unchanged content. Not persisted: change
+    /// counts are not meaningful across launches.
+    @State private var lastClipboardChangeCount = -1
+    @State private var showResetConfirm = false
+    @State private var pendingCommunityDeletion: Community?
     @State private var previewTick = 0
     @Environment(\.scenePhase) private var scenePhase
 
@@ -123,14 +219,32 @@ struct ContentView: View {
     // stay in the List (possibly empty) instead of appearing/disappearing
     // while the other section's row count also changes — that combination
     // crashed the iOS list with "invalid number of items in section 0".
+    private var trimmedSearchQuery: String {
+        searchText.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+    }
     private var visibleFavorites: [Community] {
-        guard !searchText.isEmpty else { return favorites }
-        return favorites.filter { $0.name.localizedCaseInsensitiveContains(searchText) || $0.description.localizedCaseInsensitiveContains(searchText) }
+        let query = trimmedSearchQuery
+        guard !query.isEmpty else { return favorites }
+        return favorites.filter {
+            $0.name.localizedCaseInsensitiveContains(query)
+                || $0.description
+                    .localizedCaseInsensitiveContains(query)
+        }
     }
     private var others: [Community] {
         let list = listedCommunities.filter { !$0.isFavorite }
-        guard !searchText.isEmpty else { return list }
-        return list.filter { $0.name.localizedCaseInsensitiveContains(searchText) || $0.description.localizedCaseInsensitiveContains(searchText) }
+        let query = trimmedSearchQuery
+        guard !query.isEmpty else { return list }
+        return list.filter {
+            $0.name.localizedCaseInsensitiveContains(query)
+                || $0.description
+                    .localizedCaseInsensitiveContains(query)
+        }
+    }
+    private var hasVisibleCommunities: Bool {
+        !visibleFavorites.isEmpty
+            || (showNonFavorites && !others.isEmpty)
     }
 
     var body: some View {
@@ -143,7 +257,12 @@ struct ContentView: View {
                         ForEach(listedCommunities) { community in
                             communityRow(community, navigate: false)
                         }
-                        .onDelete { store.remove(at: $0) }
+                        .onDelete { offsets in
+                            pendingCommunityDeletion =
+                                offsets.first.map {
+                                    listedCommunities[$0]
+                                }
+                        }
                         .onMove { store.move(from: $0, to: $1) }
                     }
                 } else {
@@ -166,18 +285,26 @@ struct ContentView: View {
                                 communityRow(community, navigate: true)
                             }
                             .onDelete { offsets in
-                                let targets = offsets.map { others[$0] }
-                                for target in targets { store.remove(target) }
+                                pendingCommunityDeletion =
+                                    offsets.first.map { others[$0] }
                             }
                             .deleteDisabled(isThemePreview)
                         } header: {
-                            ThemedSectionHeader(title: "커뮤니티")
+                            if !others.isEmpty {
+                                ThemedSectionHeader(title: "커뮤니티")
+                            }
                         }
                     }
                 }
             }
-            .communityListSearchable(isPresented: showSearch,
-                                     text: $searchText)
+            .overlay {
+                if !isEditing && !hasVisibleCommunities {
+                    communityEmptyState
+                }
+            }
+            .communityListSearchable(
+                isPresented: showSearch && !isEditing,
+                text: $searchText)
             .themedList()
             .themedScreen("community")
             .navigationTitle("커뮤니티")
@@ -194,6 +321,7 @@ struct ContentView: View {
                 if showAddButton && !isThemePreview {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: { showAdd = true }) { Image(systemName: "plus") }
+                            .accessibilityLabel("사이트 추가")
                     }
                 }
                 if !isThemePreview {
@@ -205,8 +333,11 @@ struct ContentView: View {
                                 Label("목록 커스터마이징",
                                       systemImage: "slider.horizontal.3")
                             }
-                            Button("기본 목록으로 초기화", role: .destructive) { store.reset() }
+                            Button("기본 목록으로 초기화", role: .destructive) {
+                                showResetConfirm = true
+                            }
                         } label: { Image(systemName: "ellipsis") }
+                        .accessibilityLabel("더 보기")
                     }
                 }
                 #else
@@ -218,6 +349,7 @@ struct ContentView: View {
                 if showAddButton && !isThemePreview {
                     ToolbarItem(placement: .primaryAction) {
                         Button(action: { showAdd = true }) { Image(systemName: "plus") }
+                            .accessibilityLabel("사이트 추가")
                     }
                 }
                 if !isThemePreview {
@@ -229,8 +361,11 @@ struct ContentView: View {
                                 Label("목록 커스터마이징",
                                       systemImage: "slider.horizontal.3")
                             }
-                            Button("기본 목록으로 초기화", role: .destructive) { store.reset() }
+                            Button("기본 목록으로 초기화", role: .destructive) {
+                                showResetConfirm = true
+                            }
                         } label: { Image(systemName: "ellipsis") }
+                        .accessibilityLabel("더 보기")
                     }
                 }
                 #endif
@@ -245,6 +380,7 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showAdd, onDismiss: presentPendingAnalysis) {
                 AddSiteView(
+                    existingURLs: store.communities.map(\.url),
                     onAdd: { name, url in store.addCustom(name: name, urlString: url) },
                     onAnalyze: { name, url in startAnalysisForNewSite(name: name, urlString: url) }
                 )
@@ -252,6 +388,7 @@ struct ContentView: View {
             .sheet(item: $editingCommunity, onDismiss: presentPendingAnalysis) { community in
                 EditCommunityView(
                     community: community,
+                    existingURLs: store.communities.map(\.url),
                     onSave: { updated in
                         // Dismiss first, then replace the community on
                         // the next run loop: the edit changes the row's
@@ -297,6 +434,38 @@ struct ContentView: View {
             } message: {
                 Text(LocalizedStringKey(importError ?? ""))
             }
+            .confirmationDialog(
+                "기본 목록으로 초기화할까요?",
+                isPresented: $showResetConfirm,
+                titleVisibility: .visible) {
+                Button("기본 목록으로 초기화", role: .destructive) {
+                    store.reset()
+                }
+                Button("취소", role: .cancel) {}
+            } message: {
+                Text("사용자 사이트, 즐겨찾기, 순서와 AI 사이트 설정이 삭제되고 기본 커뮤니티 목록으로 돌아갑니다.")
+            }
+            .confirmationDialog(
+                "커뮤니티를 삭제할까요?",
+                isPresented: Binding(
+                    get: { pendingCommunityDeletion != nil },
+                    set: {
+                        if !$0 { pendingCommunityDeletion = nil }
+                    }),
+                titleVisibility: .visible,
+                presenting: pendingCommunityDeletion) { community in
+                Button("삭제", role: .destructive) {
+                    store.remove(community)
+                    pendingCommunityDeletion = nil
+                }
+                Button("취소", role: .cancel) {
+                    pendingCommunityDeletion = nil
+                }
+            } message: { community in
+                Text(community.siteConfig == nil
+                     ? "\(community.name)을(를) 목록에서 삭제합니다."
+                     : "\(community.name)과(와) 적용된 AI 사이트 설정을 삭제합니다.")
+            }
             .safeAreaInset(edge: .top) {
                 VStack(spacing: 0) {
                 if ThemeStore.previewSiteFilter != nil {
@@ -311,18 +480,32 @@ struct ContentView: View {
                     .background(.thinMaterial)
                 }
                 if let candidate = clipboardCandidate {
-                    HStack {
+                    HStack(alignment: .top) {
                         Image(systemName: "sparkles")
-                        Text("클립보드에 가져올 설정이 있습니다")
-                            .font(.footnote)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("클립보드에 가져올 설정이 있습니다")
+                                .font(.footnote)
+                            if let clipboardCandidateDetail {
+                                Text(clipboardCandidateDetail)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                            }
+                        }
                         Spacer()
                         Button("가져오기") {
+                            dismissedClipboardHash =
+                                Self.clipboardHash(candidate)
                             clipboardCandidate = nil
+                            clipboardCandidateDetail = nil
                             handleImportText(candidate)
                         }
                         Button("무시") {
-                            dismissedClipboard = candidate
+                            dismissedClipboardHash =
+                                Self.clipboardHash(candidate)
                             clipboardCandidate = nil
+                            clipboardCandidateDetail = nil
                         }
                     }
                     .padding(.horizontal)
@@ -346,7 +529,54 @@ struct ContentView: View {
             .onChange(of: showSearch) { _, shown in
                 if !shown { searchText = "" }
             }
+            .onChange(of: isEditing) { _, editing in
+                // Edit mode operates on the full stored
+                // order; a leftover query must not imply
+                // the rows shown are filtered.
+                if editing { searchText = "" }
+            }
         }
+    }
+
+    @ViewBuilder
+    private var communityEmptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: trimmedSearchQuery.isEmpty
+                  ? "person.3" : "magnifyingglass")
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            if !trimmedSearchQuery.isEmpty
+                && !showNonFavorites && !others.isEmpty {
+                Text("즐겨찾기 아닌 목록에 검색 결과가 있습니다.")
+                    .foregroundStyle(.secondary)
+                Button("즐겨찾기 아닌 목록 표시") {
+                    showNonFavorites = true
+                }
+                Button("검색 지우기") { searchText = "" }
+            } else if !trimmedSearchQuery.isEmpty {
+                Text("검색 결과가 없습니다.")
+                    .foregroundStyle(.secondary)
+                Button("검색 지우기") { searchText = "" }
+            } else if listedCommunities.isEmpty {
+                Text("커뮤니티가 없습니다.")
+                    .foregroundStyle(.secondary)
+                if !isThemePreview {
+                    Button("사이트 추가") { showAdd = true }
+                }
+            } else if !showNonFavorites {
+                Text("즐겨찾기한 커뮤니티가 없습니다.")
+                    .foregroundStyle(.secondary)
+                Button("즐겨찾기 아닌 목록 표시") {
+                    showNonFavorites = true
+                }
+            } else {
+                Text("표시할 커뮤니티가 없습니다.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding()
     }
 
     /// commuse://import deep link, a URL/config shared to
@@ -469,23 +699,98 @@ struct ContentView: View {
         handleImportText(text)
     }
 
+    /// Deterministic FNV-1a hash for remembering a
+    /// dismissed clipboard offer across launches. This
+    /// is not a security boundary; the length is included
+    /// to make accidental collisions still less likely.
+    private static func clipboardHash(_ text: String) -> String {
+        var hash: UInt64 = 14695981039346656037
+        for byte in text.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 1099511628211
+        }
+        return "\(text.utf8.count)-\(String(hash, radix: 16))"
+    }
+
+    /// Human-readable identity of a clipboard candidate:
+    /// kind, name, and host/script where the payload
+    /// itself reveals them. Parsing here is only for the
+    /// banner label; importing still goes through the
+    /// normal preview gates.
+    private func clipboardDetail(for text: String) -> String? {
+        if let package = PackImport.parseAny(text) {
+            var parts = [package.title, package.bundle.name]
+            if !package.bundle.configs.isEmpty {
+                parts.append(String(localized:
+                    "사이트 설정 \(package.bundle.configs.count)개"))
+            }
+            if !package.bundle.skins.isEmpty {
+                parts.append(String(localized:
+                    "스킨 \(package.bundle.skins.count)개"))
+            }
+            if !package.bundle.presets.isEmpty {
+                parts.append(String(localized:
+                    "프리셋 \(package.bundle.presets.count)개"))
+            }
+            if package.bundle.hasScriptConfig {
+                parts.append(String(localized: "스크립트 포함"))
+            }
+            return parts.filter { !$0.isEmpty }
+                .joined(separator: " · ")
+        }
+        if let theme = ThemeDeepLink.parse(text) {
+            return [String(localized: "테마"), theme.name]
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
+        }
+        if let config = try? SiteConfigDeepLink.parse(text) {
+            var parts = [String(localized: "사이트 설정")]
+            let name = config.name.trimmingCharacters(
+                in: .whitespacesAndNewlines)
+            if !name.isEmpty { parts.append(name) }
+            if let host = URL(string: config.baseURL)?.host {
+                parts.append(host)
+            }
+            if config.hasScript {
+                parts.append(String(localized: "스크립트 포함"))
+            }
+            return parts.joined(separator: " · ")
+        }
+        return nil
+    }
+
     /// Clipboard fallback: if returning to the app with an import
     /// link/config on the clipboard, offer — never auto-apply.
     private func checkClipboard() {
         #if os(iOS)
+        let pasteboard = UIPasteboard.general
+        let changeCount = pasteboard.changeCount
+        guard changeCount != lastClipboardChangeCount else {
+            return
+        }
+        lastClipboardChangeCount = changeCount
         // hasStrings does not reveal content (and does not prompt);
         // reading .string from another app's copy shows the system
-        // paste-permission prompt, so only read when a string exists.
-        guard UIPasteboard.general.hasStrings else { return }
-        let text = UIPasteboard.general.string
+        // paste-permission prompt, so only read when a string exists
+        // and only once per pasteboard change.
+        guard pasteboard.hasStrings else { return }
+        let text = pasteboard.string
         #else
-        let text = NSPasteboard.general.string(forType: .string)
+        let pasteboard = NSPasteboard.general
+        let changeCount = pasteboard.changeCount
+        guard changeCount != lastClipboardChangeCount else {
+            return
+        }
+        lastClipboardChangeCount = changeCount
+        let text = pasteboard.string(forType: .string)
         #endif
-        guard let text, text != dismissedClipboard,
+        guard let text,
+              Self.clipboardHash(text) != dismissedClipboardHash,
               SiteConfigDeepLink.looksImportable(text)
                 || ThemeDeepLink.looksImportable(text)
                 || PackDeepLink.looksImportable(text) else { return }
         clipboardCandidate = text
+        clipboardCandidateDetail = clipboardDetail(for: text)
     }
 
     /// Add-sheet AI path: hand the typed name/address to the
@@ -525,7 +830,7 @@ struct ContentView: View {
         // Long-press sharing for communities with an AI site config,
         // so sharing a config doesn't require opening the edit sheet.
         // No config → no context menu at all (not a disabled item).
-        if let config = community.siteConfig {
+        if navigate, let config = community.siteConfig {
             communityRowContent(community, navigate: navigate)
                 .contextMenu {
                     if let link = SiteConfigDeepLink.makeURL(for: config) {
@@ -555,19 +860,22 @@ struct ContentView: View {
             }
         }
         .themedListRow()
-        .swipeActions(edge: .leading) {
-            if !isThemePreview {
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            if navigate && !isThemePreview {
                 Button(action: { store.toggleFavorite(community) }) {
                     Label(community.isFavorite ? LocalizedStringKey("즐겨찾기 해제") : LocalizedStringKey("즐겨찾기"), systemImage: "star")
                 }.tint(.yellow)
             }
         }
-        .swipeActions(edge: .trailing) {
-            if !isThemePreview {
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if navigate && !isThemePreview {
                 Button(action: { editingCommunity = community }) {
                     Label("편집", systemImage: "pencil")
                 }.tint(.blue)
-                Button(role: .destructive, action: { store.remove(community) }) {
+                Button(role: .destructive,
+                       action: {
+                           pendingCommunityDeletion = community
+                       }) {
                     Label("삭제", systemImage: "trash")
                 }
             }
@@ -974,6 +1282,7 @@ struct HistoryView: View {
     @State private var searchText = ""
     @State private var communityFilter: String? = nil
     @State private var showCustomization = false
+    @State private var showClearConfirm = false
     @AppStorage(HistoryDisplaySettings.showIconKey)
     private var showIcon = true
     @AppStorage(HistoryDisplaySettings.showMetaKey)
@@ -986,14 +1295,40 @@ struct HistoryView: View {
         Array(Set(entries.compactMap { $0.community })).sorted()
     }
 
+    private var trimmedSearchQuery: String {
+        searchText.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+    }
+
     private var visibleEntries: [HistoryEntry] {
-        entries.filter { entry in
-            (communityFilter == nil || entry.community == communityFilter)
-            && (searchText.isEmpty
-                || entry.title.localizedCaseInsensitiveContains(searchText)
-                || entry.forum.localizedCaseInsensitiveContains(searchText)
-                || (entry.community ?? "").localizedCaseInsensitiveContains(searchText))
+        let query = trimmedSearchQuery
+        return entries.filter { entry in
+            (communityFilter == nil
+                || entry.community == communityFilter)
+            && (query.isEmpty
+                || entry.title
+                    .localizedCaseInsensitiveContains(query)
+                || entry.forum
+                    .localizedCaseInsensitiveContains(query)
+                || (entry.community ?? "")
+                    .localizedCaseInsensitiveContains(query))
         }
+    }
+
+    private func clearStaleFilter() {
+        if let communityFilter,
+           !communities.contains(communityFilter) {
+            self.communityFilter = nil
+        }
+    }
+
+    private func removeVisited(_ urls: [String]) {
+        guard !urls.isEmpty else { return }
+        var visited = Set(UserDefaults.standard
+            .stringArray(forKey: "postList.visited") ?? [])
+        visited.subtract(urls)
+        UserDefaults.standard.set(
+            Array(visited), forKey: "postList.visited")
     }
 
     init(previewEntries: [HistoryEntry]? = nil) {
@@ -1009,9 +1344,35 @@ struct HistoryView: View {
                         Image(systemName: "clock.arrow.circlepath")
                             .font(.largeTitle)
                             .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
                         Text("방문한 글이 없습니다")
                             .foregroundStyle(.secondary)
+                        Text("글을 열면 여기에 기록됩니다.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
+                    .multilineTextAlignment(.center)
+                    .padding()
+                } else if visibleEntries.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Text("검색 결과가 없습니다.")
+                            .foregroundStyle(.secondary)
+                        if communityFilter != nil {
+                            Text("커뮤니티 필터: \(communityFilter ?? "")")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        Button("검색·필터 초기화") {
+                            searchText = ""
+                            communityFilter = nil
+                        }
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding()
                 } else {
                     List {
                         ForEach(visibleEntries) { entry in
@@ -1023,9 +1384,15 @@ struct HistoryView: View {
                             .themedListRow()
                         }
                         .onDelete { offsets in
-                            let removed = offsets.map { visibleEntries[$0].url }
-                            entries.removeAll { removed.contains($0.url) }
+                            let removed = offsets.map {
+                                visibleEntries[$0].url
+                            }
+                            entries.removeAll {
+                                removed.contains($0.url)
+                            }
                             HistoryEntry.save(entries)
+                            removeVisited(removed)
+                            clearStaleFilter()
                         }
                     }
                 }
@@ -1068,22 +1435,50 @@ struct HistoryView: View {
                                 }
                         }
                         .accessibilityLabel("필터")
+                        .accessibilityValue(
+                            communityFilter ?? String(
+                                localized: "전체"))
                     }
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
-                            Button("기록 모두 지우기", role: .destructive) {
-                                entries = []
-                                HistoryEntry.save(entries)
+                            Button("기록 모두 지우기",
+                                   role: .destructive) {
+                                showClearConfirm = true
                             }
                         } label: {
                             Label("설정", systemImage: "ellipsis")
                         }
+                        .accessibilityLabel("더 보기")
                     }
                 }
             }
-            .onAppear { if previewEntries == nil { entries = HistoryEntry.load() } }
+            .onAppear {
+                if previewEntries == nil {
+                    entries = HistoryEntry.load()
+                }
+                clearStaleFilter()
+            }
+            .onChange(of: communities) { _, _ in
+                clearStaleFilter()
+            }
             .onChange(of: showSearch) { _, shown in
                 if !shown { searchText = "" }
+            }
+            .confirmationDialog(
+                "기록을 모두 지울까요?",
+                isPresented: $showClearConfirm,
+                titleVisibility: .visible) {
+                Button("기록 모두 지우기", role: .destructive) {
+                    entries = []
+                    HistoryEntry.save(entries)
+                    UserDefaults.standard.removeObject(
+                        forKey: "postList.visited")
+                    searchText = ""
+                    communityFilter = nil
+                }
+                Button("취소", role: .cancel) {}
+            } message: {
+                Text("방문 기록과 글 목록의 읽음 표시가 모두 삭제됩니다.")
             }
             .sheet(isPresented: $showCustomization) {
                 HistoryCustomizationSheet()
@@ -1153,7 +1548,10 @@ struct HistoryCustomizationSheet: View {
                     Toggle("커뮤니티 · 게시판 · 날짜 표시",
                            isOn: $showMeta)
                     Toggle("검색 표시", isOn: $showSearch)
-                    Toggle("목록 꺾쇠 표시", isOn: $showChevron)
+                    EffectiveThemeToggle(
+                        title: "목록 꺾쇠 표시",
+                        themeValue: theme.showListChevron,
+                        storedValue: $showChevron)
                 }
         }
     }
@@ -1184,7 +1582,10 @@ struct FavoritesCustomizationSheet: View {
                     Toggle("커뮤니티 아이콘 표시",
                            isOn: $showCommunityIcon)
                     Toggle("검색 표시", isOn: $showSearch)
-                    Toggle("목록 꺾쇠 표시", isOn: $showChevron)
+                    EffectiveThemeToggle(
+                        title: "목록 꺾쇠 표시",
+                        themeValue: theme.showListChevron,
+                        storedValue: $showChevron)
                 }
         }
     }
@@ -1509,7 +1910,7 @@ enum AskAIPromptPresets {
 
     static var defaults: [String] {
         ["요약해줘", "사실 확인해줘", "댓글 반응은 어때?"]
-            .map { NSLocalizedString($0, comment: "Ask AI preset") }
+            .map { LanguageSettings.localized($0) }
     }
 
     static func presets(from raw: String) -> [String] {
@@ -1590,6 +1991,9 @@ struct AskAIPromptPresetsEditorView: View {
                             move(item.id, by: -1)
                         } label: {
                             Image(systemName: "chevron.up")
+                                .frame(minWidth: 44,
+                                       minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .disabled(items.first?.id == item.id)
                         .accessibilityLabel("위로 이동")
@@ -1597,6 +2001,9 @@ struct AskAIPromptPresetsEditorView: View {
                             move(item.id, by: 1)
                         } label: {
                             Image(systemName: "chevron.down")
+                                .frame(minWidth: 44,
+                                       minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .disabled(items.last?.id == item.id)
                         .accessibilityLabel("아래로 이동")
@@ -1604,6 +2011,9 @@ struct AskAIPromptPresetsEditorView: View {
                             items.removeAll { $0.id == item.id }
                         } label: {
                             Image(systemName: "trash")
+                                .frame(minWidth: 44,
+                                       minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .accessibilityLabel("이 제안 삭제")
                     }
@@ -1694,6 +2104,34 @@ enum LanguageSettings {
         }
     }
 
+    /// Localize a plain string honoring the in-app language
+    /// override (String(localized:) follows the system
+    /// language until relaunch). Korean is the source
+    /// language, so ko returns the key itself.
+    static func localized(_ stringKey: String,
+                          _ args: CVarArg...) -> String {
+        let raw = UserDefaults.standard
+            .string(forKey: LanguageSettings.key) ?? "system"
+        let format: String
+        switch raw {
+        case "ko":
+            format = stringKey
+        case "en":
+            if let path = Bundle.main.path(
+                forResource: "en", ofType: "lproj"),
+               let bundle = Bundle(path: path) {
+                format = bundle.localizedString(
+                    forKey: stringKey, value: stringKey, table: nil)
+            } else {
+                format = NSLocalizedString(stringKey, comment: "")
+            }
+        default:
+            format = NSLocalizedString(stringKey, comment: "")
+        }
+        return args.isEmpty ? format
+            : String(format: format, arguments: args)
+    }
+
     static func apply(_ raw: String) {
         if raw == "ko" || raw == "en" {
             UserDefaults.standard.set([raw], forKey: "AppleLanguages")
@@ -1711,7 +2149,15 @@ extension View {
     func communityListSearchable(isPresented: Bool,
                                  text: Binding<String>) -> some View {
         if isPresented {
+            #if os(iOS)
+            searchable(
+                text: text,
+                placement: .navigationBarDrawer(
+                    displayMode: .always),
+                prompt: "커뮤니티 검색")
+            #else
             searchable(text: text, prompt: "커뮤니티 검색")
+            #endif
         } else {
             self
         }
@@ -1793,11 +2239,62 @@ struct SettingsView: View {
     @State private var showFavoritesCustomization = false
     @State private var showHistoryCustomization = false
 
-    /// Preview size for the chosen floor (Dynamic Type steps
-    /// included), capped so AX steps don't blow up Settings.
+    private var effectiveReaderFont: String {
+        theme.readerFont ?? readerFont
+    }
+    /// Mirrors ReaderFontSettings: a theme font name
+    /// wins; the global custom font applies only when
+    /// the theme specifies no reader font at all.
+    private var effectiveReaderFontName: String? {
+        theme.readerFontName
+            ?? (theme.readerFont == nil
+                ? readerCustomFontName : nil)
+    }
+    private var readerFontNameIsThemeSpecified: Bool {
+        theme.readerFontName != nil || theme.readerFont != nil
+    }
+    private var effectiveReaderFontSize: Double {
+        theme.readerFontSize ?? readerFontSize
+    }
+    private var effectiveReaderLineHeight: Double {
+        theme.readerLineHeight ?? readerLineHeight
+    }
+    private var themeSpecifiesReaderValue: Bool {
+        theme.readerFont != nil
+            || theme.readerFontName != nil
+            || theme.readerFontSize != nil
+            || theme.readerLineHeight != nil
+            || !(theme.readerCSS ?? "")
+                .trimmingCharacters(
+                    in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Preview size for the effective floor (Dynamic Type
+    /// steps included), capped so AX steps don't blow up
+    /// Settings.
     private var previewFontSize: Double {
-        Double(min(ReaderFontSettings.resolvedSize(readerFontSize)
-                   ?? 17, 34))
+        Double(min(ReaderFontSettings.resolvedSize(
+            effectiveReaderFontSize) ?? 17, 34))
+    }
+
+    private var readerPreviewFont: Font {
+        if let name = effectiveReaderFontName,
+           CustomFontStore.isAvailable(name) {
+            return .custom(name, size: previewFontSize)
+        }
+        switch effectiveReaderFont {
+        case "serif":
+            return .system(size: previewFontSize,
+                           design: .serif)
+        case "mono", "monospaced":
+            return .system(size: previewFontSize,
+                           design: .monospaced)
+        case "rounded":
+            return .system(size: previewFontSize,
+                           design: .rounded)
+        default:
+            return .system(size: previewFontSize)
+        }
     }
 
     var body: some View {
@@ -1854,8 +2351,10 @@ struct SettingsView: View {
                     }
                 }
                 Section("목록") {
-                    Toggle("목록 꺾쇠 표시",
-                           isOn: $showListChevron)
+                    EffectiveThemeToggle(
+                        title: "목록 꺾쇠 표시",
+                        themeValue: theme.showListChevron,
+                        storedValue: $showListChevron)
                 }
                 Section("커뮤니티 목록") {
                     Button {
@@ -1869,17 +2368,21 @@ struct SettingsView: View {
                     Toggle("검색 표시", isOn: $showSearch)
                     Toggle("즐겨찾기 아닌 목록 표시",
                            isOn: $showNonFavorites)
-                    Toggle("설명 표시", isOn: $showDescription)
+                    EffectiveThemeToggle(
+                        title: "설명 표시",
+                        themeValue:
+                            theme.showCommunityDescription,
+                        storedValue: $showDescription)
                 }
                 Section("게시판 목록") {
                     // Same keys as the forum-list half sheet's
                     // eye tab; a theme-specified icon toggle
                     // shows its effective value disabled, as
                     // in the sheet.
-                    Toggle("아이콘 표시", isOn: Binding(
-                        get: { theme.showForumIcon ?? showForumIcon },
-                        set: { showForumIcon = $0 }))
-                        .disabled(theme.showForumIcon != nil)
+                    EffectiveThemeToggle(
+                        title: "아이콘 표시",
+                        themeValue: theme.showForumIcon,
+                        storedValue: $showForumIcon)
                     ForumIconStylePicker(
                         selection: $forumIconStyle)
                 }
@@ -1923,46 +2426,107 @@ struct SettingsView: View {
                     Label("설정", systemImage: "gearshape")
                         .foregroundStyle(.secondary)
                 }
-                Section("리더 모드") {
-                    Picker("글꼴", selection: $readerFont) {
+                Section {
+                    Picker(selection: Binding(
+                        get: { effectiveReaderFont },
+                        set: { readerFont = $0 })) {
                         ForEach(ReaderFontSettings.fonts,
                                 id: \.raw) { font in
                             Text(LocalizedStringKey(font.label)).tag(font.raw)
                         }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("글꼴")
+                            if theme.readerFont != nil {
+                                ThemeSpecifiedBadge()
+                            }
+                        }
                     }
                     .themedPickerStyle()
-                    CustomFontPicker(
-                        label: "리더 커스텀 폰트",
-                        selection: $readerCustomFontName)
-                    Picker("글자 크기 (최소)", selection: $readerFontSize) {
+                    .disabled(theme.readerFont != nil)
+                    HStack(spacing: 6) {
+                        CustomFontPicker(
+                            label: "리더 커스텀 폰트",
+                            selection: Binding(
+                                get: { effectiveReaderFontName },
+                                set: {
+                                    readerCustomFontName = $0
+                                }))
+                        if readerFontNameIsThemeSpecified {
+                            ThemeSpecifiedBadge()
+                        }
+                    }
+                    .disabled(readerFontNameIsThemeSpecified)
+                    Picker(selection: Binding(
+                        get: { effectiveReaderFontSize },
+                        set: { readerFontSize = $0 })) {
                         ForEach(ReaderFontSettings.sizeOptions,
                                 id: \.value) { option in
                             Text(LocalizedStringKey(option.label)).tag(option.value)
                         }
+                        if !ReaderFontSettings.sizeOptions
+                            .contains(where: {
+                                $0.value
+                                    == effectiveReaderFontSize
+                            }) {
+                            Text(String(format: "%.0f",
+                                        effectiveReaderFontSize))
+                                .tag(effectiveReaderFontSize)
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("글자 크기 (최소)")
+                            if theme.readerFontSize != nil {
+                                ThemeSpecifiedBadge()
+                            }
+                        }
                     }
                     .themedPickerStyle()
-                    Picker("줄간격", selection: $readerLineHeight) {
+                    .disabled(theme.readerFontSize != nil)
+                    Picker(selection: Binding(
+                        get: { effectiveReaderLineHeight },
+                        set: { readerLineHeight = $0 })) {
                         Text("사이트 기본").tag(0.0)
                         ForEach([1.4, 1.6, 1.8, 2.0],
                                 id: \.self) { height in
                             Text(String(format: "%.1f", height))
                                 .tag(height)
                         }
+                        if ![0.0, 1.4, 1.6, 1.8, 2.0]
+                            .contains(effectiveReaderLineHeight) {
+                            Text(String(format: "%.2f",
+                                        effectiveReaderLineHeight))
+                                .tag(effectiveReaderLineHeight)
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("줄간격")
+                            if theme.readerLineHeight != nil {
+                                ThemeSpecifiedBadge()
+                            }
+                        }
                     }
                     .themedPickerStyle()
+                    .disabled(theme.readerLineHeight != nil)
                     Text("리더 모드 미리보기입니다. 글꼴과 크기, 줄간격이 글 본문에 이렇게 적용됩니다.")
-                        .font(readerFont == "serif"
-                              ? .system(size: previewFontSize,
-                                        design: .serif)
-                              : .system(size: previewFontSize))
-                        .lineSpacing(readerLineHeight > 0
-                                     ? (readerLineHeight - 1.2) * 10 : 2)
+                        .font(readerPreviewFont)
+                        .lineSpacing(
+                            effectiveReaderLineHeight > 0
+                            ? (effectiveReaderLineHeight - 1.2)
+                                * previewFontSize / 1.7
+                            : 2)
                         .foregroundStyle(.secondary)
                     ListChevronNavigationLink(
                         destination: ReaderCustomCSSEditView()) {
-                        HStack {
+                        HStack(spacing: 6) {
                             Label("사용자 지정 CSS",
                                   systemImage: "curlybraces")
+                            if !(theme.readerCSS ?? "")
+                                .trimmingCharacters(
+                                    in: .whitespacesAndNewlines)
+                                .isEmpty {
+                                ThemeSpecifiedBadge()
+                            }
                             Spacer()
                             Text(readerCustomCSS
                                 .trimmingCharacters(
@@ -1970,6 +2534,12 @@ struct SettingsView: View {
                                 .isEmpty ? LocalizedStringKey("없음") : LocalizedStringKey("사용 중"))
                                 .foregroundStyle(.secondary)
                         }
+                    }
+                } header: {
+                    Text("리더 모드")
+                } footer: {
+                    if themeSpecifiesReaderValue {
+                        Text("테마 지정 값은 현재 테마에서 이 설정보다 우선합니다. 테마 CSS는 사용자 지정 CSS 뒤에 적용되어 겹치는 규칙을 덮을 수 있습니다.")
                     }
                 }
                 Section("AI") {
@@ -2095,7 +2665,11 @@ struct CommunityListCustomizationSheet: View {
                     Toggle("검색 표시", isOn: $showSearch)
                     Toggle("즐겨찾기 아닌 목록 표시",
                            isOn: $showNonFavorites)
-                    Toggle("설명 표시", isOn: $showDescription)
+                    EffectiveThemeToggle(
+                        title: "설명 표시",
+                        themeValue:
+                            theme.showCommunityDescription,
+                        storedValue: $showDescription)
                 }
         }
     }
@@ -2133,16 +2707,28 @@ struct HalfSheetCustomizationPreview<Content: View,
 /// to UserDefaults, so edits apply live to an open post
 /// (WebViewModel observes defaults changes). Empty = off.
 struct ReaderCustomCSSEditView: View {
+    @Environment(\.appTheme) private var theme
     @AppStorage(ReaderFontSettings.customCSSKey)
     private var customCSS = ""
+    @State private var showClearConfirm = false
+    @FocusState private var editorFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("리더 모드 글 페이지에 그대로 주입됩니다. 비워 두면 적용되지 않습니다.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            if !(theme.readerCSS ?? "")
+                .trimmingCharacters(
+                    in: .whitespacesAndNewlines).isEmpty {
+                Label("현재 테마의 리더 CSS가 이 CSS 뒤에 적용되어 겹치는 규칙을 덮을 수 있습니다.",
+                      systemImage: "paintpalette")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $customCSS)
+                    .focused($editorFocused)
                     .font(.system(.body, design: .monospaced))
                     .autocorrectionDisabled()
                     #if os(iOS)
@@ -2166,7 +2752,7 @@ struct ReaderCustomCSSEditView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("지우기", role: .destructive) {
-                    customCSS = ""
+                    showClearConfirm = true
                 }
                 .disabled(customCSS.isEmpty)
             }
@@ -2174,6 +2760,25 @@ struct ReaderCustomCSSEditView: View {
         .padding()
         .navigationTitle("사용자 지정 CSS")
         .inlineTitleDisplayMode()
+        #if os(iOS)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("완료") { editorFocused = false }
+            }
+        }
+        #endif
+        .confirmationDialog(
+            "사용자 지정 CSS를 지울까요?",
+            isPresented: $showClearConfirm,
+            titleVisibility: .visible) {
+            Button("지우기", role: .destructive) {
+                customCSS = ""
+            }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("입력한 CSS가 모두 삭제됩니다.")
+        }
     }
 }
 
@@ -2545,6 +3150,7 @@ struct SubscriptionAIApp: Identifiable {
 /// by the sheet closure) guarantees the disabled state of the
 /// AI/add buttons tracks what is typed.
 private struct AddSiteView: View {
+    let existingURLs: [String]
     let onAdd: (String, String) -> Bool
     let onAnalyze: (String, String) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -2552,10 +3158,34 @@ private struct AddSiteView: View {
     private var aiEnabled = true
     @State private var name = ""
     @State private var url = ""
+    @State private var addError: String?
 
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    private var trimmedURL: String {
+        url.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     private var isBlank: Bool {
-        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        trimmedName.isEmpty || trimmedURL.isEmpty
+    }
+    private var validationMessage: String? {
+        guard !trimmedURL.isEmpty else { return nil }
+        guard let key = SiteURLValidation
+            .canonicalKey(trimmedURL) else {
+            return String(localized:
+                "올바른 사이트 주소를 입력해 주세요.")
+        }
+        if existingURLs.contains(where: {
+            SiteURLValidation.canonicalKey($0) == key
+        }) {
+            return String(localized:
+                "이미 목록에 있는 사이트입니다.")
+        }
+        return nil
+    }
+    private var canSubmit: Bool {
+        !isBlank && validationMessage == nil
     }
 
     var body: some View {
@@ -2566,14 +3196,27 @@ private struct AddSiteView: View {
                     .urlFieldStyle()
                 Text("주소를 입력하면 https:// 가 자동으로 붙습니다.")
                     .font(.footnote).foregroundStyle(.secondary)
+                if let validationMessage {
+                    Label(validationMessage,
+                          systemImage:
+                            "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                } else if let addError {
+                    Label(addError,
+                          systemImage:
+                            "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
                 if aiEnabled {
                 Section("AI 사이트 설정") {
                     Button {
-                        onAnalyze(name, url)
+                        onAnalyze(trimmedName, trimmedURL)
                     } label: {
                         Label("AI로 분석 / 설정 가져오기", systemImage: "sparkles")
                     }
-                    .disabled(isBlank)
+                    .disabled(!canSubmit)
                     Text("AI가 사이트 구조를 분석해 게시판 설정을 만들거나, 받은 .commuse.json 파일·링크·JSON을 가져올 수 있습니다. 설정을 적용할 때 사이트가 추가되며, 분석만 하고 닫으면 추가되지 않습니다.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -2586,8 +3229,13 @@ private struct AddSiteView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("추가") {
-                        if onAdd(name, url) { dismiss() }
-                    }.disabled(name.isEmpty || url.isEmpty)
+                        if onAdd(trimmedName, trimmedURL) {
+                            dismiss()
+                        } else {
+                            addError = String(localized:
+                                "사이트를 추가하지 못했습니다. 주소가 이미 있거나 올바르지 않은지 확인해 주세요.")
+                        }
+                    }.disabled(!canSubmit)
                 }
             }
         }
@@ -2602,6 +3250,7 @@ private struct AddSiteView: View {
 /// save buttons permanently disabled.
 private struct EditCommunityView: View {
     let community: Community
+    let existingURLs: [String]
     let onSave: (Community) -> Void
     let onAnalyze: (Community) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -2613,9 +3262,11 @@ private struct EditCommunityView: View {
     @State private var icon: String
 
     init(community: Community,
+         existingURLs: [String],
          onSave: @escaping (Community) -> Void,
          onAnalyze: @escaping (Community) -> Void) {
         self.community = community
+        self.existingURLs = existingURLs
         self.onSave = onSave
         self.onAnalyze = onAnalyze
         _name = State(initialValue: community.name)
@@ -2624,15 +3275,61 @@ private struct EditCommunityView: View {
         _icon = State(initialValue: community.icon)
     }
 
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    private var trimmedURL: String {
+        url.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     private var isBlank: Bool {
-        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        trimmedName.isEmpty || trimmedURL.isEmpty
+    }
+    private var validationMessage: String? {
+        guard !trimmedURL.isEmpty else { return nil }
+        guard let key = SiteURLValidation
+            .canonicalKey(trimmedURL) else {
+            return String(localized:
+                "올바른 사이트 주소를 입력해 주세요.")
+        }
+        let originalKey = SiteURLValidation
+            .canonicalKey(community.url)
+        if key != originalKey,
+           existingURLs.contains(where: {
+               SiteURLValidation.canonicalKey($0) == key
+           }) {
+            return String(localized:
+                "이미 목록에 있는 사이트입니다.")
+        }
+        return nil
+    }
+    private var canSubmit: Bool {
+        !isBlank && validationMessage == nil
+    }
+
+    private func iconLabel(_ choice: String) -> String {
+        switch choice {
+        case "person.3.fill": return String(localized: "커뮤니티")
+        case "desktopcomputer": return String(localized: "컴퓨터")
+        case "sportscourt": return String(localized: "스포츠")
+        case "gamecontroller": return String(localized: "게임")
+        case "photo": return String(localized: "사진")
+        case "tag": return String(localized: "태그")
+        case "star": return String(localized: "별")
+        case "newspaper": return String(localized: "뉴스")
+        case "bubble.left.and.bubble.right":
+            return String(localized: "대화")
+        case "face.smiling": return String(localized: "얼굴")
+        case "globe": return String(localized: "지구본")
+        case "bookmark": return String(localized: "북마크")
+        default: return choice
+        }
     }
 
     private var edited: Community {
         var updated = Community(
-            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-            url: url.trimmingCharacters(in: .whitespacesAndNewlines),
+            name: trimmedName,
+            url: SiteURLValidation.normalizedURL(trimmedURL)?
+                .absoluteString ?? trimmedURL,
             description: description.trimmingCharacters(in: .whitespacesAndNewlines),
             icon: icon,
             isCustom: community.isCustom,
@@ -2649,6 +3346,13 @@ private struct EditCommunityView: View {
                 TextField("주소", text: $url)
                     .urlFieldStyle()
                 TextField("설명", text: $description)
+                if let validationMessage {
+                    Label(validationMessage,
+                          systemImage:
+                            "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
                 Section("아이콘") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 12) {
                         ForEach(ContentView.iconChoices, id: \.self) { choice in
@@ -2661,6 +3365,12 @@ private struct EditCommunityView: View {
                                     .clipShape(Circle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(
+                                "\(iconLabel(choice)) 아이콘")
+                            .accessibilityAddTraits(
+                                icon == choice
+                                ? .isSelected
+                                : AccessibilityTraits())
                         }
                     }
                 }
@@ -2680,7 +3390,7 @@ private struct EditCommunityView: View {
                     } label: {
                         Label("AI로 분석 / 설정 가져오기", systemImage: "sparkles")
                     }
-                    .disabled(isBlank)
+                    .disabled(!canSubmit)
                     if let config = community.siteConfig,
                        let link = SiteConfigDeepLink.makeURL(for: config) {
                         ShareLink(item: link.absoluteString) {
@@ -2703,7 +3413,7 @@ private struct EditCommunityView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("저장") { onSave(edited) }
-                        .disabled(name.isEmpty || url.isEmpty)
+                        .disabled(!canSubmit)
                 }
             }
         }
@@ -2749,9 +3459,9 @@ struct SiteAnalysisView: View {
     @State private var configJSON: String = ""
     @State private var preview: SiteConfigPreview? = nil
     @State private var previewConfig: SiteConfig? = nil
-    /// The exact JSON text the current preview was built from, so
-    /// apply can use the previewed config as-is when the text is
-    /// untouched, and re-parse only after an edit.
+    /// The exact JSON text the current preview was built
+    /// from. Apply requires an exact match; edited or
+    /// newly imported JSON must be previewed again.
     @State private var previewedJSON: String? = nil
     @State private var isPreviewing = false
     @State private var showFileImporter = false
@@ -2771,6 +3481,33 @@ struct SiteAnalysisView: View {
     @AppStorage(AIProviderVisibility.storageKey)
     private var hiddenProvidersRaw = ""
     @State private var showAIProviderSettings = false
+    @State private var showDeleteConfigConfirm = false
+    @State private var showHostMismatchConfirm = false
+
+    /// The preview is only valid for the exact JSON text
+    /// it was built from. Any edit or file import after
+    /// previewing makes it stale and disables Apply.
+    private var previewIsCurrent: Bool {
+        preview != nil && previewConfig != nil
+            && previewedJSON == configJSON
+    }
+    private var previewIsStale: Bool {
+        preview != nil && previewedJSON != configJSON
+    }
+    private var communityHost: String? {
+        SiteURLValidation.normalizedURL(community.url)
+            .flatMap { ThemeStore.hostKey(for: $0.absoluteString) }
+    }
+    private var previewConfigHost: String? {
+        previewConfig.flatMap {
+            SiteURLValidation.normalizedURL($0.baseURL)
+        }.flatMap { ThemeStore.hostKey(for: $0.absoluteString) }
+    }
+    private var hostMismatch: Bool {
+        guard let communityHost, let previewConfigHost
+        else { return false }
+        return communityHost != previewConfigHost
+    }
 
     private var prompt: String {
         ForumService.shared.siteConfigPrompt(
@@ -2785,6 +3522,12 @@ struct SiteAnalysisView: View {
                 Section("사이트 구조") {
                     if let loadError {
                         Text(LocalizedStringKey(loadError)).foregroundStyle(.red).font(.footnote)
+                        Button {
+                            Task { await loadSummary() }
+                        } label: {
+                            Label("다시 시도",
+                                  systemImage: "arrow.clockwise")
+                        }
                     } else if summary == nil {
                         HStack { ProgressView(); Text("구조를 분석하는 중…") }
                     } else {
@@ -2843,10 +3586,12 @@ struct SiteAnalysisView: View {
                         ShareLink(item: prompt) {
                             Label("Muse에게 분석 요청 보내기", systemImage: "sparkles")
                         }
+                        .disabled(summary == nil)
                         Text("Muse가 .commuse.json 파일로 답하면 그 파일을 Commuse로 공유/열어 주세요. commuse://import 링크로 답하면 링크를 탭하면 미리보기가 열립니다. 스크립트(v2) 설정은 파일로만 받을 수 있습니다(링크 불가).")
                             .font(.footnote).foregroundStyle(.secondary)
                     } else if provider == .subscriptionApps {
                         subscriptionAppsSection
+                            .disabled(summary == nil)
                     } else if provider == .chatGPTWeb || provider == .geminiWeb {
                         let service: AIWebChatService =
                             provider == .geminiWeb ? .gemini : .chatGPT
@@ -2925,6 +3670,13 @@ struct SiteAnalysisView: View {
                         }
                     }
                     .disabled(configJSON.isEmpty || isPreviewing)
+                    if previewIsStale {
+                        Label("JSON이 미리보기 이후 바뀌었습니다. 적용하려면 다시 미리보기하세요.",
+                              systemImage:
+                                "exclamationmark.triangle")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
                 }
                 if let preview {
                     Section("미리보기 결과") {
@@ -2945,7 +3697,8 @@ struct SiteAnalysisView: View {
                                               systemImage: "arrow.clockwise")
                                     }
                                     .font(.footnote.bold())
-                                    .disabled(isGenerating)
+                                    .disabled(isGenerating
+                                              || previewIsStale)
                                 }
                                 // Only the selected web provider's
                                 // feedback button (not both).
@@ -2965,10 +3718,39 @@ struct SiteAnalysisView: View {
                                               systemImage: "safari")
                                     }
                                     .font(.footnote.bold())
+                                    .disabled(previewIsStale)
                                 }
                             }
+                            if preview.error != nil
+                                || preview.boardCount == 0 {
+                                Button {
+                                    Task { await runPreview() }
+                                } label: {
+                                    Label("미리보기 다시 시도",
+                                          systemImage:
+                                            "arrow.clockwise")
+                                }
+                                .disabled(configJSON.isEmpty
+                                          || isPreviewing)
+                            }
+                            if previewIsStale {
+                                Label("이 미리보기는 이전 JSON 기준입니다.",
+                                      systemImage:
+                                        "exclamationmark.triangle")
+                                    .font(.footnote)
+                                    .foregroundStyle(.orange)
+                            }
+                            if previewIsCurrent && hostMismatch {
+                                Label("설정 호스트 \(previewConfigHost ?? "")가 이 커뮤니티 호스트 \(communityHost ?? "")와 다릅니다.",
+                                      systemImage:
+                                        "exclamationmark.triangle")
+                                    .font(.footnote.bold())
+                                    .foregroundStyle(.orange)
+                            }
                             Button("이 설정 적용") { apply() }
-                                .disabled(preview.boardCount == 0)
+                                .disabled(preview.boardCount == 0
+                                          || !previewIsCurrent
+                                          || isPreviewing)
                         } else if let error = preview.error {
                             // Parse failure: no config to preview.
                             // Show the error instead of an empty
@@ -2996,6 +3778,15 @@ struct SiteAnalysisView: View {
                                 Label("AI에게 피드백 복사", systemImage: "doc.on.doc")
                             }
                             .font(.footnote.bold())
+                            Button {
+                                Task { await runPreview() }
+                            } label: {
+                                Label("미리보기 다시 시도",
+                                      systemImage:
+                                        "arrow.clockwise")
+                            }
+                            .disabled(configJSON.isEmpty
+                                      || isPreviewing)
                         }
                     }
                 }
@@ -3005,8 +3796,7 @@ struct SiteAnalysisView: View {
                 if community.siteConfig != nil {
                     Section {
                         Button("현재 AI 설정 삭제", role: .destructive) {
-                            store.setSiteConfig(nil, for: community)
-                            message = String(localized: "AI 설정을 삭제했습니다. 기본 파서로 돌아갑니다.")
+                            showDeleteConfigConfirm = true
                         }
                     }
                 }
@@ -3027,6 +3817,29 @@ struct SiteAnalysisView: View {
             } message: {
                 Text(LocalizedStringKey(applyError ?? ""))
             }
+            .confirmationDialog(
+                "현재 AI 설정을 삭제할까요?",
+                isPresented: $showDeleteConfigConfirm,
+                titleVisibility: .visible) {
+                Button("현재 AI 설정 삭제", role: .destructive) {
+                    store.setSiteConfig(nil, for: community)
+                    message = String(localized: "AI 설정을 삭제했습니다. 기본 파서로 돌아갑니다.")
+                }
+                Button("취소", role: .cancel) {}
+            } message: {
+                Text("\(community.name)의 AI 사이트 설정이 삭제되고 기본 파서로 돌아갑니다.")
+            }
+            .confirmationDialog(
+                "호스트가 다른 설정을 적용할까요?",
+                isPresented: $showHostMismatchConfirm,
+                titleVisibility: .visible) {
+                Button("그래도 적용", role: .destructive) {
+                    performApply()
+                }
+                Button("취소", role: .cancel) {}
+            } message: {
+                Text("설정 호스트 \(previewConfigHost ?? "")가 이 커뮤니티 호스트 \(communityHost ?? "")와 다릅니다. 다른 사이트의 설정이면 게시판과 글을 잘못 읽을 수 있습니다.")
+            }
             .fileImporter(isPresented: $showFileImporter,
                           allowedContentTypes: [.json]) { result in
                 switch result {
@@ -3035,7 +3848,9 @@ struct SiteAnalysisView: View {
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     if let text = try? String(contentsOf: url, encoding: .utf8) {
                         configJSON = text
-                        message = nil
+                        message = String(localized:
+                            "파일을 가져왔습니다. 적용하려면 미리보기를 실행하세요.")
+                        jsonExpanded = true
                     } else {
                         message = String(localized: "파일을 읽을 수 없습니다.")
                     }
@@ -3139,7 +3954,13 @@ struct SiteAnalysisView: View {
     }
 
     private func loadSummary() async {
-        if let existing = community.siteConfig {
+        loadError = nil
+        summary = nil
+        boardSummary = nil
+        // Do not overwrite JSON the user has already
+        // typed/imported when retrying a failed load.
+        if configJSON.isEmpty,
+           let existing = community.siteConfig {
             configJSON = existing.jsonString
         }
         do {
@@ -3211,49 +4032,56 @@ struct SiteAnalysisView: View {
             // Clear any stale previewed config so the error shows
             // and apply cannot act on the previous preview.
             previewConfig = nil
-            previewedJSON = nil
+            previewedJSON = configJSON
             preview = SiteConfigPreview(error: "JSON 오류: \(error.localizedDescription)")
         }
     }
 
     private func apply() {
-        do {
-            // Apply exactly what was previewed when the JSON text
-            // is untouched since the preview; re-parse only if it
-            // was edited afterwards. (Re-parsing unconditionally
-            // could fail silently on text the keyboard rewrote
-            // after a successful preview.)
-            let config: SiteConfig
-            if let previewConfig, previewedJSON == configJSON {
-                config = previewConfig
-            } else {
-                config = try SiteConfigDeepLink.parse(configJSON)
-            }
-            let problems = config.validationProblems
-            guard problems.isEmpty else {
-                applyError = problems.joined(separator: "\n")
+        guard previewIsCurrent else {
+            applyError = String(localized:
+                "JSON이 미리보기 이후 바뀌었습니다. 다시 미리보기한 뒤 적용하세요.")
+            return
+        }
+        if hostMismatch {
+            showHostMismatchConfirm = true
+            return
+        }
+        performApply()
+    }
+
+    private func performApply() {
+        // Apply exactly the config that was previewed.
+        // Edited/imported JSON never reaches here
+        // without a fresh preview of that exact text.
+        guard let config = previewConfig,
+              previewedJSON == configJSON else {
+            applyError = String(localized:
+                "JSON이 미리보기 이후 바뀌었습니다. 다시 미리보기한 뒤 적용하세요.")
+            return
+        }
+        let problems = config.validationProblems
+        guard problems.isEmpty else {
+            applyError = problems.joined(separator: "\n")
+            return
+        }
+        // Draft from the add sheet: the community only enters
+        // the store now, on apply — closing the analysis
+        // without applying adds nothing.
+        if !store.communities.contains(where: { $0.url == community.url }) {
+            guard store.addCustom(name: community.name, urlString: community.url),
+                  let saved = store.communities.first(where: { $0.url == community.url }) else {
+                applyError = String(localized: "사이트를 추가하지 못했습니다. 이름/주소를 확인해 주세요.")
                 return
             }
-            // Draft from the add sheet: the community only enters
-            // the store now, on apply — closing the analysis
-            // without applying adds nothing.
-            if !store.communities.contains(where: { $0.url == community.url }) {
-                guard store.addCustom(name: community.name, urlString: community.url),
-                      let saved = store.communities.first(where: { $0.url == community.url }) else {
-                    applyError = String(localized: "사이트를 추가하지 못했습니다. 이름/주소를 확인해 주세요.")
-                    return
-                }
-                store.setSiteConfig(config, for: saved)
-            } else {
-                store.setSiteConfig(config, for: community)
-            }
-            // Dismiss on success, like the import sheet: a message
-            // section below the preview (possibly under the
-            // keyboard) read as "the button does nothing".
-            dismiss()
-        } catch {
-            applyError = String(localized: "적용 실패: \(error.localizedDescription)")
+            store.setSiteConfig(config, for: saved)
+        } else {
+            store.setSiteConfig(config, for: community)
         }
+        // Dismiss on success, like the import sheet: a message
+        // section below the preview (possibly under the
+        // keyboard) read as "the button does nothing".
+        dismiss()
     }
 }
 
@@ -3266,6 +4094,14 @@ struct SiteConfigImportView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var preview: SiteConfigPreview? = nil
     @State private var message: String? = nil
+    @State private var isPreviewing = false
+
+    private var existingCommunity: Community? {
+        let host = URL(string: config.baseURL)?.host
+        return store.communities.first(where: {
+            URL(string: $0.url)?.host == host
+        })
+    }
 
     private var targetCommunity: Community {
         let host = URL(string: config.baseURL)?.host
@@ -3293,10 +4129,39 @@ struct SiteConfigImportView: View {
                     if !config.postLinkPattern.isEmpty {
                         Text("글 패턴: \(config.postLinkPattern)").font(.caption.monospaced())
                     }
+                    if let existingCommunity {
+                        if existingCommunity.siteConfig != nil {
+                            Label("기존 커뮤니티 \(existingCommunity.name)의 AI 설정을 교체합니다.",
+                                  systemImage:
+                                    "exclamationmark.triangle")
+                                .font(.footnote.bold())
+                                .foregroundStyle(.orange)
+                        } else {
+                            Text("기존 커뮤니티 \(existingCommunity.name)에 적용됩니다.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text("새 커뮤니티로 추가됩니다.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Section("미리보기") {
-                    if let preview {
+                    if isPreviewing {
+                        HStack { ProgressView(); Text("확인 중…") }
+                    } else if let preview {
                         SiteConfigPreviewView(preview: preview, config: config)
+                        if preview.error != nil
+                            || preview.boardCount == 0 {
+                            Button {
+                                Task { await runPreview() }
+                            } label: {
+                                Label("미리보기 다시 시도",
+                                      systemImage:
+                                        "arrow.clockwise")
+                            }
+                        }
                     } else {
                         HStack { ProgressView(); Text("확인 중…") }
                     }
@@ -3313,13 +4178,21 @@ struct SiteConfigImportView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("적용") { apply() }
-                        .disabled((preview?.boardCount ?? 0) == 0)
+                        .disabled((preview?.boardCount ?? 0) == 0
+                                  || isPreviewing)
                 }
             }
             .task {
-                preview = await previewSiteConfig(config, community: targetCommunity)
+                await runPreview()
             }
         }
+    }
+
+    private func runPreview() async {
+        isPreviewing = true
+        defer { isPreviewing = false }
+        preview = await previewSiteConfig(
+            config, community: targetCommunity)
     }
 
     private func apply() {

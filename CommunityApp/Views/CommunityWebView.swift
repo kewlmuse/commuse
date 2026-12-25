@@ -63,6 +63,59 @@ private struct LinkRoutingModifier: ViewModifier {
     }
 }
 
+/// Recoverable web-load state shown over the (otherwise
+/// blank) web view: a hard failure, or a load still running
+/// after the slow-loading threshold.
+private struct WebLoadStateOverlay: View {
+    let message: String
+    let isFailure: Bool
+    let onRetry: () -> Void
+    let onOpenInBrowser: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: isFailure
+                  ? "exclamationmark.triangle" : "hourglass")
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(isFailure
+                 ? LocalizedStringKey("페이지를 불러오지 못했습니다")
+                 : LocalizedStringKey("페이지가 아직 불러와지고 있습니다"))
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            Text(LocalizedStringKey(message))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .textSelection(.enabled)
+            HStack(spacing: 12) {
+                Button(action: onRetry) {
+                    Label("다시 시도", systemImage: "arrow.clockwise")
+                        .frame(minHeight: 44)
+                }
+                .themedProminentButtonStyle()
+                Button(action: onOpenInBrowser) {
+                    Label("Safari에서 열기", systemImage: "safari")
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: 420)
+        .background(.regularMaterial,
+                    in: RoundedRectangle(cornerRadius: 16))
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if os(iOS)
+        .background(Color(uiColor: .systemBackground).opacity(0.72))
+        #else
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.72))
+        #endif
+    }
+}
+
 struct CommunityWebView: View {
     let titleText: String
     let urlString: String
@@ -172,6 +225,18 @@ struct CommunityWebView: View {
             }
             if model.isLoading {
                 ProgressView().progressViewStyle(.linear)
+            }
+            if let loadError = model.loadError {
+                WebLoadStateOverlay(
+                    message: loadError, isFailure: true,
+                    onRetry: { model.reload() },
+                    onOpenInBrowser: { openInBrowser() })
+            } else if model.isSlowLoading && !model.hasLoaded {
+                WebLoadStateOverlay(
+                    message: String(localized: "네트워크가 느리거나 사이트 응답이 없습니다. 계속 기다리거나 다시 시도해 주세요."),
+                    isFailure: false,
+                    onRetry: { model.reload() },
+                    onOpenInBrowser: { openInBrowser() })
             }
         }
         .navigationTitle(model.pageTitle.isEmpty ? titleText : model.pageTitle)
@@ -319,8 +384,10 @@ struct CommunityWebView: View {
     private var navigationButtons: some View {
         Button(action: { model.goBack() }) { Image(systemName: "chevron.left") }
             .disabled(!model.canGoBack)
+            .accessibilityLabel("뒤로")
         Button(action: { model.goForward() }) { Image(systemName: "chevron.right") }
             .disabled(!model.canGoForward)
+            .accessibilityLabel("앞으로")
         Spacer()
         if !readerMode {
             Button(action: { model.reload() }) { Image(systemName: "arrow.clockwise") }
@@ -458,7 +525,9 @@ struct CommunityWebView: View {
     }
 
     private func openInBrowser() {
-        guard let u = URL(string: urlString) else { return }
+        // The page actually on screen (in-web navigation,
+        // redirects, SPA routes), not the original URL.
+        let u = model.currentURL
         #if os(iOS)
         UIApplication.shared.open(u)
         #elseif os(macOS)
@@ -492,7 +561,9 @@ private struct AskAISheet: View {
     let extractImages: () async -> (images: [Data], ocr: String)
     @State private var question = ""
     @State private var bodyText: String? = nil
-    @State private var extractingBody = true
+    @State private var extractingBody = false
+    @State private var bodyExtractionAttempted = false
+    @State private var bodyExtractionTask: Task<Void, Never>?
     @AppStorage("ai.askIncludeBody")
     private var includeBody = true
     @Environment(\.dismiss) private var dismiss
@@ -507,7 +578,9 @@ private struct AskAISheet: View {
     @State private var copied = false
     @State private var imageData: [Data] = []
     @State private var ocrText = ""
-    @State private var extractingImages = true
+    @State private var extractingImages = false
+    @State private var imageExtractionAttempted = false
+    @State private var imageExtractionTask: Task<Void, Never>?
     @State private var showShare = false
     @AppStorage("ai.askIncludeImages")
     private var includeImages = true
@@ -526,12 +599,22 @@ private struct AskAISheet: View {
     private var presetChips: some View {
         ForEach(Array(presets.enumerated()), id: \.offset) { _, preset in
             Button {
-                question = preset
+                // Never silently discard a typed question:
+                // a chip fills an empty field, otherwise it
+                // appends as a new line.
+                let trimmed = question.trimmingCharacters(
+                    in: .whitespacesAndNewlines)
+                if trimmed.isEmpty {
+                    question = preset
+                } else if !trimmed.contains(preset) {
+                    question = trimmed + "\n" + preset
+                }
             } label: {
                 Text(preset)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .frame(minHeight: 44)
                     .background(Capsule().fill(Color.accentColor.opacity(0.15)))
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
         }
@@ -540,9 +623,10 @@ private struct AskAISheet: View {
         } label: {
             Label("편집", systemImage: "pencil")
                 .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .frame(minHeight: 44)
                 .background(Capsule().strokeBorder(
                     Color.secondary.opacity(0.4)))
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("제안 프롬프트 편집")
@@ -607,13 +691,60 @@ private struct AskAISheet: View {
     }
 
     private var bodyStatusText: String {
+        if !includeBody {
+            return LanguageSettings.localized("본문 포함이 꺼져 있어 추출하지 않습니다.")
+        }
         if extractingBody {
-            return String(localized: "글 본문 추출 중…")
+            return LanguageSettings.localized("글 본문 추출 중…")
         }
         if let bodyText {
-            return String(localized: "본문 \(bodyText.count)자 — AI가 URL에 접근하지 못해도 답할 수 있습니다.")
+            return LanguageSettings.localized("본문 %lld자 — AI가 URL에 접근하지 못해도 답할 수 있습니다.", bodyText.count)
         }
-        return String(localized: "본문을 추출하지 못해 제목과 URL만 보냅니다.")
+        if bodyExtractionAttempted {
+            return LanguageSettings.localized("본문을 추출하지 못해 제목과 URL만 보냅니다.")
+        }
+        return LanguageSettings.localized("글 본문을 아직 추출하지 않았습니다.")
+    }
+
+    private func startBodyExtraction() {
+        guard includeBody, !extractingBody else { return }
+        extractingBody = true
+        bodyExtractionTask?.cancel()
+        bodyExtractionTask = Task { @MainActor in
+            let text = await extractBody()
+            guard !Task.isCancelled else { return }
+            bodyText = text
+            bodyExtractionAttempted = true
+            extractingBody = false
+            copied = false
+        }
+    }
+
+    private func cancelBodyExtraction() {
+        bodyExtractionTask?.cancel()
+        bodyExtractionTask = nil
+        extractingBody = false
+    }
+
+    private func startImageExtraction() {
+        guard includeImages, !extractingImages else { return }
+        extractingImages = true
+        imageExtractionTask?.cancel()
+        imageExtractionTask = Task { @MainActor in
+            let result = await extractImages()
+            guard !Task.isCancelled else { return }
+            imageData = result.images
+            ocrText = result.ocr
+            imageExtractionAttempted = true
+            extractingImages = false
+            copied = false
+        }
+    }
+
+    private func cancelImageExtraction() {
+        imageExtractionTask?.cancel()
+        imageExtractionTask = nil
+        extractingImages = false
     }
 
     var body: some View {
@@ -638,15 +769,50 @@ private struct AskAISheet: View {
                     VStack(alignment: .leading, spacing: 8) { presetChips }
                 }
                 Toggle("글 본문 포함", isOn: $includeBody)
-                Text(bodyStatusText)
-                    .font(.footnote).foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    if extractingBody { ProgressView() }
+                    Text(bodyStatusText)
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Spacer()
+                    if extractingBody {
+                        Button("취소") { cancelBodyExtraction() }
+                            .frame(minHeight: 44)
+                    } else if includeBody, bodyText == nil {
+                        Button(bodyExtractionAttempted
+                               ? LocalizedStringKey("다시 시도")
+                               : LocalizedStringKey("본문 추출")) {
+                            startBodyExtraction()
+                        }
+                        .frame(minHeight: 44)
+                    }
+                }
                 Toggle("본문 이미지 포함", isOn: $includeImages)
-                if extractingImages {
-                    Text("본문 이미지 추출 중…")
+                if !includeImages {
+                    Text("이미지 포함이 꺼져 있어 추출하지 않습니다.")
                         .font(.footnote).foregroundStyle(.secondary)
+                } else if extractingImages {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("본문 이미지 추출 중…")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("취소") { cancelImageExtraction() }
+                            .frame(minHeight: 44)
+                    }
                 } else if imageData.isEmpty {
-                    Text("본문 이미지를 찾지 못했습니다.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        Text(imageExtractionAttempted
+                             ? LocalizedStringKey("본문 이미지를 찾지 못했습니다.")
+                             : LocalizedStringKey("본문 이미지를 아직 추출하지 않았습니다."))
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Spacer()
+                        Button(imageExtractionAttempted
+                               ? LocalizedStringKey("다시 시도")
+                               : LocalizedStringKey("이미지 추출")) {
+                            startImageExtraction()
+                        }
+                        .frame(minHeight: 44)
+                    }
                 } else {
                     Text("이미지 \(imageData.count)장 첨부 — 캡처 위주 글도 AI가 볼 수 있습니다.")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -654,8 +820,8 @@ private struct AskAISheet: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(Array(imageData.enumerated()),
-                                        id: \.offset) { _, data in
-                                    thumbnail(data)
+                                        id: \.offset) { index, data in
+                                    thumbnail(data, index: index)
                                 }
                             }
                         }
@@ -692,16 +858,39 @@ private struct AskAISheet: View {
                     Button("취소") { dismiss() }
                 }
             }
-            .onAppear { questionFocused = true }
-            .task {
-                bodyText = await extractBody()
-                extractingBody = false
+            .onAppear {
+                questionFocused = true
+                copied = false
+                if includeBody, bodyText == nil,
+                   !bodyExtractionAttempted {
+                    startBodyExtraction()
+                }
+                if includeImages, imageData.isEmpty,
+                   !imageExtractionAttempted {
+                    startImageExtraction()
+                }
             }
-            .task {
-                let result = await extractImages()
-                imageData = result.images
-                ocrText = result.ocr
-                extractingImages = false
+            .onDisappear {
+                cancelBodyExtraction()
+                cancelImageExtraction()
+            }
+            .onChange(of: question) { _, _ in copied = false }
+            .onChange(of: providerRaw) { _, _ in copied = false }
+            .onChange(of: includeBody) { _, included in
+                copied = false
+                if included {
+                    if bodyText == nil { startBodyExtraction() }
+                } else {
+                    cancelBodyExtraction()
+                }
+            }
+            .onChange(of: includeImages) { _, included in
+                copied = false
+                if included {
+                    if imageData.isEmpty { startImageExtraction() }
+                } else {
+                    cancelImageExtraction()
+                }
             }
             #if os(iOS)
             .sheet(isPresented: $showShare) {
@@ -762,18 +951,20 @@ private struct AskAISheet: View {
     }
 
     @ViewBuilder
-    private func thumbnail(_ data: Data) -> some View {
+    private func thumbnail(_ data: Data, index: Int) -> some View {
         #if os(iOS)
         if let image = UIImage(data: data) {
             Image(uiImage: image).resizable().scaledToFill()
                 .frame(width: 56, height: 56)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
+                .accessibilityLabel("첨부 이미지 \(index + 1)")
         }
         #else
         if let image = NSImage(data: data) {
             Image(nsImage: image).resizable().scaledToFill()
                 .frame(width: 56, height: 56)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
+                .accessibilityLabel("첨부 이미지 \(index + 1)")
         }
         #endif
     }
@@ -925,14 +1116,14 @@ struct PostViewCustomizationSheet: View {
                         }
                     }
                     .themedPickerStyle()
-                    .disabled(theme.readerFont != nil)
+                    .disabled(theme.readerFont != nil || !readerEnabled)
                     CustomFontPicker(
                         label: "리더 커스텀 폰트",
                         selection: Binding(
                             get: { theme.readerFontName
                                 ?? readerCustomFontName },
                             set: { readerCustomFontName = $0 }))
-                    .disabled(theme.readerFontName != nil)
+                    .disabled(theme.readerFontName != nil || !readerEnabled)
                     Picker("글자 크기 (최소)", selection: Binding(
                         get: { theme.readerFontSize ?? readerFontSize },
                         set: { readerFontSize = $0 })) {
@@ -943,7 +1134,7 @@ struct PostViewCustomizationSheet: View {
                         }
                     }
                     .themedPickerStyle()
-                    .disabled(theme.readerFontSize != nil)
+                    .disabled(theme.readerFontSize != nil || !readerEnabled)
                     Picker("줄간격", selection: Binding(
                         get: { theme.readerLineHeight ?? readerLineHeight },
                         set: { readerLineHeight = $0 })) {
@@ -954,7 +1145,7 @@ struct PostViewCustomizationSheet: View {
                         }
                     }
                     .themedPickerStyle()
-                    .disabled(theme.readerLineHeight != nil)
+                    .disabled(theme.readerLineHeight != nil || !readerEnabled)
                     ListChevronNavigationLink(
                         destination: ReaderCustomCSSEditView()) {
                         HStack {
@@ -969,6 +1160,21 @@ struct PostViewCustomizationSheet: View {
                                  : LocalizedStringKey("사용 중"))
                                 .foregroundStyle(.secondary)
                         }
+                    }
+                    if theme.readerFont != nil
+                        || theme.readerFontName != nil
+                        || theme.readerFontSize != nil
+                        || theme.readerLineHeight != nil {
+                        Label("테마 지정 항목은 테마에서 정한 값을 사용합니다.",
+                              systemImage: "paintpalette")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    if !readerEnabled {
+                        Label("Reader 모드가 꺼져 있어 글꼴 설정은 Reader 모드를 켤 때 적용됩니다.",
+                              systemImage: "text.book.closed")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -998,6 +1204,7 @@ private struct ImageTextSheet: View {
     let extract: () async -> [PostImageOCR]
     @State private var results: [PostImageOCR] = []
     @State private var isLoading = true
+    @State private var loadTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
 
     private var allText: String {
@@ -1015,6 +1222,8 @@ private struct ImageTextSheet: View {
                         ProgressView()
                         Text("이미지에서 텍스트 읽는 중…")
                             .foregroundStyle(.secondary)
+                        Button("취소") { cancelLoad() }
+                            .frame(minHeight: 44)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if results.isEmpty {
@@ -1022,8 +1231,16 @@ private struct ImageTextSheet: View {
                         Image(systemName: "photo.on.rectangle")
                             .font(.largeTitle)
                             .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
                         Text("본문 이미지를 찾지 못했습니다.")
                             .foregroundStyle(.secondary)
+                        Button {
+                            startLoad()
+                        } label: {
+                            Label("다시 시도", systemImage: "arrow.clockwise")
+                                .frame(minHeight: 44)
+                        }
+                        .themedProminentButtonStyle()
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -1063,13 +1280,30 @@ private struct ImageTextSheet: View {
                     .disabled(allText.isEmpty)
                 }
             }
-            .task {
-                results = await extract()
-                isLoading = false
-            }
+            .onAppear { startLoad() }
+            .onDisappear { cancelLoad() }
         }
         .mediumLargeSheet()
         .copyToast()
+    }
+
+    private func startLoad() {
+        guard !isLoading || loadTask == nil else { return }
+        isLoading = true
+        loadTask?.cancel()
+        loadTask = Task { @MainActor in
+            let extracted = await extract()
+            guard !Task.isCancelled else { return }
+            results = extracted
+            isLoading = false
+            loadTask = nil
+        }
+    }
+
+    private func cancelLoad() {
+        loadTask?.cancel()
+        loadTask = nil
+        if isLoading { isLoading = false }
     }
 
     @ViewBuilder
@@ -1086,10 +1320,11 @@ private struct ImageTextSheet: View {
                     } label: {
                         Label("복사", systemImage: "doc.on.doc")
                             .font(.subheadline)
+                            .frame(minHeight: 44)
                     }
                 }
             }
-            thumbnail(result.imageData)
+            thumbnail(result.imageData, index: index)
             if result.text.isEmpty {
                 Text("읽을 수 있는 텍스트가 없습니다.")
                     .foregroundStyle(.secondary)
@@ -1104,7 +1339,7 @@ private struct ImageTextSheet: View {
     }
 
     @ViewBuilder
-    private func thumbnail(_ data: Data) -> some View {
+    private func thumbnail(_ data: Data, index: Int) -> some View {
         #if os(iOS)
         if let image = UIImage(data: data) {
             Image(uiImage: image)
@@ -1113,6 +1348,7 @@ private struct ImageTextSheet: View {
                 .frame(maxHeight: 220)
                 .frame(maxWidth: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
+                .accessibilityLabel("본문 이미지 \(index + 1)")
         }
         #else
         if let image = NSImage(data: data) {
@@ -1122,6 +1358,7 @@ private struct ImageTextSheet: View {
                 .frame(maxHeight: 220)
                 .frame(maxWidth: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
+                .accessibilityLabel("본문 이미지 \(index + 1)")
         }
         #endif
     }
@@ -1156,6 +1393,22 @@ struct CompareWebSheet: View {
         _model = StateObject(wrappedValue: WebViewModel(url: url))
     }
 
+    /// The page this sheet was opened to compare. Issue
+    /// reports stay pinned to it even after following links
+    /// in the sheet; the current page is reported separately.
+    private var comparedURL: URL {
+        URL(string: ForumService.canonicalURLString(urlString))
+            ?? model.currentURL
+    }
+
+    private func openInBrowser() {
+        #if os(iOS)
+        UIApplication.shared.open(model.currentURL)
+        #elseif os(macOS)
+        _ = NSWorkspace.shared.open(model.currentURL)
+        #endif
+    }
+
     var body: some View {
         NavigationStack {
             // Progress overlays the web view instead of
@@ -1187,12 +1440,46 @@ struct CompareWebSheet: View {
                 if model.isLoading {
                     ProgressView().progressViewStyle(.linear)
                 }
+                if let loadError = model.loadError {
+                    WebLoadStateOverlay(
+                        message: loadError, isFailure: true,
+                        onRetry: { model.reload() },
+                        onOpenInBrowser: { openInBrowser() })
+                } else if model.isSlowLoading && !model.hasLoaded {
+                    WebLoadStateOverlay(
+                        message: String(localized: "네트워크가 느리거나 사이트 응답이 없습니다. 계속 기다리거나 다시 시도해 주세요."),
+                        isFailure: false,
+                        onRetry: { model.reload() },
+                        onOpenInBrowser: { openInBrowser() })
+                }
             }
             .navigationTitle(title)
             .inlineTitleDisplayMode()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("닫기") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { model.goBack() } label: {
+                        Image(systemName: "chevron.left")
+                    }
+                    .disabled(!model.canGoBack)
+                    .accessibilityLabel("뒤로")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { model.goForward() } label: {
+                        Image(systemName: "chevron.right")
+                    }
+                    .disabled(!model.canGoForward)
+                    .accessibilityLabel("앞으로")
+                }
+                if model.currentURL != comparedURL {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { model.load(comparedURL) } label: {
+                            Image(systemName: "arrow.uturn.backward")
+                        }
+                        .accessibilityLabel("비교 페이지로 돌아가기")
+                    }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button { model.reload() } label: {
@@ -1208,7 +1495,8 @@ struct CompareWebSheet: View {
             }
             .sheet(isPresented: $showReport) {
                 IssueReportSheet(title: title,
-                                 url: model.currentURL,
+                                 url: comparedURL,
+                                 currentURL: model.currentURL,
                                  nativeSummary: nativeSummary,
                                  webView: model.webView)
                     .mediumLargeSheet()
@@ -1223,12 +1511,18 @@ struct CompareWebSheet: View {
 /// and a snapshot of the web view — shared as text + image.
 private struct IssueReportSheet: View {
     let title: String
+    /// Compared page the report is about (pinned).
     let url: URL
+    /// Page currently shown in the compare sheet, when the
+    /// user followed a link away from the compared page.
+    var currentURL: URL? = nil
     let nativeSummary: String
     let webView: WKWebView
     @State private var description = ""
     @State private var includeSnapshot = true
     @State private var snapshot: PlatformImage?
+    @State private var snapshotFailed = false
+    @State private var capturingSnapshot = false
     @State private var showShare = false
     @Environment(\.dismiss) private var dismiss
 
@@ -1254,6 +1548,9 @@ private struct IssueReportSheet: View {
             "URL: \(url.absoluteString)",
             "네이티브: \(nativeSummary)",
         ]
+        if let currentURL, currentURL != url {
+            lines.append("현재 웹 URL: \(currentURL.absoluteString)")
+        }
         let trimmed = description.trimmingCharacters(
             in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { lines.append("설명: \(trimmed)") }
@@ -1268,6 +1565,25 @@ private struct IssueReportSheet: View {
                     TextEditor(text: $description)
                         .frame(minHeight: 90)
                     Toggle("웹 화면 캡처 포함", isOn: $includeSnapshot)
+                    if includeSnapshot, capturingSnapshot {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("웹 화면 캡처 중…")
+                                .foregroundStyle(.secondary)
+                        }
+                    } else if includeSnapshot, snapshotFailed {
+                        HStack(spacing: 10) {
+                            Label("웹 화면을 캡처하지 못했습니다.",
+                                  systemImage: "exclamationmark.triangle")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("다시 캡처") {
+                                Task { await captureSnapshot() }
+                            }
+                            .frame(minHeight: 44)
+                        }
+                    }
                     if includeSnapshot, let snapshot {
                         #if os(iOS)
                         Image(uiImage: snapshot)
@@ -1306,6 +1622,7 @@ private struct IssueReportSheet: View {
                 }
             }
             .task { await captureSnapshot() }
+            .copyToast()
             #if os(iOS)
             .sheet(isPresented: $showShare) {
                 ActivityShareSheet(items: shareItems)
@@ -1328,18 +1645,23 @@ private struct IssueReportSheet: View {
     }
 
     private func copyReport() {
-        #if os(iOS)
-        UIPasteboard.general.string = reportText
-        #else
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(reportText, forType: .string)
-        #endif
+        copyToPasteboard(reportText)
     }
 
     @MainActor
     private func captureSnapshot() async {
+        capturingSnapshot = true
+        snapshotFailed = false
+        defer { capturingSnapshot = false }
         let config = WKSnapshotConfiguration()
-        snapshot = try? await webView.takeSnapshot(configuration: config)
+        do {
+            snapshot = try await webView.takeSnapshot(
+                configuration: config)
+            snapshotFailed = snapshot == nil
+        } catch {
+            snapshot = nil
+            snapshotFailed = true
+        }
     }
 
     #if os(macOS)

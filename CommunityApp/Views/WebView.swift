@@ -657,6 +657,16 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
     @Published var isLoading = false
     @Published var pageTitle = ""
     @Published var hasLoaded = false
+    /// Last main-frame load failure, shown as a recoverable
+    /// overlay instead of a blank page. Cancelled navigations
+    /// (a newer load superseding this one) never set it.
+    @Published private(set) var loadError: String?
+    /// True when a load is taking unusually long and the
+    /// loading cover is still up, so the UI can offer retry /
+    /// Safari instead of an indefinite blank cover.
+    @Published private(set) var isSlowLoading = false
+    private var slowLoadingTask: Task<Void, Never>?
+    private var loadGeneration = 0
     /// Current page URL, following in-web-view navigation (share sheet).
     @Published var currentURL: URL
     /// 980pt-viewport shrink corrector (see
@@ -823,6 +833,7 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
         let corrector = ViewportShrinkCorrector(webView: webView)
         corrector.onWillReload = { [weak self] in
             self?.hasLoaded = false
+            self?.scheduleSlowLoadingNotice()
         }
         viewportCorrector = corrector
         (webView as? LayoutNotifyingWebView)?
@@ -838,6 +849,36 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
         // scaled down inside the sized view until scrolled.
         (webView as? LayoutNotifyingWebView)?
             .loadWhenAttachedAndSized(url)
+        scheduleSlowLoadingNotice()
+    }
+
+    private func scheduleSlowLoadingNotice() {
+        slowLoadingTask?.cancel()
+        loadGeneration += 1
+        let generation = loadGeneration
+        isSlowLoading = false
+        slowLoadingTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(15))
+            guard let self, !Task.isCancelled,
+                  generation == self.loadGeneration,
+                  !self.hasLoaded, self.loadError == nil else { return }
+            self.isSlowLoading = true
+        }
+    }
+
+    private func finishLoadingNotice() {
+        slowLoadingTask?.cancel()
+        slowLoadingTask = nil
+        isSlowLoading = false
+    }
+
+    /// Load a specific page (compare sheet's return-to-page).
+    func load(_ url: URL) {
+        loadError = nil
+        hasLoaded = false
+        currentURL = url
+        scheduleSlowLoadingNotice()
+        webView.load(URLRequest(url: url))
     }
 
     /// Probe for the 980pt-viewport shrink and correct it
@@ -1057,9 +1098,24 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
         webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
-    func goBack() { webView.goBack() }
-    func goForward() { webView.goForward() }
-    func reload() { webView.reload() }
+    func goBack() {
+        loadError = nil
+        webView.goBack()
+    }
+    func goForward() {
+        loadError = nil
+        webView.goForward()
+    }
+    func reload() {
+        loadError = nil
+        scheduleSlowLoadingNotice()
+        if webView.url == nil {
+            hasLoaded = false
+            webView.load(URLRequest(url: currentURL))
+        } else {
+            webView.reload()
+        }
+    }
 
     /// Visible text of the loaded post page, for Ask AI: the
     /// AI receiving the question often cannot fetch the post
@@ -1166,7 +1222,13 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
         let cookies = await webView.configuration.websiteDataStore
             .httpCookieStore.allCookies()
         var results: [PostImageOCR] = []
+        let sessionConfiguration = URLSessionConfiguration.ephemeral
+        sessionConfiguration.timeoutIntervalForRequest = 12
+        sessionConfiguration.timeoutIntervalForResource = 20
+        let session = URLSession(configuration: sessionConfiguration)
+        defer { session.finishTasksAndInvalidate() }
         for string in urls {
+            if Task.isCancelled { return results }
             guard let url = URL(string: string,
                                 relativeTo: currentURL)?.absoluteURL,
                   url.scheme == "http" || url.scheme == "https"
@@ -1183,22 +1245,27 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
             for (field, value) in HTTPCookie.requestHeaderFields(with: jar) {
                 request.setValue(value, forHTTPHeaderField: field)
             }
-            guard let (data, response) = try? await URLSession.shared
+            guard let (data, response) = try? await session
                     .data(for: request),
                   (response as? HTTPURLResponse)?.statusCode == 200,
                   data.count <= 8_000_000,
                   CGImageSourceCreateWithData(data as CFData, nil) != nil
             else { continue }
+            if Task.isCancelled { return results }
+            let recognized = await Task.detached(priority: .userInitiated) {
+                Self.recognizeText(in: data) ?? ""
+            }.value
+            if Task.isCancelled { return results }
             results.append(PostImageOCR(
                 id: results.count,
                 imageData: data,
-                text: Self.recognizeText(in: data) ?? ""))
+                text: recognized))
         }
         return results
     }
 
     /// On-device OCR (Vision) for capture-series posts.
-    private static func recognizeText(in data: Data) -> String? {
+    private nonisolated static func recognizeText(in data: Data) -> String? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else { return nil }
@@ -1426,8 +1493,11 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         isLoading = true
+        loadError = nil
+        if !hasLoaded { scheduleSlowLoadingNotice() }
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        loadError = nil
         if let url = webView.url { currentURL = url }
         if readerMode {
             // The documentStart seed carries the initial toggle
@@ -1464,6 +1534,7 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
             }
             try? await Task.sleep(nanoseconds: 600_000_000)
             hasLoaded = true
+            finishLoadingNotice()
             // didFinish can wait on ads; start the delayed
             // shrink re-checks now (didFinish restarts them).
             viewportCorrector?.scheduleDelayedChecks()
@@ -1490,17 +1561,31 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
                 return
             }
             hasLoaded = true
+            finishLoadingNotice()
             viewportCorrector?.scheduleDelayedChecks()
         }
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        isLoading = false
-        hasLoaded = true
+        handleLoadFailure(error)
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
                  withError error: Error) {
+        handleLoadFailure(error)
+    }
+
+    private func handleLoadFailure(_ error: Error) {
+        let nsError = error as NSError
+        // A superseding navigation cancels the previous one;
+        // that is not a failure and must not reveal an error
+        // (or the still-loading page) prematurely.
+        if nsError.domain == NSURLErrorDomain,
+           nsError.code == NSURLErrorCancelled {
+            return
+        }
         isLoading = false
         hasLoaded = true
+        finishLoadingNotice()
+        loadError = error.localizedDescription
     }
 
     /// Spawn the web content process early so the first post opened

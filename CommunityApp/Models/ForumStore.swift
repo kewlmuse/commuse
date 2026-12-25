@@ -144,6 +144,27 @@ final class ForumStore: ObservableObject {
         displayGroups(for: community).flatMap { $0.forums }.filter { favorites.contains($0.url) }
     }
 
+    /// Forums the user hid in this community, in extraction order
+    /// with custom names applied, for the 숨긴 게시판 restore
+    /// section. Only forums still present in the cached extraction
+    /// can be named; a hidden URL with no cached row stays hidden
+    /// (and keeps its edits) until extraction finds it again.
+    func hiddenForums(for community: Community) -> [Forum] {
+        guard let entry = cache[community.url] else { return [] }
+        var seen: Set<String> = []
+        return entry.groups.flatMap { $0.forums }
+            .filter { hidden.contains($0.url) && seen.insert($0.url).inserted }
+            .map { forum in
+                guard let custom = names[forum.url], !custom.isEmpty else { return forum }
+                return Forum(name: custom, url: forum.url,
+                             communityName: forum.communityName)
+            }
+    }
+
+    func isHidden(_ forum: Forum) -> Bool {
+        hidden.contains(forum.url)
+    }
+
     // MARK: - Favorites
 
     func isFavorite(_ forum: Forum) -> Bool {
@@ -181,12 +202,19 @@ final class ForumStore: ObservableObject {
 
     // MARK: - Edits
 
-    /// Hide a forum (delete). Hidden forums are filtered out of the
+    /// Hide a forum. Hidden forums are filtered out of the
     /// displayed list — including the favorites section — and a fresh
     /// fetch cannot resurrect them. Hiding also removes the favorite.
+    /// Reversible from the 숨긴 게시판 section via unhide(_:).
     func hide(_ forum: Forum) {
         hidden.insert(forum.url)
         favorites.remove(forum.url)
+    }
+
+    /// Restore a hidden forum to the displayed list. The favorite
+    /// removed by hide(_:) is not restored; the user can re-star it.
+    func unhide(_ forum: Forum) {
+        hidden.remove(forum.url)
     }
 
     /// Rename a forum. An empty name clears the custom name and restores

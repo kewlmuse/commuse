@@ -707,7 +707,8 @@ struct AppTheme: Codable, Identifiable, Equatable {
     /// their exact existing font (and Dynamic Type).
     func textFont(for element: String,
                   base: Font.TextStyle,
-                  baseWeight: Font.Weight = .regular) -> Font? {
+                  baseWeight: Font.Weight = .regular,
+                  scaledBaseSize: CGFloat? = nil) -> Font? {
         let style = textStyle(for: element)
         guard style.hasFont || fontName != nil else {
             return nil
@@ -724,7 +725,12 @@ struct AppTheme: Codable, Identifiable, Equatable {
         let design = designValue(style.design) ?? design
         let weight = Self.weightValue(style.weight) ?? baseWeight
         if let offset = style.sizeOffset {
-            return .system(size: max(8, Self.baseSize(base)
+            // Offset rides on the Dynamic-Type-scaled base
+            // size supplied by ThemedTextModifier, so a
+            // theme offset never freezes the element at
+            // its default-size point value.
+            return .system(size: max(8, (scaledBaseSize
+                                         ?? Self.baseSize(base))
                                      + CGFloat(offset)),
                            weight: weight, design: design)
         }
@@ -1135,6 +1141,18 @@ enum ThemeStore {
             name: .themePreviewBegan, object: theme)
     }
 
+    /// Restore a preview the user chose to keep after
+    /// declining a replacement import, without posting
+    /// another preview-began notification.
+    static func restorePreview(_ theme: AppTheme) {
+        CustomFontStore.registerEmbedded(theme.fonts)
+        previewSiteThemes = [:]
+        previewSiteFilter = nil
+        previewLabel = theme.name
+        previewOverride = theme
+        previewActive = true
+    }
+
     static let builtIns: [AppTheme] = [
         AppTheme(id: "system", name: "기본", isBuiltIn: true),
         AppTheme(id: "hanji", name: "한지", accentHex: "#B03A2E",
@@ -1142,7 +1160,8 @@ enum ThemeStore {
                  fontDesign: "serif", density: "roomy",
                  cornerRadius: 4, colorScheme: "light",
                  isBuiltIn: true, showForumIcon: false,
-                 readerFont: "serif", readerFontSize: 18,
+                 readerFont: "serif",
+                 readerFontSize: ReaderFontSettings.followSystemValue,
                  readerLineHeight: 1.8,
                  listStyle: "grouped", rowStyle: "card",
                  rowSeparator: "hidden",
@@ -1168,7 +1187,8 @@ enum ThemeStore {
                  fontDesign: "serif", density: "regular",
                  cornerRadius: 10, colorScheme: "dark",
                  isBuiltIn: true, showPostViews: false,
-                 readerFont: "serif", readerFontSize: 17,
+                 readerFont: "serif",
+                 readerFontSize: ReaderFontSettings.followSystemValue,
                  readerLineHeight: 1.7,
                  listStyle: "plain", rowSeparator: "visible",
                  separatorHex: "#33333A",
@@ -1186,7 +1206,7 @@ enum ThemeStore {
                                             weight: "bold",
                                             color: "accent"),
                  ]),
-        AppTheme(id: "pastel", name: "파스텔", accentHex: "#E07AA5",
+        AppTheme(id: "pastel", name: "파스텔", accentHex: "#B83A6E",
                  backgroundHex: "#FDF2F7", textHex: "#4A3542",
                  fontDesign: "rounded", density: "roomy",
                  cornerRadius: 16, colorScheme: "light",
@@ -1198,7 +1218,7 @@ enum ThemeStore {
                  rowBackgroundHex: "#FFFFFF",
                  rowVerticalPadding: 10, rowHorizontalPadding: 16,
                  rowSpacing: 14, metaSeparator: "dot",
-                 avatarShape: "rounded", badgeHex: "#E07AA5",
+                 avatarShape: "rounded", badgeHex: "#B83A6E",
                  communityLayout: "oneLine",
                  textStyles: [
                     "title": ThemeTextStyle(sizeOffset: 2,
@@ -1245,7 +1265,8 @@ enum ThemeStore {
                  fontDesign: "rounded", density: "regular",
                  cornerRadius: 12, colorScheme: "light",
                  isBuiltIn: true, showPostComments: false,
-                 readerFont: "sans", readerFontSize: 16,
+                 readerFont: "sans",
+                 readerFontSize: ReaderFontSettings.followSystemValue,
                  readerLineHeight: 1.6,
                  listStyle: "grouped", rowStyle: "card",
                  rowSeparator: "hidden",
@@ -1654,7 +1675,7 @@ extension Color {
     /// unless white would be unreadable on it (contrast
     /// below 3:1, e.g. a pale button color), then black.
     var contrastingForeground: Color {
-        contrastRatio(with: .white) >= 3 ? .white : .black
+        contrastRatio(with: .white) >= 4.5 ? .white : .black
     }
 }
 
@@ -1750,9 +1771,24 @@ struct ThemedTextModifier: ViewModifier {
     var baseWeight: Font.Weight = .regular
     var baseColor: Color? = nil
     @Environment(\.appTheme) private var theme
+    /// Base point size scaled by the user's Dynamic Type
+    /// setting; sizeOffset is added on top of this.
+    @ScaledMetric private var scaledBaseSize: CGFloat
+    init(element: String, base: Font.TextStyle,
+         baseWeight: Font.Weight = .regular,
+         baseColor: Color? = nil) {
+        self.element = element
+        self.base = base
+        self.baseWeight = baseWeight
+        self.baseColor = baseColor
+        _scaledBaseSize = ScaledMetric(
+            wrappedValue: AppTheme.baseSize(base),
+            relativeTo: base)
+    }
     func body(content: Content) -> some View {
         let font = theme.textFont(for: element, base: base,
-                                  baseWeight: baseWeight)
+                                  baseWeight: baseWeight,
+                                  scaledBaseSize: scaledBaseSize)
             ?? .system(base, design: theme.design)
                 .weight(baseWeight)
         let color = theme.textColor(for: element) ?? baseColor
@@ -2349,6 +2385,12 @@ struct ThemeSettingsView: View {
     private var aiEnabled = true
     @State private var showSkinPackExport = false
     @State private var saveCurrentName = ""
+    @State private var pendingDeleteTheme: AppTheme?
+    /// While an imported theme/package is being previewed
+    /// on the running app, persisted theme changes would
+    /// be masked by the preview and surprise the user
+    /// when it ends; lock mutations until then.
+    private var isPreviewing: Bool { ThemeStore.isPreviewing }
 
     private var themes: [AppTheme] {
         ThemeStore.all(customJSON: customJSON)
@@ -2356,8 +2398,17 @@ struct ThemeSettingsView: View {
 
     var body: some View {
         List {
+            if isPreviewing {
+                Section {
+                    Label("미리보기 중에는 테마 변경이 잠겨 있습니다. 미리보기를 종료한 뒤 변경하세요.",
+                          systemImage: "eye")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
             Section("테마") {
                 ForEach(themes) { theme in
+                    HStack(spacing: 8) {
                     Button {
                         selectedID = theme.id
                     } label: {
@@ -2383,31 +2434,21 @@ struct ThemeSettingsView: View {
                     }
                     .buttonStyle(.plain)
                     .contentShape(Rectangle())
-                    .contextMenu {
-                        if let link = ThemeDeepLink.makeURL(for: theme) {
-                            ShareLink(item: link.absoluteString) {
-                                Label("테마 링크 공유", systemImage: "link")
-                            }
-                        }
-                        ShareLink(item: ThemeFile(theme: theme),
-                                  preview: SharePreview(ThemeFile(theme: theme).fileName)) {
-                            Label("테마 파일 내보내기 (.commuse-theme.json)",
-                                  systemImage: "square.and.arrow.up")
-                        }
-                        Button("복제해서 편집") {
-                            var copy = theme
-                            copy.id = UUID().uuidString
-                            copy.name = String(localized: "\(theme.name) 복사본")
-                            copy.isBuiltIn = false
-                            editing = copy
-                        }
-                        if !theme.isBuiltIn {
-                            Button("편집") { editing = theme }
-                            Button("삭제", role: .destructive) {
-                                delete(theme)
-                            }
-                        }
+                    .disabled(isPreviewing)
+                    .accessibilityAddTraits(
+                        selectedID == theme.id ? .isSelected : [])
+                    Menu {
+                        themeActions(theme)
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .menuStyle(.borderlessButton)
+                    .accessibilityLabel("테마 작업")
+                    }
+                    .contextMenu { themeActions(theme) }
                 }
             }
             Section {
@@ -2437,6 +2478,7 @@ struct ThemeSettingsView: View {
                           systemImage: "square.and.arrow.down.on.square")
                 }
             }
+            .disabled(isPreviewing)
             Section("커스텀 폰트") {
                 ListChevronNavigationLink(
                     destination: CustomFontLibraryView()) {
@@ -2455,6 +2497,7 @@ struct ThemeSettingsView: View {
                         }
                     }
                     .themedPickerStyle()
+                    .disabled(isPreviewing)
                 }
             }
             Section("가져오기") {
@@ -2528,6 +2571,56 @@ struct ThemeSettingsView: View {
         } message: {
             Text("현재 테마와 목록·글·리더 커스터마이징 설정을 새 테마로 저장하고 바로 적용합니다.")
         }
+        .confirmationDialog(
+            "테마를 삭제할까요?",
+            isPresented: Binding(
+                get: { pendingDeleteTheme != nil },
+                set: { if !$0 { pendingDeleteTheme = nil } }),
+            titleVisibility: .visible) {
+            if let theme = pendingDeleteTheme {
+                Button("삭제", role: .destructive) {
+                    delete(theme)
+                    pendingDeleteTheme = nil
+                }
+            }
+            Button("취소", role: .cancel) {
+                pendingDeleteTheme = nil
+            }
+        } message: {
+            if let theme = pendingDeleteTheme {
+                Text("\(theme.name) 테마를 삭제합니다. 이 테마를 쓰는 사이트별 테마 지정도 함께 해제되고, 현재 테마이면 기본 테마로 돌아갑니다.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func themeActions(_ theme: AppTheme) -> some View {
+        if let link = ThemeDeepLink.makeURL(for: theme) {
+            ShareLink(item: link.absoluteString) {
+                Label("테마 링크 공유", systemImage: "link")
+            }
+        }
+        ShareLink(item: ThemeFile(theme: theme),
+                  preview: SharePreview(ThemeFile(theme: theme).fileName)) {
+            Label("테마 파일 내보내기 (.commuse-theme.json)",
+                  systemImage: "square.and.arrow.up")
+        }
+        Button("복제해서 편집") {
+            var copy = theme
+            copy.id = UUID().uuidString
+            copy.name = String(localized: "\(theme.name) 복사본")
+            copy.isBuiltIn = false
+            editing = copy
+        }
+        .disabled(isPreviewing)
+        if !theme.isBuiltIn {
+            Button("편집") { editing = theme }
+                .disabled(isPreviewing)
+            Button("삭제", role: .destructive) {
+                pendingDeleteTheme = theme
+            }
+            .disabled(isPreviewing)
+        }
     }
 
     private func overrideBinding(for community: Community) -> Binding<String> {
@@ -2581,6 +2674,9 @@ struct ThemeSettingsView: View {
         var custom = ThemeStore.customThemes(from: customJSON)
         custom.removeAll { $0.id == theme.id }
         customJSON = ThemeStore.encode(custom)
+        var overrides = ThemeStore.overrides(from: overridesJSON)
+        overrides = overrides.filter { $0.value != theme.id }
+        overridesJSON = ThemeStore.encodeOverrides(overrides)
         if selectedID == theme.id { selectedID = "system" }
     }
 }
@@ -4069,7 +4165,7 @@ struct ThemeImportView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(theme.name)
                                 .font(.system(.body, design: theme.design))
-                            Text(verbatim: "\(theme.fontDesign) · \(theme.density) · \(theme.colorScheme)")
+                            Text(verbatim: themeSummaryLine)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -4100,10 +4196,31 @@ struct ThemeImportView: View {
                             }
                         }
                     }
+                    if let generatedBy = theme.generatedBy,
+                       !generatedBy.trimmingCharacters(
+                           in: .whitespacesAndNewlines).isEmpty {
+                        Label("생성 AI: \(generatedBy)",
+                              systemImage: "sparkles")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let description = theme.themeDescription,
+                       !description.trimmingCharacters(
+                           in: .whitespacesAndNewlines).isEmpty {
+                        Text(description)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                     if let summary = customizationSummary {
                         Text(summary)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+                    }
+                    ForEach(accessibilityWarnings, id: \.self) { warning in
+                        Label(warning,
+                              systemImage: "exclamationmark.triangle")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
                     }
                     if let css = theme.readerCSS,
                        !css.trimmingCharacters(
@@ -4149,6 +4266,90 @@ struct ThemeImportView: View {
                 }
             }
         }
+    }
+
+    private var themeSummaryLine: String {
+        let design: String
+        switch theme.fontDesign {
+        case "serif": design = String(localized: "명조")
+        case "rounded": design = String(localized: "둥근 글꼴")
+        case "monospaced": design = String(localized: "고정폭")
+        default: design = String(localized: "기본")
+        }
+        let density: String
+        switch theme.density {
+        case "compact": density = String(localized: "촘촘하게")
+        case "roomy": density = String(localized: "넉넉하게")
+        default: density = String(localized: "보통")
+        }
+        let scheme: String
+        switch theme.colorScheme {
+        case "light": scheme = String(localized: "라이트")
+        case "dark": scheme = String(localized: "다크")
+        default: scheme = String(localized: "시스템")
+        }
+        return "\(design) · \(density) · \(scheme)"
+    }
+
+    /// Accessibility-relevant effects an imported theme
+    /// can have that the preview alone may not make
+    /// obvious (especially to the low-vision user it
+    /// affects most).
+    private var accessibilityWarnings: [String] {
+        var warnings: [String] = []
+        if let text = theme.text, let background = theme.background,
+           text.contrastRatio(with: background) < 4.5 {
+            warnings.append(String(localized:
+                "텍스트와 배경의 대비가 낮습니다 (4.5:1 미만)."))
+        }
+        if let accent = theme.accent, let background = theme.background,
+           accent.contrastRatio(with: background) < 4.5 {
+            warnings.append(String(localized:
+                "강조 색상과 배경의 대비가 낮습니다 (4.5:1 미만)."))
+        }
+        if let cap = theme.dynamicTypeSize,
+           ["xSmall", "small", "medium", "large", "xLarge",
+            "xxLarge", "xxxLarge"].contains(cap) {
+            warnings.append(String(localized:
+                "글자 크기 상한이 지정되어 있어 시스템 큰 글자 설정을 제한할 수 있습니다."))
+        }
+        if theme.tabBarVisibility == "hidden"
+            || theme.toolbarVisibility == "hidden" {
+            warnings.append(String(localized:
+                "탭 바나 툴바를 숨기는 테마입니다."))
+        }
+        let styles = Array((theme.screens ?? [:]).values)
+            + Array((theme.components ?? [:]).values)
+        let specs = (theme.modifiers ?? [:]).values.flatMap { $0 }
+            + styles.flatMap { $0.modifiers ?? [] }
+        if styles.contains(where: { $0.hidden == true })
+            || specs.contains(where: {
+                $0.name == "hidden" && $0.bool == true
+            }) {
+            warnings.append(String(localized:
+                "일부 화면 요소를 숨기는 스타일이 포함되어 있습니다."))
+        }
+        if styles.contains(where: { ($0.opacity ?? 1) < 0.5 })
+            || (theme.textStyles ?? [:]).values.contains(where: {
+                ($0.opacity ?? 1) < 0.5
+            })
+            || specs.contains(where: {
+                $0.name == "opacity" && ($0.number ?? 1) < 0.5
+            }) {
+            warnings.append(String(localized:
+                "일부 요소를 반투명하게 만드는 스타일이 포함되어 있습니다."))
+        }
+        if specs.contains(where: {
+            $0.name == "blur" && ($0.number ?? 0) > 0
+        }) {
+            warnings.append(String(localized:
+                "흐림(blur) 효과가 포함되어 있습니다."))
+        }
+        if theme.controlSize == "mini" {
+            warnings.append(String(localized:
+                "컨트롤 크기가 가장 작게 지정되어 있습니다."))
+        }
+        return warnings
     }
 
     private var customizationSummary: String? {
@@ -4277,11 +4478,11 @@ extension AppTheme {
     }
     /// Filled-button label: the specified button text
     /// color, corrected to black or white when it would
-    /// be unreadable on the background (contrast < 3:1).
+    /// be unreadable on the background (contrast < 4.5:1).
     var prominentButtonForeground: Color {
         let background = prominentButtonBackground
         if let specified = buttonTextColor,
-           specified.contrastRatio(with: background) >= 3 {
+           specified.contrastRatio(with: background) >= 4.5 {
             return specified
         }
         return background.contrastingForeground
@@ -4294,7 +4495,7 @@ extension AppTheme {
     var prominentPickerTint: Color {
         for candidate in [buttonColor, linkColor, accent] {
             if let candidate,
-               candidate.contrastRatio(with: .white) >= 3 {
+               candidate.contrastRatio(with: .white) >= 4.5 {
                 return candidate
             }
         }
@@ -4455,8 +4656,7 @@ struct ThemeDeclarativeModifier: ViewModifier {
         case "fontDesign":
             let design = theme.designValue(spec.string)
                 ?? theme.design
-            return AnyView(view.font(
-                .system(.body, design: design)))
+            return AnyView(view.fontDesign(design))
         case "fontName":
             if let font = CustomFontStore.font(
                 name: spec.string, textStyle: .body) {
@@ -4582,7 +4782,7 @@ enum ThemeChrome {
 /// primaryButton component, else link/accent) and the
 /// label is `buttonTextHex`, corrected to black or white
 /// when the specified label would be unreadable on the
-/// background (contrast below 3:1).
+/// background (contrast below 4.5:1).
 struct ThemedProminentButtonStyle: PrimitiveButtonStyle {
     @Environment(\.appTheme) private var theme
     @Environment(\.isEnabled) private var isEnabled
@@ -4697,6 +4897,8 @@ extension View {
 struct ThemedComponentModifier: ViewModifier {
     let key: String
     @Environment(\.appTheme) private var theme
+    @ScaledMetric(relativeTo: .body)
+    private var scaledBodySize: CGFloat = 17
     func body(content: Content) -> some View {
         let style = theme.componentStyle(key)
         var view = AnyView(content)
@@ -4745,17 +4947,33 @@ struct ThemedComponentModifier: ViewModifier {
                 let design = theme.designValue(style.fontDesign)
                     ?? theme.design
                 let weight = AppTheme.weightValue(
-                    style.fontWeight) ?? .regular
-                let font = CustomFontStore.font(
-                    name: style.fontName ?? theme.fontName,
+                    style.fontWeight)
+                if let custom = CustomFontStore.font(
+                    name: style.fontName,
                     textStyle: .body,
                     sizeOffset: style.fontSizeOffset,
-                    weight: weight)
-                    ?? .system(
-                        size: 17
-                            + (style.fontSizeOffset ?? 0),
-                        weight: weight, design: design)
-                view = AnyView(view.font(font))
+                    weight: weight ?? .regular) {
+                    view = AnyView(view.font(custom))
+                } else if let offset = style.fontSizeOffset {
+                    // Offset rides on the scaled body size,
+                    // never a frozen 17pt.
+                    view = AnyView(view.font(.system(
+                        size: max(8, scaledBodySize
+                                  + CGFloat(offset)),
+                        weight: weight ?? .regular,
+                        design: design)))
+                } else {
+                    // Design/weight only: keep each element's
+                    // own text style (hierarchy + Dynamic
+                    // Type) instead of flattening the whole
+                    // component to body size.
+                    if style.fontDesign != nil {
+                        view = AnyView(view.fontDesign(design))
+                    }
+                    if let weight {
+                        view = AnyView(view.fontWeight(weight))
+                    }
+                }
             }
             if let padding = style.padding {
                 view = AnyView(view.padding(padding))
@@ -4881,8 +5099,10 @@ struct ThemedChromeModifier: ViewModifier {
         }
         if let cap = ThemeChrome.dynamicTypeCap(
             theme.dynamicTypeSize) {
+            // Floor the cap at .large: a theme must not
+            // shrink text below the default size.
             view = AnyView(view.dynamicTypeSize(
-                DynamicTypeSize.xSmall...cap))
+                DynamicTypeSize.xSmall...max(cap, .large)))
         }
         if theme.buttonStyle != nil {
             view = ThemeChrome.applyButtonStyle(
@@ -5030,11 +5250,57 @@ enum ThemeAI {
         if let theme = ThemeDeepLink.parse(text) {
             return theme
         }
-        guard let start = text.firstIndex(of: "{"),
-              let end = text.lastIndex(of: "}"),
-              start < end else { return nil }
-        return ThemeStore.parseExport(
-            String(text[start...end]))
+        guard let json = extractJSONObjectText(text)
+        else { return nil }
+        return ThemeStore.parseExport(json)
+    }
+
+    /// First balanced JSON object in fenced/prose text.
+    /// Braces inside strings do not count, and a leading
+    /// non-JSON brace group does not poison extraction.
+    static func extractJSONObjectText(_ text: String)
+        -> String? {
+        var searchStart = text.startIndex
+        while let start = text[searchStart...]
+            .firstIndex(of: "{") {
+            var depth = 0
+            var inString = false
+            var escaped = false
+            var index = start
+            while index < text.endIndex {
+                let character = text[index]
+                if inString {
+                    if escaped {
+                        escaped = false
+                    } else if character == "\\" {
+                        escaped = true
+                    } else if character == "\"" {
+                        inString = false
+                    }
+                } else if character == "\"" {
+                    inString = true
+                } else if character == "{" {
+                    depth += 1
+                } else if character == "}" {
+                    depth -= 1
+                    if depth == 0 {
+                        let candidate = String(
+                            text[start...index])
+                        if let data = candidate
+                            .data(using: .utf8),
+                           (try? JSONSerialization
+                               .jsonObject(with: data))
+                               is [String: Any] {
+                            return candidate
+                        }
+                        break
+                    }
+                }
+                index = text.index(after: index)
+            }
+            searchStart = text.index(after: start)
+        }
+        return nil
     }
 
     /// Human-readable validation problems for AI feedback.
@@ -5046,11 +5312,8 @@ enum ThemeAI {
         var problems: [String] = []
         let trimmed = text.trimmingCharacters(
             in: .whitespacesAndNewlines)
-        guard let start = trimmed.firstIndex(of: "{"),
-              let end = trimmed.lastIndex(of: "}"),
-              start < end,
-              let data = String(trimmed[start...end])
-                .data(using: .utf8),
+        guard let json = extractJSONObjectText(trimmed),
+              let data = json.data(using: .utf8),
               let object = try? JSONSerialization
                 .jsonObject(with: data) as? [String: Any]
         else {
@@ -5230,6 +5493,8 @@ struct ThemeAIGenerationView: View {
     @State private var model = ""
     @State private var replyJSON = ""
     @State private var problems: [String] = []
+    @State private var pendingPreviewTheme: AppTheme?
+    @State private var pendingPreviewJSON: String?
     @State private var message: String?
     @State private var isGenerating = false
     @State private var generationTask: Task<Void, Never>?
@@ -5324,7 +5589,7 @@ struct ThemeAIGenerationView: View {
                         isExpanded: $jsonExpanded) {
                         TextEditor(text: $replyJSON)
                             .font(.caption.monospaced())
-                            .autocorrectionDisabled()
+                            .jsonFieldStyle()
                             .frame(minHeight: 140)
                     }
                     .font(.footnote)
@@ -5339,6 +5604,18 @@ struct ThemeAIGenerationView: View {
                                     "exclamationmark.triangle")
                                 .font(.footnote)
                                 .foregroundStyle(.orange)
+                        }
+                        if pendingPreviewTheme != nil,
+                           pendingPreviewJSON == replyJSON {
+                            Button("문제가 있어도 미리보기") {
+                                if let theme = pendingPreviewTheme {
+                                    pendingPreviewTheme = nil
+                                    pendingPreviewJSON = nil
+                                    dismiss()
+                                    ThemeStore.beginPreview(theme)
+                                }
+                            }
+                            .font(.footnote.bold())
                         }
                         Button {
                             copyToPasteboard(ThemeAI
@@ -5398,12 +5675,25 @@ struct ThemeAIGenerationView: View {
             forJSON: replyJSON)
         guard let theme = ThemeAI.parseReply(replyJSON)
         else {
+            pendingPreviewTheme = nil
+            pendingPreviewJSON = nil
             if problems.isEmpty {
                 problems = [String(localized:
                     "테마 JSON을 찾지 못했습니다")]
             }
             return
         }
+        // Problems are never silently discarded: show
+        // them and let the user explicitly preview anyway
+        // (unknown keys/fonts may be harmless; a version
+        // or dataBase64 problem deserves a second look).
+        if !problems.isEmpty {
+            pendingPreviewTheme = theme
+            pendingPreviewJSON = replyJSON
+            return
+        }
+        pendingPreviewTheme = nil
+        pendingPreviewJSON = nil
         // Preview on the running app; saving happens only
         // from the import summary after ending preview.
         dismiss()

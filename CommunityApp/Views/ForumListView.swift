@@ -20,7 +20,16 @@ struct ForumListView: View {
     @State private var showCustomization = false
     @State private var showCompare = false
     @State private var showLogoutAlert = false
+    @State private var showLogoutConfirmation = false
+    @State private var logoutMessage = ""
     @State private var signedIn = false
+    /// Initial load runs once while this screen is on the stack:
+    /// returning from a post list must not refetch the board list
+    /// under the user. Pull-to-refresh is the manual reload.
+    @State private var hasAttemptedInitialLoad = false
+    /// Inline note when a refresh failed but the cached list is
+    /// still shown, so a stale list never looks freshly loaded.
+    @State private var refreshNotice: String?
     @AppStorage(ForumListDisplaySettings.showIconKey)
     private var showIcon = true
     @AppStorage(ForumListDisplaySettings.iconStyleKey)
@@ -101,35 +110,63 @@ struct ForumListView: View {
     private var visibleFavorites: [Forum] {
         allDisplayedForums.filter { forumStore.isFavorite($0) }
     }
+    /// Hidden forums matching the search text, for the restore
+    /// section at the bottom of the list.
+    private var visibleHiddenForums: [Forum] {
+        let hidden = forumStore.hiddenForums(for: community)
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return hidden }
+        return hidden.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
 
     var body: some View {
         Group {
             if isLoading {
                 ForumSkeletonList()
             } else if let errorMessage {
-                VStack(spacing: 12) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.largeTitle)
-                        .foregroundStyle(.secondary)
-                    Text(errorMessage)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
-                    Button("다시 시도") { Task { await load() } }
-                        .themedProminentButtonStyle()
-                    NavigationLink(destination: CommunityWebView(community: community)) {
-                        Label("사이트 전체 보기 (웹)", systemImage: "globe")
+                List {
+                    Section {
+                        VStack(spacing: 12) {
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.largeTitle)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                            Text(errorMessage)
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(.secondary)
+                            Button("다시 시도") { Task { await load(force: true) } }
+                                .themedProminentButtonStyle()
+                            NavigationLink(destination: CommunityWebView(community: community)) {
+                                Label("사이트 전체 보기 (웹)", systemImage: "globe")
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
                     }
+                    hiddenForumsSection
                 }
-                .padding()
+                .refreshable { await refresh() }
             } else if unfilteredGroups.flatMap({ $0.forums }).isEmpty {
-                VStack(spacing: 12) {
-                    Text("게시판을 찾지 못했습니다.")
-                        .foregroundStyle(.secondary)
-                    NavigationLink(destination: CommunityWebView(community: community)) {
-                        Label("사이트 전체 보기 (웹)", systemImage: "globe")
+                List {
+                    Section {
+                        VStack(spacing: 12) {
+                            Text(visibleHiddenForums.isEmpty
+                                 ? LocalizedStringKey("게시판을 찾지 못했습니다.")
+                                 : LocalizedStringKey("모든 게시판이 숨겨져 있습니다."))
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(.secondary)
+                            Button("다시 시도") { Task { await load(force: true) } }
+                                .themedProminentButtonStyle()
+                            NavigationLink(destination: CommunityWebView(community: community)) {
+                                Label("사이트 전체 보기 (웹)", systemImage: "globe")
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
                     }
+                    hiddenForumsSection
                 }
-                .padding()
+                .refreshable { await refresh() }
             } else {
                 List {
                     if isEditing {
@@ -153,8 +190,25 @@ struct ForumListView: View {
                                 ThemedSectionHeader(title: group.name)
                             }
                         }
+                        hiddenForumsSection
                     } else {
-                        if isSearching && allDisplayedForums.isEmpty {
+                        if let refreshNotice {
+                            Section {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Label(refreshNotice,
+                                          systemImage: "exclamationmark.triangle")
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    Button("다시 시도") {
+                                        Task { await refresh() }
+                                    }
+                                    .font(.footnote)
+                                }
+                            }
+                        }
+                        if isSearching && allDisplayedForums.isEmpty
+                            && visibleHiddenForums.isEmpty {
                             Section {
                                 Text("검색 결과가 없습니다.")
                                     .foregroundStyle(.secondary)
@@ -188,16 +242,13 @@ struct ForumListView: View {
                                 ForEach(group.forums) { forum in
                                     rowContent(forum, navigate: true)
                                 }
-                                .onDelete { offsets in
-                                    let targets = offsets.map { group.forums[$0] }
-                                    for target in targets { forumStore.hide(target) }
-                                }
                             } header: {
                                 if !group.forums.isEmpty {
                                     ThemedSectionHeader(title: group.name)
                                 }
                             }
                         }
+                        hiddenForumsSection
                     }
                 }
                 #if os(iOS)
@@ -284,9 +335,57 @@ struct ForumListView: View {
         .alert("로그아웃", isPresented: $showLogoutAlert) {
             Button("확인", role: .cancel) {}
         } message: {
-            Text("로그아웃했습니다.")
+            Text(LocalizedStringKey(logoutMessage))
+        }
+        .confirmationDialog("로그아웃할까요?",
+                            isPresented: $showLogoutConfirmation,
+                            titleVisibility: .visible) {
+            Button("로그아웃", role: .destructive) {
+                Task {
+                    await SiteAuth.logout(community: community)
+                    // Report what the signed-in check actually
+                    // sees afterwards, not an assumed success.
+                    signedIn = await SiteAuth.isSignedIn(community: community)
+                    logoutMessage = signedIn
+                        ? String(localized: "로그아웃을 시도했지만 로그인 상태로 보입니다. 사이트에서 직접 확인해 주세요.")
+                        : String(localized: "로그아웃했습니다.")
+                    showLogoutAlert = true
+                }
+            }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("이 사이트의 로그인 정보와 웹 데이터가 이 기기에서 지워집니다.")
         }
         .task { await load() }
+    }
+
+    /// 숨긴 게시판 restore rows. The section itself is always
+    /// present (header hidden when empty) so hiding/restoring a
+    /// forum never adds/removes a section in the same update
+    /// that changes row counts.
+    @ViewBuilder
+    private var hiddenForumsSection: some View {
+        Section {
+            ForEach(visibleHiddenForums) { forum in
+                HStack(spacing: theme.widgetSpacing) {
+                    Image(systemName: "eye.slash")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(forum.name)
+                        .themedText("forumName", base: theme.titleBaseStyle,
+                                    baseColor: .secondary)
+                    Spacer()
+                    Button("복원") { forumStore.unhide(forum) }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(Text("\(forum.name) 복원"))
+                }
+                .themedListRow()
+            }
+        } header: {
+            if !visibleHiddenForums.isEmpty {
+                ThemedSectionHeader(title: "숨긴 게시판")
+            }
+        }
     }
 
     /// Half-sheet original site over the native board list,
@@ -320,12 +419,8 @@ struct ForumListView: View {
     private var authMenu: some View {
         Menu {
             if signedIn {
-                Button("로그아웃") {
-                    Task {
-                        await SiteAuth.logout(community: community)
-                        signedIn = false
-                        showLogoutAlert = true
-                    }
+                Button("로그아웃", role: .destructive) {
+                    showLogoutConfirmation = true
                 }
             } else {
                 Button("로그인") { showLoginSheet = true }
@@ -333,6 +428,10 @@ struct ForumListView: View {
         } label: {
             Image(systemName: signedIn ? "person.fill" : "person")
         }
+        .accessibilityLabel("계정")
+        .accessibilityValue(Text(signedIn
+                                 ? LocalizedStringKey("로그인됨")
+                                 : LocalizedStringKey("로그인 안 됨")))
         .task { signedIn = await SiteAuth.isSignedIn(community: community) }
     }
 
@@ -356,6 +455,7 @@ struct ForumListView: View {
             Image(systemName: symbol)
                 .font(symbol == "circle.fill" ? .caption2 : nil)
                 .foregroundStyle(theme.accent ?? Color.accentColor)
+                .accessibilityHidden(true)
         }
     }
 
@@ -379,28 +479,47 @@ struct ForumListView: View {
 
     @ViewBuilder
     private func starButton(_ forum: Forum) -> some View {
+        let isFavorite = forumStore.isFavorite(forum)
         Button(action: { forumStore.toggleFavorite(forum) }) {
-            Image(systemName: forumStore.isFavorite(forum)
-                  ? "star.fill" : "star")
-                .foregroundStyle(forumStore.isFavorite(forum)
-                                 ? .yellow : .secondary)
+            Image(systemName: isFavorite ? "star.fill" : "star")
+                .foregroundStyle(isFavorite ? .yellow : .secondary)
+                // 44pt tap target around the small glyph, so a
+                // near-miss does not open the board instead.
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text(String(localized: "\(forum.name) 즐겨찾기")))
+        .accessibilityValue(Text(isFavorite
+                                 ? LocalizedStringKey("켜짐")
+                                 : LocalizedStringKey("꺼짐")))
+        .accessibilityAddTraits(isFavorite ? .isSelected : [])
     }
 
     private func rowContent(_ forum: Forum, navigate: Bool) -> some View {
         Group {
             if navigate {
-                // Hidden link in the background so the row's
-                // chevron is ours to show or hide; a plain
-                // NavigationLink label always draws one.
+                // The link carries the board name as its label
+                // (one VoiceOver element); the star stays a
+                // separate button outside the link, and the
+                // 목록 꺾쇠 is decorative. The system disclosure
+                // indicator is hidden so the chevron is ours to
+                // show or hide.
                 HStack(spacing: theme.widgetSpacing) {
                     if effectiveShowStar,
                        theme.forumStarPosition == "leading" {
                         starButton(forum)
                     }
-                    rowLabel(forum)
-                    Spacer()
+                    NavigationLink(destination: PostListView(forum: forum)) {
+                        HStack(spacing: theme.widgetSpacing) {
+                            rowLabel(forum)
+                            Spacer(minLength: 8)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .navigationLinkIndicatorVisibility(.hidden)
+                    .accessibilityLabel(Text(forum.name))
                     if effectiveShowStar,
                        theme.forumStarPosition != "leading" {
                         starButton(forum)
@@ -409,14 +528,8 @@ struct ForumListView: View {
                         Image(systemName: "chevron.right")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                     }
-                }
-                .contentShape(Rectangle())
-                .background {
-                    NavigationLink(destination: PostListView(forum: forum)) {
-                        EmptyView()
-                    }
-                    .opacity(0)
                 }
             } else {
                 rowLabel(forum)
@@ -424,6 +537,13 @@ struct ForumListView: View {
         }
         .themedListRow()
         .contextMenu {
+            Button(action: { forumStore.toggleFavorite(forum) }) {
+                Label(forumStore.isFavorite(forum)
+                      ? LocalizedStringKey("즐겨찾기 해제")
+                      : LocalizedStringKey("즐겨찾기"),
+                      systemImage: forumStore.isFavorite(forum)
+                      ? "star.slash" : "star")
+            }
             Button(action: { startEditing(forum) }) {
                 Label("게시판 편집", systemImage: "pencil")
             }
@@ -444,27 +564,42 @@ struct ForumListView: View {
             } label: {
                 Label("아이콘 선택", systemImage: "photo.on.rectangle")
             }
+            Button(role: .destructive,
+                   action: { forumStore.hide(forum) }) {
+                Label("게시판 숨기기", systemImage: "eye.slash")
+            }
         }
-        .swipeActions(edge: .leading) {
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
             Button(action: { forumStore.toggleFavorite(forum) }) {
                 Label(forumStore.isFavorite(forum) ? LocalizedStringKey("즐겨찾기 해제") : LocalizedStringKey("즐겨찾기"), systemImage: "star")
             }.tint(.yellow)
         }
-        .swipeActions(edge: .trailing) {
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(action: { startEditing(forum) }) {
                 Label("편집", systemImage: "pencil")
             }.tint(.blue)
-            Button(role: .destructive, action: { forumStore.hide(forum) }) {
-                Label("삭제", systemImage: "trash")
-            }
+            // Hiding is reversible (숨긴 게시판 section), so it
+            // is labeled 숨기기, not 삭제.
+            Button(action: { forumStore.hide(forum) }) {
+                Label("숨기기", systemImage: "eye.slash")
+            }.tint(.gray)
         }
     }
 
-    /// Show the cached list immediately when one exists, then fetch fresh
-    /// in the background; a failed refresh keeps the cached list. With
-    /// no cache, fetch as before (loading state, then error on failure).
+    /// Show the cached list immediately when one exists. The
+    /// initial load runs once while this screen is on the stack
+    /// (returning from a post list does not refetch), and a
+    /// cache younger than five minutes is not refreshed on
+    /// re-entry either; pull-to-refresh / 다시 시도 pass
+    /// force and always fetch. With no cache, fetch as before
+    /// (loading state, then error on failure).
     @MainActor
-    private func load() async {
+    private func load(force: Bool = false) async {
+        if !force, hasAttemptedInitialLoad {
+            isLoading = false
+            return
+        }
+        hasAttemptedInitialLoad = true
         // An empty cached entry (stored by an older build whose
         // extraction found nothing) must not count as a list: it
         // showed "게시판을 찾지 못했습니다" while the refresh fetch
@@ -484,7 +619,9 @@ struct ForumListView: View {
             usedFallback = entry.usedFallback
             isLoading = false
             errorMessage = nil
-            await refresh()
+            if force || Date().timeIntervalSince(entry.fetchedAt) > 300 {
+                await refresh()
+            }
         } else {
             isLoading = true
             errorMessage = nil
@@ -493,9 +630,10 @@ struct ForumListView: View {
         }
     }
 
-    /// Fresh fetch (also used by pull-to-refresh). On success the cache
-    /// is replaced; on failure the cached list stays and no error is
-    /// shown, unless there is nothing cached at all.
+    /// Fresh fetch (also used by pull-to-refresh). On success the
+    /// cache is replaced; on failure the cached list stays with
+    /// an inline notice, unless there is nothing cached at all,
+    /// which is the full-screen error.
     @MainActor
     private func refresh() async {
         do {
@@ -505,6 +643,7 @@ struct ForumListView: View {
             forumStore.setCache(result.groups, usedFallback: result.usedFallback, for: community)
             usedFallback = result.usedFallback
             errorMessage = nil
+            refreshNotice = nil
         } catch {
             // DCInside's index fetch is stubbed for some IPs/UAs;
             // the curated grouped list stands in instead of an
@@ -514,9 +653,13 @@ struct ForumListView: View {
                 forumStore.setCache(groups, usedFallback: true, for: community)
                 usedFallback = true
                 errorMessage = nil
+                refreshNotice = nil
                 return
             }
-            if forumStore.cachedEntry(for: community) == nil {
+            if let entry = forumStore.cachedEntry(for: community),
+               !entry.groups.flatMap({ $0.forums }).isEmpty {
+                refreshNotice = String(localized: "새로고침하지 못해 저장된 목록을 보여줍니다.")
+            } else {
                 errorMessage = String(localized: "게시판을 불러오지 못했습니다. 인터넷 연결을 확인하거나, 웹으로 직접 보기를 이용해 주세요.")
                 usedFallback = false
             }
@@ -703,39 +846,69 @@ enum ListDisplaySettings {
 }
 
 /// Navigation row whose trailing 목록 꺾쇠 follows the shared
-/// toggle. The link itself is hidden in the background, since
-/// a plain NavigationLink label always draws its own chevron.
+/// toggle. The link itself carries the label (the system
+/// disclosure indicator is hidden, the custom chevron is
+/// decorative), so VoiceOver gets one labeled row link
+/// instead of static text plus an unlabeled empty link.
+/// Callers may pass an explicit accessibilityLabel/value
+/// (e.g. a post title with meta and 읽음); without one, the
+/// label view's own text is combined by the link.
 struct ListChevronNavigationLink<Destination: View,
                                  Label: View>: View {
     @AppStorage(ListDisplaySettings.showChevronKey)
     private var showChevron = true
     @Environment(\.appTheme) private var theme
     let destination: Destination
+    let accessibilityLabel: String?
+    let accessibilityValue: String?
     let label: Label
 
     init(destination: Destination,
+         accessibilityLabel: String? = nil,
+         accessibilityValue: String? = nil,
          @ViewBuilder label: () -> Label) {
         self.destination = destination
+        self.accessibilityLabel = accessibilityLabel
+        self.accessibilityValue = accessibilityValue
         self.label = label()
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            label
-            Spacer(minLength: 8)
-            if theme.showListChevron ?? showChevron {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+        NavigationLink(destination: destination) {
+            HStack(spacing: 8) {
+                label
+                Spacer(minLength: 8)
+                if theme.showListChevron ?? showChevron {
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
             }
+            .contentShape(Rectangle())
         }
-        .contentShape(Rectangle())
-        .background {
-            NavigationLink(destination: destination) {
-                EmptyView()
-            }
-            .opacity(0)
+        .buttonStyle(.plain)
+        .navigationLinkIndicatorVisibility(.hidden)
+        .modifier(RowLinkAccessibility(label: accessibilityLabel,
+                                       value: accessibilityValue))
+    }
+}
+
+/// Applies an explicit VoiceOver label/value to a row link
+/// only when the caller supplied one; otherwise the link
+/// keeps the label view's combined text.
+private struct RowLinkAccessibility: ViewModifier {
+    let label: String?
+    let value: String?
+    func body(content: Content) -> some View {
+        var view = AnyView(content)
+        if let label {
+            view = AnyView(view.accessibilityLabel(Text(label)))
         }
+        if let value {
+            view = AnyView(view.accessibilityValue(Text(value)))
+        }
+        return view
     }
 }
 

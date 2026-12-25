@@ -67,6 +67,28 @@
         }
       }
     },
+    "%@ 복원": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore %@"
+          }
+        }
+      }
+    },
+    "%@ 아이콘": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ icon"
+          }
+        }
+      }
+    },
     "%@ 열기 (프롬프트 자동 채움)": {
       "extractionState": "manual",
       "localizations": {
@@ -100,6 +122,61 @@
         }
       }
     },
+    "%@ 즐겨찾기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ favorite"
+          }
+        }
+      }
+    },
+    "%@ 테마를 삭제합니다. 이 테마를 쓰는 사이트별 테마 지정도 함께 해제되고, 현재 테마이면 기본 테마로 돌아갑니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the %@ theme. Site assignments using it will be cleared, and if it is current, the default theme will be restored."
+          }
+        }
+      }
+    },
+    "%@ 폰트를 삭제합니다. 이 폰트를 쓰는 테마는 기본 글꼴로 표시됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the %@ font. Themes using it will fall back to the default font."
+          }
+        }
+      }
+    },
+    "%@ 프리셋을 삭제합니다. 테마와 사이트 설정은 삭제되지 않습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the %@ preset. Themes and site configs will not be deleted."
+          }
+        }
+      }
+    },
+    "%@과(와) 적용된 AI 사이트 설정을 삭제합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ and its applied AI site config will be deleted."
+          }
+        }
+      }
+    },
     "%@에 모르는 키: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -118,6 +195,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Disallowed modifier in %@: %@"
+          }
+        }
+      }
+    },
+    "%@을(를) 목록에서 삭제합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ will be deleted from the list."
+          }
+        }
+      }
+    },
+    "%@의 AI 사이트 설정이 삭제되고 기본 파서로 돌아갑니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI site config for %@ will be deleted and the built-in parser restored."
           }
         }
       }
@@ -540,6 +639,17 @@
         }
       }
     },
+    "Commuse를 열지 못했습니다. 다시 시도해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open Commuse. Please try again."
+          }
+        }
+      }
+    },
     "Commuse에서 여는 중…": {
       "extractionState": "manual",
       "localizations": {
@@ -672,6 +782,28 @@
         }
       }
     },
+    "JSON이 미리보기 이후 바뀌었습니다. 다시 미리보기한 뒤 적용하세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The JSON changed after preview. Preview again before applying."
+          }
+        }
+      }
+    },
+    "JSON이 미리보기 이후 바뀌었습니다. 적용하려면 다시 미리보기하세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The JSON changed after preview. Preview again to apply."
+          }
+        }
+      }
+    },
     "Muse가 .commuse.json 파일로 답하면 그 파일을 Commuse로 공유/열어 주세요. commuse://import 링크로 답하면 링크를 탭하면 미리보기가 열립니다. 스크립트(v2) 설정은 파일로만 받을 수 있습니다(링크 불가).": {
       "extractionState": "manual",
       "localizations": {
@@ -744,6 +876,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reader-mode post view"
+          }
+        }
+      }
+    },
+    "Reader 모드가 꺼져 있어 글꼴 설정은 Reader 모드를 켤 때 적용됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reader mode is off, so font settings will apply when you turn Reader mode on."
           }
         }
       }
@@ -1042,6 +1185,17 @@
         }
       }
     },
+    "강조 색상과 배경의 대비가 낮습니다 (4.5:1 미만).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accent and background contrast is low (below 4.5:1)."
+          }
+        }
+      }
+    },
     "강조 테두리": {
       "extractionState": "manual",
       "localizations": {
@@ -1097,6 +1251,17 @@
         }
       }
     },
+    "검색 지우기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear search"
+          }
+        }
+      }
+    },
     "검색 표시": {
       "extractionState": "manual",
       "localizations": {
@@ -1115,6 +1280,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search field"
+          }
+        }
+      }
+    },
+    "검색·필터 초기화": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset search and filter"
           }
         }
       }
@@ -1191,6 +1367,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Forum list display"
+          }
+        }
+      }
+    },
+    "게시판 숨기기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide board"
           }
         }
       }
@@ -1382,6 +1569,17 @@
         }
       }
     },
+    "계정": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account"
+          }
+        }
+      }
+    },
     "계층": {
       "extractionState": "manual",
       "localizations": {
@@ -1431,6 +1629,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Likes"
+          }
+        }
+      }
+    },
+    "공감 %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Likes %lld"
           }
         }
       }
@@ -1529,6 +1738,28 @@
         }
       }
     },
+    "공유된 설정 파일을 가져올 수 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't import the shared config file."
+          }
+        }
+      }
+    },
+    "공유된 설정 파일을 읽을 수 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the shared config file."
+          }
+        }
+      }
+    },
     "공유된 설정 파일을 해독할 수 없습니다.": {
       "extractionState": "manual",
       "localizations": {
@@ -1536,6 +1767,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't decode the shared config file."
+          }
+        }
+      }
+    },
+    "공유된 설정 파일이 올바른 JSON이 아닙니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The shared config file is not valid JSON."
           }
         }
       }
@@ -1569,6 +1811,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notice badge position"
+          }
+        }
+      }
+    },
+    "공지 보기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show notices"
           }
         }
       }
@@ -1689,6 +1942,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weight"
+          }
+        }
+      }
+    },
+    "그래도 적용": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply anyway"
           }
         }
       }
@@ -1824,6 +2088,17 @@
         }
       }
     },
+    "글 본문을 아직 추출하지 않았습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The post body has not been extracted yet."
+          }
+        }
+      }
+    },
     "글 제목": {
       "extractionState": "manual",
       "localizations": {
@@ -1911,6 +2186,17 @@
         }
       }
     },
+    "글을 열면 여기에 기록됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posts you open will be recorded here."
+          }
+        }
+      }
+    },
     "글을 찾지 못했습니다. 로그인이 필요한 게시판일 수 있습니다.": {
       "extractionState": "manual",
       "localizations": {
@@ -1940,6 +2226,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Text size (minimum)"
+          }
+        }
+      }
+    },
+    "글자 크기 상한이 지정되어 있어 시스템 큰 글자 설정을 제한할 수 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A text-size cap is set and may limit the system large-text setting."
           }
         }
       }
@@ -2007,6 +2304,17 @@
         }
       }
     },
+    "기록을 모두 지울까요?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear all history?"
+          }
+        }
+      }
+    },
     "기본": {
       "localizations": {
         "en": {
@@ -2024,6 +2332,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reset to default list"
+          }
+        }
+      }
+    },
+    "기본 목록으로 초기화할까요?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset to the default list?"
           }
         }
       }
@@ -2055,6 +2374,61 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reset to defaults"
+          }
+        }
+      }
+    },
+    "기존 사이트 설정 %lld개를 교체합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces %lld existing site configs."
+          }
+        }
+      }
+    },
+    "기존 사이트에 적용됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to an existing site."
+          }
+        }
+      }
+    },
+    "기존 설정을 교체합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces the existing config."
+          }
+        }
+      }
+    },
+    "기존 커뮤니티 %@에 적용됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to existing community %@."
+          }
+        }
+      }
+    },
+    "기존 커뮤니티 %@의 AI 설정을 교체합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces the AI config of existing community %@."
           }
         }
       }
@@ -2223,6 +2597,28 @@
         }
       }
     },
+    "네트워크가 느리거나 사이트 응답이 없습니다. 계속 기다리거나 다시 시도해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The network is slow or the site is not responding. Keep waiting or try again."
+          }
+        }
+      }
+    },
+    "뉴스": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "News"
+          }
+        }
+      }
+    },
     "다색": {
       "extractionState": "manual",
       "localizations": {
@@ -2241,6 +2637,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Retry"
+          }
+        }
+      }
+    },
+    "다시 캡처": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture again"
           }
         }
       }
@@ -2320,6 +2727,17 @@
         }
       }
     },
+    "대화": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat"
+          }
+        }
+      }
+    },
     "댓글": {
       "extractionState": "manual",
       "localizations": {
@@ -2327,6 +2745,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Comments"
+          }
+        }
+      }
+    },
+    "댓글 %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comments %lld"
           }
         }
       }
@@ -2377,6 +2806,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "More"
+          }
+        }
+      }
+    },
+    "더 불러오기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load more"
           }
         }
       }
@@ -2435,6 +2875,17 @@
         }
       }
     },
+    "뒤로": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        }
+      }
+    },
     "라이트": {
       "localizations": {
         "en": {
@@ -2452,6 +2903,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sign out"
+          }
+        }
+      }
+    },
+    "로그아웃을 시도했지만 로그인 상태로 보입니다. 사이트에서 직접 확인해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logout was attempted, but you still appear signed in. Please check on the site."
+          }
+        }
+      }
+    },
+    "로그아웃할까요?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log out?"
           }
         }
       }
@@ -2478,6 +2951,17 @@
         }
       }
     },
+    "로그인 안 됨": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not signed in"
+          }
+        }
+      }
+    },
     "로그인 후 프롬프트가 자동으로 채워집니다. 전송은 직접 눌러 주세요.": {
       "extractionState": "manual",
       "localizations": {
@@ -2485,6 +2969,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "The prompt is filled automatically after sign-in. Tap send yourself."
+          }
+        }
+      }
+    },
+    "로그인됨": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed in"
           }
         }
       }
@@ -2665,6 +3160,17 @@
         }
       }
     },
+    "메모 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memo %@"
+          }
+        }
+      }
+    },
     "메타": {
       "extractionState": "manual",
       "localizations": {
@@ -2771,6 +3277,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Model"
+          }
+        }
+      }
+    },
+    "모든 게시판이 숨겨져 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All boards are hidden."
+          }
+        }
+      }
+    },
+    "모서리 둥글기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corner radius"
           }
         }
       }
@@ -2894,6 +3422,17 @@
         }
       }
     },
+    "문제가 있어도 미리보기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview despite problems"
+          }
+        }
+      }
+    },
     "물음표": {
       "extractionState": "manual",
       "localizations": {
@@ -2949,6 +3488,17 @@
         }
       }
     },
+    "미리보기 다시 시도": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry preview"
+          }
+        }
+      }
+    },
     "미리보기 스킨": {
       "extractionState": "manual",
       "localizations": {
@@ -2982,6 +3532,28 @@
         }
       }
     },
+    "미리보기 중에는 테마 변경이 잠겨 있습니다. 미리보기를 종료한 뒤 변경하세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theme changes are locked during preview. End the preview before making changes."
+          }
+        }
+      }
+    },
+    "미리보기 중에는 프리셋 변경이 잠겨 있습니다. 미리보기를 종료한 뒤 변경하세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preset changes are locked during preview. End the preview before making changes."
+          }
+        }
+      }
+    },
     "미리보기 프리셋": {
       "extractionState": "manual",
       "localizations": {
@@ -3004,6 +3576,17 @@
         }
       }
     },
+    "미리보기를 교체할까요?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the preview?"
+          }
+        }
+      }
+    },
     "바꾸지 않음": {
       "extractionState": "manual",
       "localizations": {
@@ -3011,6 +3594,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Don't change"
+          }
+        }
+      }
+    },
+    "방문 기록과 글 목록의 읽음 표시가 모두 삭제됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visit history and read marks in post lists will all be deleted."
           }
         }
       }
@@ -3363,6 +3957,17 @@
         }
       }
     },
+    "복원": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore"
+          }
+        }
+      }
+    },
     "복제해서 편집": {
       "localizations": {
         "en": {
@@ -3395,6 +4000,17 @@
         }
       }
     },
+    "본문 이미지 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Body image %@"
+          }
+        }
+      }
+    },
     "본문 이미지 추출 중…": {
       "extractionState": "manual",
       "localizations": {
@@ -3417,6 +4033,17 @@
         }
       }
     },
+    "본문 이미지를 아직 추출하지 않았습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Body images have not been extracted yet."
+          }
+        }
+      }
+    },
     "본문 이미지를 찾지 못했습니다.": {
       "extractionState": "manual",
       "localizations": {
@@ -3428,6 +4055,28 @@
         }
       }
     },
+    "본문 추출": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extract body"
+          }
+        }
+      }
+    },
+    "본문 포함이 꺼져 있어 추출하지 않습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Body inclusion is off, so it will not be extracted."
+          }
+        }
+      }
+    },
     "본문을 추출하지 못해 제목과 URL만 보냅니다.": {
       "extractionState": "manual",
       "localizations": {
@@ -3435,6 +4084,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could not extract the body; sending title and URL only."
+          }
+        }
+      }
+    },
+    "북마크": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmark"
           }
         }
       }
@@ -3483,6 +4143,17 @@
         }
       }
     },
+    "불러온 글이 모두 공지라 숨겨졌습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All loaded posts are notices and are hidden."
+          }
+        }
+      }
+    },
     "불투명도": {
       "extractionState": "manual",
       "localizations": {
@@ -3490,6 +4161,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opacity"
+          }
+        }
+      }
+    },
+    "비교 페이지로 돌아가기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to compared page"
           }
         }
       }
@@ -3582,6 +4264,17 @@
         }
       }
     },
+    "사용자 사이트, 즐겨찾기, 순서와 AI 사이트 설정이 삭제되고 기본 커뮤니티 목록으로 돌아갑니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom sites, favorites, order, and AI site configs will be deleted and the default community list restored."
+          }
+        }
+      }
+    },
     "사용자 지정": {
       "extractionState": "manual",
       "localizations": {
@@ -3611,6 +4304,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Include custom CSS"
+          }
+        }
+      }
+    },
+    "사용자 지정 CSS를 지울까요?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear custom CSS?"
           }
         }
       }
@@ -3724,6 +4428,17 @@
         }
       }
     },
+    "사이트 설정 %lld개 적용 · 스킨 %lld개 저장 · 프리셋 %lld개 저장": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applied %lld site configs · Saved %lld skins · Saved %lld presets"
+          }
+        }
+      }
+    },
     "사이트 설정 가져오기": {
       "extractionState": "manual",
       "localizations": {
@@ -3742,6 +4457,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose site configs"
+          }
+        }
+      }
+    },
+    "사이트 설정 확인 중… 확인이 끝나면 적용할 수 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking site configs… You can apply when checking finishes."
           }
         }
       }
@@ -3900,6 +4626,17 @@
         }
       }
     },
+    "사이트를 추가하지 못했습니다. 주소가 이미 있거나 올바르지 않은지 확인해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't add the site. Check whether the address already exists or is invalid."
+          }
+        }
+      }
+    },
     "사이트별 스킨(테마)": {
       "extractionState": "manual",
       "localizations": {
@@ -3917,6 +4654,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Per-site themes"
+          }
+        }
+      }
+    },
+    "사이트별 테마 지정 %lld개를 해제합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clears %lld site theme assignments."
           }
         }
       }
@@ -3943,6 +4691,28 @@
         }
       }
     },
+    "삭제한 폰트는 앱을 다시 시작하면 완전히 사라집니다. 폰트 파일은 이 기기에만 저장됩니다. 테마 파일을 내보내면 참조하는 가져온 폰트가 파일에 포함될 수 있으니, 공유 권한이 있는 폰트만 내보내세요. 링크 공유에는 폰트 파일이 포함되지 않습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A deleted font disappears completely after restarting the app. Font files are stored only on this device. Exporting a theme file may include referenced imported fonts, so export only fonts you have permission to share. Link sharing does not include font files."
+          }
+        }
+      }
+    },
+    "새 미리보기로 교체": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace with new preview"
+          }
+        }
+      }
+    },
     "새 사이트": {
       "extractionState": "manual",
       "localizations": {
@@ -3950,6 +4720,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "New site"
+          }
+        }
+      }
+    },
+    "새 사이트로 추가됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added as a new site."
+          }
+        }
+      }
+    },
+    "새 커뮤니티로 추가됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added as a new community."
           }
         }
       }
@@ -4014,6 +4806,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reload"
+          }
+        }
+      }
+    },
+    "새로고침하지 못해 기존 목록을 보여줍니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't refresh, so the existing list is shown."
+          }
+        }
+      }
+    },
+    "새로고침하지 못해 저장된 목록을 보여줍니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't refresh, so the saved list is shown."
           }
         }
       }
@@ -4090,6 +4904,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apply selected"
+          }
+        }
+      }
+    },
+    "선택한 스킨을 지금 적용했습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applied the selected skin now."
+          }
+        }
+      }
+    },
+    "선택한 프리셋을 지금 적용했습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applied the selected preset now."
           }
         }
       }
@@ -4224,6 +5060,28 @@
         }
       }
     },
+    "설정 호스트 %@가 이 커뮤니티 호스트 %@와 다릅니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Config host %@ differs from this community host %@."
+          }
+        }
+      }
+    },
+    "설정 호스트 %@가 이 커뮤니티 호스트 %@와 다릅니다. 다른 사이트의 설정이면 게시판과 글을 잘못 읽을 수 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Config host %@ differs from this community host %@. A config for another site may read boards and posts incorrectly."
+          }
+        }
+      }
+    },
     "설정을 가져오지 못했습니다": {
       "extractionState": "manual",
       "localizations": {
@@ -4308,6 +5166,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hide"
+          }
+        }
+      }
+    },
+    "숨긴 게시판": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden boards"
           }
         }
       }
@@ -4417,6 +5286,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Script error: %@"
+          }
+        }
+      }
+    },
+    "스크립트 포함": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes script"
           }
         }
       }
@@ -4615,6 +5495,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Style"
+          }
+        }
+      }
+    },
+    "스포츠": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sports"
           }
         }
       }
@@ -4894,6 +5785,17 @@
         }
       }
     },
+    "앞으로": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward"
+          }
+        }
+      }
+    },
     "앱 안 웹뷰로 ChatGPT를 열고 분석 요청을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 답에 설정 JSON이 나타나면 자동으로 감지해 미리보기를 제안합니다. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 이메일 로그인이나 프롬프트 복사를 이용해 주세요.": {
       "extractionState": "manual",
       "localizations": {
@@ -4938,6 +5840,17 @@
         }
       }
     },
+    "앱 안 웹뷰로 열고 요청을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 답에 테마 JSON이 나타나면 자동으로 감지합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens in the in-app web view and fills the request into the input. Press send yourself. Theme JSON in the reply is detected automatically."
+          }
+        }
+      }
+    },
     "앱 크롬": {
       "extractionState": "manual",
       "localizations": {
@@ -4967,6 +5880,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Language"
+          }
+        }
+      }
+    },
+    "얼굴": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face"
           }
         }
       }
@@ -5103,6 +6027,17 @@
         }
       }
     },
+    "올바른 사이트 주소를 입력해 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid site address."
+          }
+        }
+      }
+    },
     "완료": {
       "extractionState": "manual",
       "localizations": {
@@ -5179,12 +6114,34 @@
         }
       }
     },
+    "웹 화면 캡처 중…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capturing web page…"
+          }
+        }
+      }
+    },
     "웹 화면 캡처 포함": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Include web snapshot"
+          }
+        }
+      }
+    },
+    "웹 화면을 캡처하지 못했습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't capture the web page."
           }
         }
       }
@@ -5365,6 +6322,17 @@
         }
       }
     },
+    "이 미리보기는 이전 JSON 기준입니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This preview is based on the previous JSON."
+          }
+        }
+      }
+    },
     "이 빌드에는 Private Cloud Compute 권한이 포함되지 않아 클라우드 모델을 사용할 수 없습니다. 온디바이스 Apple Intelligence(v1)나 다른 제공자를 이용해 주세요.": {
       "extractionState": "manual",
       "localizations": {
@@ -5372,6 +6340,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "This build does not include the Private Cloud Compute entitlement, so the cloud model can't be used. Please use on-device Apple Intelligence (v1) or another provider."
+          }
+        }
+      }
+    },
+    "이 사이트의 로그인 정보와 웹 데이터가 이 기기에서 지워집니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This site's sign-in information and web data will be erased from this device."
           }
         }
       }
@@ -5431,6 +6410,17 @@
         }
       }
     },
+    "이미 목록에 있는 사이트입니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This site is already in the list."
+          }
+        }
+      }
+    },
     "이미지 %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -5453,6 +6443,17 @@
         }
       }
     },
+    "이미지 추출": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extract images"
+          }
+        }
+      }
+    },
     "이미지 텍스트 읽기": {
       "extractionState": "manual",
       "localizations": {
@@ -5460,6 +6461,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Read text in images"
+          }
+        }
+      }
+    },
+    "이미지 포함이 꺼져 있어 추출하지 않습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image inclusion is off, so they will not be extracted."
           }
         }
       }
@@ -5519,6 +6531,28 @@
         }
       }
     },
+    "일부 요소를 반투명하게 만드는 스타일이 포함되어 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes styles that make some elements translucent."
+          }
+        }
+      }
+    },
+    "일부 화면 요소를 숨기는 스타일이 포함되어 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes styles that hide some screen elements."
+          }
+        }
+      }
+    },
     "읽을 수 있는 텍스트가 없습니다.": {
       "extractionState": "manual",
       "localizations": {
@@ -5530,6 +6564,39 @@
         }
       }
     },
+    "읽음": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read"
+          }
+        }
+      }
+    },
+    "입력란에 이미 내용이 있습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The input already has content"
+          }
+        }
+      }
+    },
+    "입력란에 이미 내용이 있어 자동으로 채우지 않았습니다. 프롬프트 채우기를 누르면 교체 여부를 확인합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The input already has content, so it was not filled automatically. Tap Fill prompt to confirm replacing it."
+          }
+        }
+      }
+    },
     "입력란을 찾지 못했습니다. 로그인 상태인지 확인하거나, 프롬프트 복사로 붙여넣어 주세요.": {
       "extractionState": "manual",
       "localizations": {
@@ -5537,6 +6604,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't find the composer. Check that you're signed in, or copy the prompt and paste it."
+          }
+        }
+      }
+    },
+    "입력란의 현재 내용을 프롬프트로 바꿀까요?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the current input with the prompt?"
+          }
+        }
+      }
+    },
+    "입력한 CSS가 모두 삭제됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All entered CSS will be deleted."
           }
         }
       }
@@ -5858,6 +6947,17 @@
         }
       }
     },
+    "제외한 항목 %lld개는 가져오지 않았습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld excluded items were not imported."
+          }
+        }
+      }
+    },
     "조회": {
       "extractionState": "manual",
       "localizations": {
@@ -5865,6 +6965,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Views"
+          }
+        }
+      }
+    },
+    "조회 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Views %@"
           }
         }
       }
@@ -6051,6 +7162,17 @@
         }
       }
     },
+    "즐겨찾기 아닌 목록에 검색 결과가 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are search results in the non-favorites list."
+          }
+        }
+      }
+    },
     "즐겨찾기 해제": {
       "extractionState": "manual",
       "localizations": {
@@ -6072,6 +7194,17 @@
         }
       }
     },
+    "즐겨찾기한 커뮤니티가 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No favorite communities."
+          }
+        }
+      }
+    },
     "지구본": {
       "extractionState": "manual",
       "localizations": {
@@ -6079,6 +7212,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Globe"
+          }
+        }
+      }
+    },
+    "지금 보고 있는 미리보기나 가져오기 요약을 버리고 새 항목을 미리봅니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard the current preview or import summary and preview the new item."
           }
         }
       }
@@ -6222,6 +7366,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Book"
+          }
+        }
+      }
+    },
+    "첨부 이미지 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attached image %@"
           }
         }
       }
@@ -6433,6 +7588,17 @@
         }
       }
     },
+    "커뮤니티 필터: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Community filter: %@"
+          }
+        }
+      }
+    },
     "커뮤니티 행 레이아웃": {
       "extractionState": "manual",
       "localizations": {
@@ -6440,6 +7606,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Community row layout"
+          }
+        }
+      }
+    },
+    "커뮤니티가 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No communities."
+          }
+        }
+      }
+    },
+    "커뮤니티를 삭제할까요?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete community?"
           }
         }
       }
@@ -6510,6 +7698,17 @@
         }
       }
     },
+    "컨트롤 크기가 가장 작게 지정되어 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control size is set to the smallest option."
+          }
+        }
+      }
+    },
     "컴포넌트 스타일": {
       "extractionState": "manual",
       "localizations": {
@@ -6517,6 +7716,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Component styles"
+          }
+        }
+      }
+    },
+    "컴퓨터": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computer"
           }
         }
       }
@@ -6597,6 +7807,17 @@
         }
       }
     },
+    "태그": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag"
+          }
+        }
+      }
+    },
     "탭 바": {
       "extractionState": "manual",
       "localizations": {
@@ -6626,6 +7847,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tab bar visibility"
+          }
+        }
+      }
+    },
+    "탭 바나 툴바를 숨기는 테마입니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This theme hides the tab bar or toolbar."
           }
         }
       }
@@ -6779,6 +8011,17 @@
         }
       }
     },
+    "테마 작업": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theme actions"
+          }
+        }
+      }
+    },
     "테마 지정": {
       "extractionState": "manual",
       "localizations": {
@@ -6786,6 +8029,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Set by theme"
+          }
+        }
+      }
+    },
+    "테마 지정 값은 현재 테마에서 이 설정보다 우선합니다. 테마 CSS는 사용자 지정 CSS 뒤에 적용되어 겹치는 규칙을 덮을 수 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theme-specified values take precedence over these settings in the current theme. Theme CSS is applied after custom CSS and can override overlapping rules."
+          }
+        }
+      }
+    },
+    "테마 지정 항목은 테마에서 정한 값을 사용합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theme-specified items use the values set by the theme."
           }
         }
       }
@@ -6873,6 +8138,28 @@
         }
       }
     },
+    "테마를 삭제할까요?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete theme?"
+          }
+        }
+      }
+    },
+    "테마에서 공지 숨기기가 켜져 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide notices is turned on by the theme."
+          }
+        }
+      }
+    },
     "텍스트": {
       "extractionState": "manual",
       "localizations": {
@@ -6912,6 +8199,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Text field"
+          }
+        }
+      }
+    },
+    "텍스트와 배경의 대비가 낮습니다 (4.5:1 미만).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text and background contrast is low (below 4.5:1)."
           }
         }
       }
@@ -6966,6 +8264,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Import from file (.json)"
+          }
+        }
+      }
+    },
+    "파일을 가져왔습니다. 적용하려면 미리보기를 실행하세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File imported. Run preview to apply."
           }
         }
       }
@@ -7047,6 +8356,39 @@
         }
       }
     },
+    "페이지가 아직 불러와지고 있습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The page is still loading"
+          }
+        }
+      }
+    },
+    "페이지를 불러오지 못했습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the page"
+          }
+        }
+      }
+    },
+    "페이지를 불러오지 못했습니다. 다시 시도하거나 프롬프트 복사로 붙여넣어 주세요.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the page. Try again or copy the prompt and paste it."
+          }
+        }
+      }
+    },
     "페이지를 불러오지 못했습니다: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -7087,6 +8429,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Include"
+          }
+        }
+      }
+    },
+    "폰트 %lld개를 가져왔습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported %lld fonts."
+          }
+        }
+      }
+    },
+    "폰트 가져오기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Font import"
           }
         }
       }
@@ -7146,6 +8510,17 @@
         }
       }
     },
+    "폰트 파일이 너무 큽니다. 최대 8MB까지 가져올 수 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The font file is too large. Fonts up to 8 MB can be imported."
+          }
+        }
+      }
+    },
     "폰트 파일이 테마에 포함되어 있어 가져오면 이 기기에 설치됩니다.": {
       "extractionState": "manual",
       "localizations": {
@@ -7164,6 +8539,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could not import the font"
+          }
+        }
+      }
+    },
+    "폰트를 등록하지 못했습니다. 기존 폰트는 그대로 유지됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't register the font. Existing fonts are unchanged."
+          }
+        }
+      }
+    },
+    "폰트를 삭제할까요?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete font?"
           }
         }
       }
@@ -7223,6 +8620,17 @@
         }
       }
     },
+    "표시할 커뮤니티가 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No communities to show."
+          }
+        }
+      }
+    },
     "푸터": {
       "extractionState": "manual",
       "localizations": {
@@ -7267,6 +8675,17 @@
         }
       }
     },
+    "프롬프트로 교체": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace with prompt"
+          }
+        }
+      }
+    },
     "프롬프트를 채웠습니다. 내용을 확인하고 전송을 눌러 주세요.": {
       "extractionState": "manual",
       "localizations": {
@@ -7307,6 +8726,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld presets"
+          }
+        }
+      }
+    },
+    "프리셋 때문에 함께 저장됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved together because of the preset."
           }
         }
       }
@@ -7362,6 +8792,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edit preset"
+          }
+        }
+      }
+    },
+    "프리셋을 삭제할까요?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete preset?"
           }
         }
       }
@@ -7649,6 +9090,39 @@
         }
       }
     },
+    "현재 AI 설정을 삭제할까요?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the current AI config?"
+          }
+        }
+      }
+    },
+    "현재 마스터 테마를 교체합니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces the current master theme."
+          }
+        }
+      }
+    },
+    "현재 미리보기 유지": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep current preview"
+          }
+        }
+      }
+    },
     "현재 상태로 프리셋 만들기": {
       "extractionState": "manual",
       "localizations": {
@@ -7656,6 +9130,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Create preset from current state"
+          }
+        }
+      }
+    },
+    "현재 웹 URL: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current web URL: %@"
           }
         }
       }
@@ -7700,6 +9185,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saves the current theme plus list, post, and reader customization settings as a new theme and applies it right away."
+          }
+        }
+      }
+    },
+    "현재 테마의 리더 CSS가 이 CSS 뒤에 적용되어 겹치는 규칙을 덮을 수 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current theme reader CSS is applied after this CSS and can override overlapping rules."
+          }
+        }
+      }
+    },
+    "호스트가 다른 설정을 적용할까요?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply a config for a different host?"
           }
         }
       }
@@ -7787,6 +9294,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Faded"
+          }
+        }
+      }
+    },
+    "흐림(blur) 효과가 포함되어 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes a blur effect."
           }
         }
       }

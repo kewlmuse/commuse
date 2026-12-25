@@ -146,28 +146,75 @@ enum CustomFontStore {
         let ext = (fileName as NSString)
             .pathExtension.lowercased()
         guard supportedExtensions.contains(ext),
-              data.count <= maxImportBytes,
               hasFontMagic(data) else {
             throw FontImportError.unsupported
         }
+        guard data.count <= maxImportBytes else {
+            throw FontImportError.tooLarge
+        }
         try FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: true)
+        // Validate from a temporary file first, then move
+        // into a content-addressed name. A corrupt re-import
+        // can never overwrite the library font it replaces.
         let safeName = sanitizedFileName(fileName)
+        let stem = (safeName as NSString)
+            .deletingPathExtension
+        var hash: UInt64 = 14695981039346656037
+        for byte in data {
+            hash ^= UInt64(byte)
+            hash &*= 1099511628211
+        }
+        let storedName = "\(stem)-\(data.count)-"
+            + String(hash, radix: 16) + ".\(ext)"
         let destination = directory
-            .appendingPathComponent(safeName)
-        try data.write(to: destination, options: .atomic)
-        let faces = faces(in: destination, fileName: safeName)
+            .appendingPathComponent(storedName)
+        let temporary = directory.appendingPathComponent(
+            ".import-\(UUID().uuidString).\(ext)")
+        defer {
+            try? FileManager.default.removeItem(
+                at: temporary)
+        }
+        try data.write(to: temporary, options: .atomic)
+        let faces = faces(in: temporary,
+                          fileName: storedName)
         guard !faces.isEmpty else {
-            try? FileManager.default.removeItem(at: destination)
             throw FontImportError.unreadable
         }
-        register(fileName: safeName)
+        let alreadyStored = FileManager.default.fileExists(
+            atPath: destination.path)
+        if !alreadyStored {
+            try FileManager.default.moveItem(
+                at: temporary, to: destination)
+        }
+        guard register(fileName: storedName) else {
+            if !alreadyStored,
+               !importedFonts().contains(where: {
+                   $0.fileName == storedName
+               }) {
+                try? FileManager.default.removeItem(
+                    at: destination)
+            }
+            throw FontImportError.registrationFailed
+        }
         var fonts = importedFonts()
+        let replacedFiles = Set(fonts.filter { old in
+            faces.contains { $0.name == old.name }
+        }.map(\.fileName))
         for face in faces {
             fonts.removeAll { $0.name == face.name }
             fonts.append(face)
         }
         saveMetadata(fonts)
+        // Clean files no face references after replacement.
+        for file in replacedFiles
+        where !fonts.contains(where: {
+            $0.fileName == file
+        }) {
+            try? FileManager.default.removeItem(
+                at: directory.appendingPathComponent(file))
+            registeredFiles.remove(file)
+        }
         return faces
     }
 
@@ -574,15 +621,23 @@ enum CustomFontStore {
 
     enum FontImportError: LocalizedError {
         case unsupported
+        case tooLarge
         case unreadable
+        case registrationFailed
         var errorDescription: String? {
             switch self {
             case .unsupported:
                 return String(localized:
                     "지원하지 않는 폰트 파일입니다. TTF, OTF, TTC 파일만 가져올 수 있습니다.")
+            case .tooLarge:
+                return String(localized:
+                    "폰트 파일이 너무 큽니다. 최대 8MB까지 가져올 수 있습니다.")
             case .unreadable:
                 return String(localized:
                     "폰트 파일을 읽을 수 없습니다.")
+            case .registrationFailed:
+                return String(localized:
+                    "폰트를 등록하지 못했습니다. 기존 폰트는 그대로 유지됩니다.")
             }
         }
     }
@@ -634,6 +689,7 @@ private struct CustomFontPickerSheet: View {
     @State private var query = ""
     @State private var showImporter = false
     @State private var importError: String?
+    @State private var importMessage: String?
     @State private var refreshTick = 0
 
     private var imported: [ImportedFont] {
@@ -660,9 +716,18 @@ private struct CustomFontPickerSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    row(name: nil,
-                        title: String(localized: "기본"))
+                if query.isEmpty {
+                    Section {
+                        row(name: nil,
+                            title: String(localized: "기본"))
+                    }
+                }
+                if !query.isEmpty, imported.isEmpty,
+                   system.isEmpty {
+                    Section {
+                        Text("검색 결과가 없습니다.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 if !imported.isEmpty {
                     Section("가져온 폰트") {
@@ -713,6 +778,19 @@ private struct CustomFontPickerSheet: View {
             } message: {
                 Text(LocalizedStringKey(importError ?? ""))
             }
+            .alert("폰트 가져오기",
+                   isPresented: Binding(
+                       get: { importMessage != nil },
+                       set: { if !$0 {
+                           importMessage = nil
+                       } })) {
+                Button("확인", role: .cancel) {
+                    importMessage = nil
+                }
+            } message: {
+                Text(LocalizedStringKey(
+                    importMessage ?? ""))
+            }
         }
     }
 
@@ -756,6 +834,8 @@ private struct CustomFontPickerSheet: View {
         switch result {
         case .success(let urls):
             var first: ImportedFont?
+            var importedCount = 0
+            var errors: [String] = []
             for url in urls {
                 let scoped = url
                     .startAccessingSecurityScopedResource()
@@ -767,14 +847,23 @@ private struct CustomFontPickerSheet: View {
                 do {
                     let faces = try CustomFontStore
                         .importFont(from: url)
+                    importedCount += faces.count
                     if first == nil { first = faces.first }
                 } catch {
-                    importError = error.localizedDescription
+                    errors.append(
+                        error.localizedDescription)
                 }
             }
             refreshTick += 1
             if let first {
                 selection = first.name
+            }
+            if !errors.isEmpty {
+                importError = errors.joined(
+                    separator: "\n")
+            } else if importedCount > 0 {
+                importMessage = String(localized:
+                    "폰트 \(importedCount)개를 가져왔습니다.")
             }
         case .failure(let error):
             importError = error.localizedDescription
@@ -790,6 +879,8 @@ private struct CustomFontPickerSheet: View {
 struct CustomFontLibraryView: View {
     @State private var showImporter = false
     @State private var importError: String?
+    @State private var importMessage: String?
+    @State private var pendingDelete: ImportedFont?
     @State private var refreshTick = 0
 
     private var fonts: [ImportedFont] {
@@ -810,10 +901,10 @@ struct CustomFontLibraryView: View {
                     }
                 }
                 .onDelete { offsets in
-                    for index in offsets {
-                        CustomFontStore.remove(fonts[index])
-                    }
-                    refreshTick += 1
+                    // Confirm first: themes may reference
+                    // this font by name.
+                    pendingDelete = offsets.first
+                        .map { fonts[$0] }
                 }
                 if fonts.isEmpty {
                     Text("가져온 폰트가 없습니다. TTF, OTF, TTC 파일을 가져오면 테마와 리더 모드에서 쓸 수 있습니다.")
@@ -821,7 +912,7 @@ struct CustomFontLibraryView: View {
                         .foregroundStyle(.secondary)
                 }
             } footer: {
-                Text("폰트 파일은 이 기기에만 저장됩니다. 테마 파일을 내보내면 참조하는 가져온 폰트가 파일에 포함될 수 있으니, 공유 권한이 있는 폰트만 내보내세요. 링크 공유에는 폰트 파일이 포함되지 않습니다.")
+                Text("삭제한 폰트는 앱을 다시 시작하면 완전히 사라집니다. 폰트 파일은 이 기기에만 저장됩니다. 테마 파일을 내보내면 참조하는 가져온 폰트가 파일에 포함될 수 있으니, 공유 권한이 있는 폰트만 내보내세요. 링크 공유에는 폰트 파일이 포함되지 않습니다.")
             }
             Section {
                 Button {
@@ -840,6 +931,8 @@ struct CustomFontLibraryView: View {
             allowsMultipleSelection: true) { result in
             switch result {
                 case .success(let urls):
+                var importedCount = 0
+                var errors: [String] = []
                 for url in urls {
                     let scoped = url
                         .startAccessingSecurityScopedResource()
@@ -849,14 +942,21 @@ struct CustomFontLibraryView: View {
                         }
                     }
                     do {
-                        _ = try CustomFontStore
-                            .importFont(from: url)
+                        importedCount += try CustomFontStore
+                            .importFont(from: url).count
                     } catch {
-                        importError =
-                            error.localizedDescription
+                        errors.append(
+                            error.localizedDescription)
                     }
                 }
                 refreshTick += 1
+                if !errors.isEmpty {
+                    importError = errors.joined(
+                        separator: "\n")
+                } else if importedCount > 0 {
+                    importMessage = String(localized:
+                        "폰트 \(importedCount)개를 가져왔습니다.")
+                }
             case .failure(let error):
                 importError = error.localizedDescription
             }
@@ -870,6 +970,36 @@ struct CustomFontLibraryView: View {
             }
         } message: {
             Text(LocalizedStringKey(importError ?? ""))
+        }
+        .alert("폰트 가져오기",
+               isPresented: Binding(
+                   get: { importMessage != nil },
+                   set: { if !$0 {
+                       importMessage = nil
+                   } })) {
+            Button("확인", role: .cancel) {
+                importMessage = nil
+            }
+        } message: {
+            Text(LocalizedStringKey(importMessage ?? ""))
+        }
+        .confirmationDialog(
+            "폰트를 삭제할까요?",
+            isPresented: Binding(
+                get: { pendingDelete != nil },
+                set: { if !$0 { pendingDelete = nil } }),
+            titleVisibility: .visible,
+            presenting: pendingDelete) { font in
+            Button("삭제", role: .destructive) {
+                CustomFontStore.remove(font)
+                pendingDelete = nil
+                refreshTick += 1
+            }
+            Button("취소", role: .cancel) {
+                pendingDelete = nil
+            }
+        } message: { font in
+            Text("\(font.displayName) 폰트를 삭제합니다. 이 폰트를 쓰는 테마는 기본 글꼴로 표시됩니다.")
         }
     }
 }

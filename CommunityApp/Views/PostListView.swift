@@ -9,6 +9,11 @@ struct PostListView: View {
     @State private var posts: [Post]
     @State private var isLoading: Bool
     @State private var errorMessage: String?
+    /// Inline note when a refresh failed but existing rows are
+    /// still shown (the full-screen error is only for an empty
+    /// list), so good rows are never discarded by a failure.
+    @State private var refreshError: String?
+    @State private var isRefreshing = false
     // Pagination state: page 1 is loaded by load(); loadMore() fetches
     // the next page and appends it, until a page yields no new posts.
     @State private var page = 1
@@ -83,44 +88,100 @@ struct PostListView: View {
 
     var body: some View {
         Group {
-            if isLoading {
+            if isLoading && posts.isEmpty {
                 PostSkeletonList()
-            } else if let errorMessage {
-                VStack(spacing: 12) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.largeTitle)
-                        .foregroundStyle(.secondary)
-                    Text(errorMessage)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
-                    Button("다시 시도") { Task { await load() } }
-                        .themedProminentButtonStyle()
-                    NavigationLink(destination: CommunityWebView(title: forum.name, urlString: forum.url)) {
-                        Label("게시판 웹으로 보기", systemImage: "globe")
+            } else if let errorMessage, posts.isEmpty {
+                List {
+                    Section {
+                        VStack(spacing: 12) {
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.largeTitle)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                            Text(errorMessage)
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(.secondary)
+                            Button("다시 시도") { Task { await load() } }
+                                .themedProminentButtonStyle()
+                            NavigationLink(destination: CommunityWebView(title: forum.name, urlString: forum.url)) {
+                                Label("게시판 웹으로 보기", systemImage: "globe")
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
                     }
                 }
-                .padding()
+                .refreshable { await load() }
             } else if posts.isEmpty {
-                VStack(spacing: 12) {
-                    Text("글을 찾지 못했습니다. 로그인이 필요한 게시판일 수 있습니다.")
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
-                    NavigationLink(destination: CommunityWebView(title: forum.name, urlString: forum.url)) {
-                        Label("게시판 웹으로 보기", systemImage: "globe")
+                List {
+                    Section {
+                        VStack(spacing: 12) {
+                            Text("글을 찾지 못했습니다. 로그인이 필요한 게시판일 수 있습니다.")
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(.secondary)
+                            Button("다시 시도") { Task { await load() } }
+                                .themedProminentButtonStyle()
+                            NavigationLink(destination: CommunityWebView(title: forum.name, urlString: forum.url)) {
+                                Label("게시판 웹으로 보기", systemImage: "globe")
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
                     }
                 }
-                .padding()
+                .refreshable { await load() }
             } else {
                 List {
+                    if let refreshError {
+                        Section {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Label(refreshError,
+                                      systemImage: "exclamationmark.triangle")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button("다시 시도") {
+                                    Task { await load(preservingExisting: true) }
+                                }
+                                .font(.footnote)
+                            }
+                        }
+                    }
+                    if visiblePosts.isEmpty {
+                        // Every loaded post is a notice and
+                        // 공지 숨기기 is on: explain instead of
+                        // showing a blank list, and offer the
+                        // way out plus the next page (there is
+                        // no last row to trigger infinite scroll).
+                        Section {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("불러온 글이 모두 공지라 숨겨졌습니다.")
+                                    .foregroundStyle(.secondary)
+                                if theme.hideNotices == true {
+                                    Text("테마에서 공지 숨기기가 켜져 있습니다.")
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                } else {
+                                    Button("공지 보기") { hideNotices = false }
+                                        .buttonStyle(.bordered)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
                     ForEach(visiblePosts) { post in
                         // 목록 꺾쇠 follows the shared list toggle;
-                        // the link lives in the background so the
-                        // system chevron never draws on its own.
-                        ListChevronNavigationLink(destination: CommunityWebView(title: post.title, urlString: post.url, readerMode: true, readerHideSelectors: forum.siteConfig?.readerHideSelectors ?? []).onAppear { markVisited(post) }) {
+                        // the link carries title + meta (+ 읽음
+                        // as its value) for VoiceOver.
+                        ListChevronNavigationLink(
+                            destination: CommunityWebView(title: post.title, urlString: post.url, readerMode: true, readerHideSelectors: forum.siteConfig?.readerHideSelectors ?? []).onAppear { markVisited(post) },
+                            accessibilityLabel: postAccessibilityLabel(post),
+                            accessibilityValue: visited.contains(post.url)
+                                ? String(localized: "읽음") : nil) {
                             postRow(post)
                         }
                         .themedListRow()
-                        .opacity(visited.contains(post.url) ? 0.45 : 1)
+                        .opacity(visited.contains(post.url) ? 0.65 : 1)
                         .onAppear {
                             // Last row coming on screen = user scrolled to
                             // the bottom: fetch the next page.
@@ -130,7 +191,9 @@ struct PostListView: View {
                         }
                     }
                     // Infinite-scroll footer: loading spinner, a retry
-                    // row on failure, or the end-of-list note.
+                    // row on failure, a manual 더 불러오기 (the way
+                    // forward when no row can trigger the next page,
+                    // e.g. all notices hidden), or the end note.
                     Section {
                         if isLoadingMore {
                             HStack(spacing: 8) {
@@ -147,14 +210,19 @@ struct PostListView: View {
                                 Button("다시 시도") { Task { await loadMore() } }
                                     .buttonStyle(.bordered)
                             }
-                        } else if !hasMore {
+                        } else if hasMore {
+                            Button("더 불러오기") {
+                                Task { await loadMore() }
+                            }
+                            .buttonStyle(.bordered)
+                        } else {
                             Text("더 이상 글이 없습니다")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
                     }
                 }
-                .refreshable { await load() }
+                .refreshable { await load(preservingExisting: true) }
             }
         }
         // themedList must sit INSIDE siteTheme so it reads the
@@ -218,9 +286,46 @@ struct PostListView: View {
             // page 1. An empty list (first load failed or found no
             // posts) still loads, so retry is never blocked.
             // Pull-to-refresh remains the manual reload path.
+            // Signed-in check runs alongside the load so the
+            // 글쓰기 button does not pop in late and shift the
+            // toolbar after the list appears.
+            async let signedInCheck = SiteAuth.isSignedIn(urlString: forum.url)
             if previewPosts == nil, posts.isEmpty { await load() }
-            signedIn = await SiteAuth.isSignedIn(urlString: forum.url)
+            signedIn = await signedInCheck
         }
+    }
+
+    /// VoiceOver label for a post row: title plus the meta the
+    /// row shows (respecting the same toggles), with counts
+    /// named (조회/공감/댓글) instead of bare numbers. 읽음 is
+    /// the link's accessibility value, 공지 is spoken here.
+    private func postAccessibilityLabel(_ post: Post) -> String {
+        var parts: [String] = []
+        if post.isNotice { parts.append(String(localized: "공지")) }
+        parts.append(post.title)
+        if theme.showPostAuthor ?? showAuthor,
+           let author = post.author, !author.isEmpty {
+            parts.append(author)
+        }
+        if let memo = post.memo, !memo.isEmpty {
+            parts.append(String(localized: "메모 \(memo)"))
+        }
+        if theme.showPostDate ?? showDate,
+           let date = post.dateText, !date.isEmpty {
+            parts.append(date)
+        }
+        if theme.showPostViews ?? showViews,
+           let views = post.viewsText, !views.isEmpty {
+            parts.append(String(localized: "조회 \(views)"))
+        }
+        if theme.showPostLikes ?? showLikes, let likes = post.likes {
+            parts.append(String(localized: "공감 \(likes)"))
+        }
+        if theme.showPostComments ?? showComments,
+           let comments = post.commentCount {
+            parts.append(String(localized: "댓글 \(comments)"))
+        }
+        return parts.joined(separator: ", ")
     }
 
     private var compareSummary: String {
@@ -229,15 +334,25 @@ struct PostListView: View {
         return String(localized: "글 목록 · 글 \(visiblePosts.count)개 · 처음: \(first)")
     }
 
+    /// Load page 1. With preservingExisting (pull-to-refresh),
+    /// the current rows, scroll position, and pagination stay
+    /// on screen while fetching and survive a failure (inline
+    /// note instead); they are replaced only on success. The
+    /// skeleton is only for an empty list.
     @MainActor
-    private func load() async {
-        isLoading = true
-        errorMessage = nil
-        page = 1
-        damoangApiPage = 0
-        hasMore = true
-        isLoadingMore = false
-        loadMoreError = nil
+    private func load(preservingExisting: Bool = false) async {
+        let preserving = preservingExisting && !posts.isEmpty
+        if preserving {
+            isRefreshing = true
+        } else {
+            isLoading = true
+            errorMessage = nil
+            page = 1
+            damoangApiPage = 0
+            hasMore = true
+            isLoadingMore = false
+            loadMoreError = nil
+        }
         do {
             // A v2 script may route page 1 elsewhere (API-first
             // sites); fetching stays native either way.
@@ -258,11 +373,26 @@ struct PostListView: View {
                 config: forum.siteConfig,
                 page: 1, boardName: forum.name, boardURL: forum.url
             )
+            page = 1
+            damoangApiPage = 0
+            hasMore = true
+            isLoadingMore = false
+            loadMoreError = nil
+            errorMessage = nil
+            refreshError = nil
         } catch {
-            errorMessage = String(localized: "글 목록을 불러오지 못했습니다. 인터넷 연결을 확인하거나, 웹으로 직접 보기를 이용해 주세요.")
-            posts = []
+            if preserving {
+                refreshError = String(localized: "새로고침하지 못해 기존 목록을 보여줍니다.")
+            } else {
+                errorMessage = String(localized: "글 목록을 불러오지 못했습니다. 인터넷 연결을 확인하거나, 웹으로 직접 보기를 이용해 주세요.")
+                posts = []
+            }
+            isLoading = false
+            isRefreshing = false
+            return
         }
         isLoading = false
+        isRefreshing = false
         // Page 1 is already on screen at this point; the enrichment
         // below only fills in fields the HTML parse missed (e.g. views
         // on /new) and never blocks the list.
@@ -378,27 +508,40 @@ struct PostListView: View {
     /// API page (fewer than 30 items) means the board ran out of posts.
     @MainActor
     private func loadMore() async {
-        guard !isLoading, !isLoadingMore, hasMore else { return }
+        guard !isLoading, !isRefreshing, !isLoadingMore, hasMore else { return }
         isLoadingMore = true
         loadMoreError = nil
         do {
             if forum.siteConfig?.hasScript == true {
                 try await loadMoreScriptPage()
             } else if let slug = ForumService.shared.damoangBoardSlug(for: forum.url) {
-                let apiPage = damoangApiPage + 1
-                if let apiPosts = await ForumService.shared.fetchDamoangPosts(boardSlug: slug, page: apiPage) {
+                // An all-duplicate API page appends nothing, so
+                // no new last row appears to retrigger loadMore:
+                // keep fetching (bounded) until a page yields
+                // new posts or the board runs out, instead of
+                // stalling the scroll permanently.
+                var fetchedNewPosts = false
+                for _ in 0..<5 {
+                    let apiPage = damoangApiPage + 1
+                    guard let apiPosts = await ForumService.shared.fetchDamoangPosts(boardSlug: slug, page: apiPage) else {
+                        if !fetchedNewPosts {
+                            try await loadMoreHTMLPage()
+                        }
+                        break
+                    }
                     damoangApiPage = apiPage
                     let knownIDs = Set(posts.map { $0.id })
                     let newPosts = apiPosts.filter { !knownIDs.contains($0.id) }
                     if !newPosts.isEmpty {
                         posts.append(contentsOf: newPosts)
+                        fetchedNewPosts = true
                         Task { await enrichMemos(boardSlug: slug, apiPage: apiPage) }
                     }
                     if apiPosts.count < 30 {
                         hasMore = false
+                        break
                     }
-                } else {
-                    try await loadMoreHTMLPage()
+                    if fetchedNewPosts { break }
                 }
             } else {
                 try await loadMoreHTMLPage()
@@ -505,6 +648,7 @@ struct PostRowView: View {
     var showAuthor = true
     var showDate = true
     @Environment(\.appTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var alignment: VerticalAlignment {
         theme.rowAlignment == "center" ? .center : .top
@@ -628,6 +772,7 @@ struct PostRowView: View {
                               author: post.author, size: size)
             }
         }
+        .accessibilityHidden(true)
     }
 
     private var avatarClipShape: AnyShape {
@@ -713,44 +858,69 @@ struct PostRowView: View {
     private func metaWidget(_ item: MetaItem) -> some View {
         // Explicit Image + Text, never Label: a Label in a List
         // row renders icon-only on iOS, dropping the count.
+        // The icon is decorative; VoiceOver hears the named
+        // count (조회/공감/댓글/메모 + value) as one element.
         HStack(spacing: 2) {
             switch theme.metaIconStyle {
             case "text":
                 if let label = item.label {
                     Text(LocalizedStringKey(label))
+                        .accessibilityHidden(true)
                 }
             case "none":
                 EmptyView()
             default:
                 if let icon = item.icon {
                     Image(systemName: icon)
+                        .accessibilityHidden(true)
                 }
             }
             Text(item.text)
+                .accessibilityHidden(item.label != nil)
         }
         .themedText(metaElement(for: item.kind),
                     base: theme.metaBaseStyle)
-        .lineLimit(1)
+        .lineLimit(item.kind == "author" || item.kind == "memo" ? 2 : 1)
         .truncationMode(.tail)
-        .fixedSize(horizontal: item.kind != "author",
+        // Counts stay whole; author/memo/date may shrink/wrap
+        // instead of pushing the counts off the row.
+        .fixedSize(horizontal: ["views", "likes", "comments"].contains(item.kind),
                    vertical: false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(item.label.map {
+            "\(NSLocalizedString($0, comment: "Post meta")) \(item.text)"
+        } ?? item.text))
     }
 
-    /// Single-line meta: author is the only flexible item.
+    /// Meta line: one line at regular sizes; at accessibility
+    /// sizes it wraps into a stack so the author and counts
+    /// are not truncated to nothing.
+    @ViewBuilder
     private func metaLine(for post: Post) -> some View {
         let items = metaItems(for: post)
-        return HStack(spacing: 6) {
-            ForEach(items.indices, id: \.self) { index in
-                if index > 0, let separator = metaSeparatorText {
-                    Text(separator)
-                        .themedText("meta", base: theme.metaBaseStyle)
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(items, id: \.kind) { item in
+                    metaWidget(item)
                 }
-                metaWidget(items[index])
             }
+            .font(theme.metaFont)
+            .foregroundStyle(.secondary)
+        } else {
+            HStack(spacing: 6) {
+                ForEach(items.indices, id: \.self) { index in
+                    if index > 0, let separator = metaSeparatorText {
+                        Text(separator)
+                            .themedText("meta", base: theme.metaBaseStyle)
+                            .accessibilityHidden(true)
+                    }
+                    metaWidget(items[index])
+                }
+            }
+            .lineLimit(1)
+            .font(theme.metaFont)
+            .foregroundStyle(.secondary)
         }
-        .lineLimit(1)
-        .font(theme.metaFont)
-        .foregroundStyle(.secondary)
     }
 
     private func metaColumn(for post: Post) -> some View {
@@ -848,11 +1018,15 @@ private extension Post {
 
 private struct SkeletonPulse: ViewModifier {
     @State private var dimmed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func body(content: Content) -> some View {
         content
-            .opacity(dimmed ? 0.45 : 0.9)
-            .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: dimmed)
-            .onAppear { dimmed = true }
+            .opacity(reduceMotion ? 0.75 : (dimmed ? 0.45 : 0.9))
+            .animation(reduceMotion
+                       ? nil
+                       : .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
+                       value: dimmed)
+            .onAppear { if !reduceMotion { dimmed = true } }
     }
 }
 
@@ -889,6 +1063,7 @@ struct PostSkeletonList: View {
         .listStyle(.plain)
         .modifier(SkeletonPulse())
         .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("글 목록을 불러오는 중")
     }
 }
@@ -912,6 +1087,7 @@ struct ForumSkeletonList: View {
         }
         .modifier(SkeletonPulse())
         .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("게시판을 불러오는 중")
     }
 }
