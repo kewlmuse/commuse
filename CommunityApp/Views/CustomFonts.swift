@@ -324,20 +324,27 @@ enum CustomFontStore {
     }
 
     /// CSS for the reader web view: a font-family stack
-    /// plus, for imported/embedded fonts, an @font-face
-    /// rule carrying the font data. The data rule is
-    /// required, not an optimization: WKWebView renders in
-    /// a separate WebContent process, so a font registered
-    /// with Core Text in the app process (imported files,
-    /// theme preview fonts) is invisible to the page by
-    /// name alone. System fonts need no rule — WebContent
-    /// sees them — but CSS matches family names, so a
-    /// PostScript name (HanjiBrushMuse-Regular,
-    /// AppleSDGothicNeo-Bold) is resolved to its family
-    /// and both spellings go in the stack.
+    /// plus, for imported/embedded fonts, the font data
+    /// itself. The data is required, not an optimization:
+    /// WKWebView renders in a separate WebContent process,
+    /// so a font registered with Core Text in the app
+    /// process (imported files, theme preview fonts) is
+    /// invisible to the page by name alone. The web view
+    /// hands the bytes to the FontFace API, which needs
+    /// no MIME/format negotiation and is not a network
+    /// fetch a page CSP can block. System fonts need no
+    /// data — WebContent sees them — but CSS matches
+    /// family names, so a PostScript name
+    /// (HanjiBrushMuse-Regular, AppleSDGothicNeo-Bold) is
+    /// resolved to its family and both spellings go in
+    /// the stack.
     struct ReaderFontCSS {
         var family: String
-        var fontFace: String?
+        /// Family the face registers under, and its data
+        /// as base64 for the FontFace script. Nil for
+        /// system/missing fonts.
+        var faceFamily: String?
+        var faceDataBase64: String?
     }
 
     private static var readerFaceCache: [String: String] = [:]
@@ -360,43 +367,24 @@ enum CustomFontStore {
         return parts.joined(separator: ",")
     }
 
-    private static func fontFace(family: String,
-                                 data: Data,
-                                 fileName: String,
-                                 cacheKey: String) -> String {
+    /// Base64 font data for the FontFace script, cached
+    /// so defaults-change reapplies do not re-encode
+    /// megabytes. One face at normal weight/style:
+    /// bold/italic in the page synthesize from it. A TTC
+    /// travels whole; the FontFace API cannot pick a
+    /// face inside a collection, so the first face
+    /// renders.
+    private static func faceDataBase64(
+        data: Data, cacheKey: String) -> String {
         if let cached = readerFaceCache[cacheKey] {
             return cached
         }
-        let ext = (fileName as NSString)
-            .pathExtension.lowercased()
-        let mime: String
-        let format: String
-        switch ext {
-        case "otf":
-            mime = "font/otf"
-            format = "opentype"
-        case "ttc":
-            mime = "font/collection"
-            format = "truetype-collection"
-        default:
-            mime = "font/ttf"
-            format = "truetype"
-        }
-        // One face at normal weight/style: bold/italic in
-        // the page synthesize from it. A TTC embeds whole;
-        // CSS cannot pick a face inside a collection, so
-        // the first face renders.
-        let css = "@font-face{font-family:\"\(family)\";"
-            + "src:url(data:\(mime);base64,"
-            + data.base64EncodedString()
-            + ") format(\"\(format)\");"
-            + "font-weight:normal;font-style:normal;"
-            + "font-display:swap}"
+        let base64 = data.base64EncodedString()
         if readerFaceCache.count >= 4 {
             readerFaceCache.removeAll()
         }
-        readerFaceCache[cacheKey] = css
-        return css
+        readerFaceCache[cacheKey] = base64
+        return base64
     }
 
     /// Family name for a system face, or nil when the
@@ -437,9 +425,9 @@ enum CustomFontStore {
             return ReaderFontCSS(
                 family: familyStack(family: family,
                                     name: name),
-                fontFace: fontFace(
-                    family: family, data: data,
-                    fileName: font.fileName,
+                faceFamily: family,
+                faceDataBase64: faceDataBase64(
+                    data: data,
                     cacheKey: "embedded:\(font.name):"
                         + "\(data.count):\(data.hashValue)"))
         }
@@ -462,9 +450,9 @@ enum CustomFontStore {
                 return ReaderFontCSS(
                     family: familyStack(family: family,
                                         name: name),
-                    fontFace: fontFace(
-                        family: family, data: data,
-                        fileName: font.fileName,
+                    faceFamily: family,
+                    faceDataBase64: faceDataBase64(
+                        data: data,
                         cacheKey: "library:\(font.fileName):"
                             + "\(data.count):\(modified)"))
             }
@@ -474,7 +462,7 @@ enum CustomFontStore {
         let family = systemFamily(for: name) ?? name
         return ReaderFontCSS(
             family: familyStack(family: family, name: name),
-            fontFace: nil)
+            faceFamily: nil, faceDataBase64: nil)
     }
 
     // MARK: Embedded theme fonts

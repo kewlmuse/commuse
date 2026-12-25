@@ -860,6 +860,8 @@ struct PostViewCustomizationSheet: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(ReaderFontSettings.fontKey)
     private var readerFont = "site"
+    @AppStorage(ReaderFontSettings.customFontNameKey)
+    private var readerCustomFontName: String?
     @AppStorage(ReaderFontSettings.sizeKey)
     private var readerFontSize = 0.0
     @AppStorage(ReaderFontSettings.lineHeightKey)
@@ -890,6 +892,13 @@ struct PostViewCustomizationSheet: View {
                     }
                     .themedPickerStyle()
                     .disabled(theme.readerFont != nil)
+                    CustomFontPicker(
+                        label: "리더 커스텀 폰트",
+                        selection: Binding(
+                            get: { theme.readerFontName
+                                ?? readerCustomFontName },
+                            set: { readerCustomFontName = $0 }))
+                    .disabled(theme.readerFontName != nil)
                     Picker("글자 크기 (최소)", selection: Binding(
                         get: { theme.readerFontSize ?? readerFontSize },
                         set: { readerFontSize = $0 })) {

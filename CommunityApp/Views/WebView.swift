@@ -515,34 +515,73 @@ enum ReaderFontSettings {
                      ?? defaults.double(forKey: sizeKey))
     }
 
-    /// CSS for the current settings, or nil when every axis is
-    /// at the site default. Family and line height apply
-    /// broadly (icon fonts excluded). Size is not here — it
-    /// is a floor applied by measurement, above.
-    static func css(defaults: UserDefaults = .standard,
-                    theme: AppTheme? = nil) -> String? {
-        // Custom font name wins: theme's, else the global
-        // reader setting when the theme does not specify
-        // a reader font at all.
+    /// The effective custom font for the reader: theme's
+    /// readerFontName wins, else the global reader
+    /// setting when the theme does not specify a reader
+    /// font at all.
+    private static func readerFont(
+        defaults: UserDefaults,
+        theme: AppTheme?)
+        -> CustomFontStore.ReaderFontCSS? {
         let customName = theme?.readerFontName
             ?? (theme?.readerFont == nil
                 ? defaults.string(
                     forKey: customFontNameKey) : nil)
-        // Imported/embedded fonts also bring an @font-face
-        // data rule: the WebContent process cannot see
-        // fonts registered in the app process by name.
-        let readerFont = CustomFontStore.readerCSS(
+        return CustomFontStore.readerCSS(
             name: customName, embedded: theme?.fonts)
-        let family = readerFont?.family
+    }
+
+    /// JS that registers an imported/embedded font with
+    /// the page through the FontFace API. The WebContent
+    /// process cannot see fonts registered in the app
+    /// process by name, and handing it the bytes directly
+    /// avoids MIME/format negotiation and any page CSP
+    /// font-src restriction on data: URLs. Nil for
+    /// system/missing fonts, which need no registration.
+    /// The guard key keeps reapplies from re-adding the
+    /// same face; a changed font file changes the key.
+    static func fontFaceScript(
+        defaults: UserDefaults = .standard,
+        theme: AppTheme? = nil) -> String? {
+        guard let readerFont = readerFont(
+                defaults: defaults, theme: theme),
+              let family = readerFont.faceFamily,
+              let base64 = readerFont.faceDataBase64
+        else { return nil }
+        let key = family + "|" + String(base64.count)
+            + "|" + String(base64.prefix(24))
+            + String(base64.suffix(24))
+        return "(function(){try{"
+            + "var k=" + WebViewModel.jsStringLiteral(key)
+            + ";if(window.__commuseReaderFontKey===k)return;"
+            + "window.__commuseReaderFontKey=k;"
+            + "var b=atob('" + base64 + "');"
+            + "var u=new Uint8Array(b.length);"
+            + "for(var i=0;i<b.length;i++)"
+            + "u[i]=b.charCodeAt(i);"
+            + "var f=new FontFace("
+            + WebViewModel.jsStringLiteral(family)
+            + ",u.buffer,{weight:'normal',style:'normal'});"
+            + "document.fonts.add(f);f.load();"
+            + "}catch(e){}})();"
+    }
+
+    /// CSS for the current settings, or nil when every axis is
+    /// at the site default. Family and line height apply
+    /// broadly (icon fonts excluded). Size is not here — it
+    /// is a floor applied by measurement, above. An
+    /// imported/embedded font's data travels separately
+    /// (fontFaceScript); this only names the family.
+    static func css(defaults: UserDefaults = .standard,
+                    theme: AppTheme? = nil) -> String? {
+        let family = readerFont(defaults: defaults,
+                                theme: theme)?.family
             ?? fontFamily(theme?.readerFont
                 ?? defaults.string(forKey: fontKey)
                 ?? "site")
         let lineHeight = theme?.readerLineHeight
             ?? defaults.double(forKey: lineHeightKey)
         var rules: [String] = []
-        if let fontFace = readerFont?.fontFace {
-            rules.append(fontFace)
-        }
         if family != nil || lineHeight > 0 {
             var decls: [String] = []
             if let family { decls.append("font-family:\(family)!important") }
@@ -632,6 +671,7 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
     /// font that stylesheet carries megabytes of base64.
     private var lastReaderCSS: String?
     private var lastReaderMinSize: Int?
+    private var lastReaderFaceHash: Int?
 
     /// readerMode: post pages only — inject CSS/JS that hides site
     /// chrome (header/footer/nav/sidebar, board lists below the post)
@@ -689,6 +729,20 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
                     injectionTime: .atDocumentStart,
                     forMainFrameOnly: true)
                 config.userContentController.addUserScript(hideScript)
+            }
+            // Imported/embedded reader font: register its
+            // bytes with the page (FontFace API) from the
+            // first paint. The typography CSS below only
+            // names the family.
+            if let faceScript = ReaderFontSettings
+                .fontFaceScript(theme: theme) {
+                let faceUserScript = WKUserScript(
+                    source: "if(window.__commuseReaderEnabled!==false){"
+                        + faceScript + "}",
+                    injectionTime: .atDocumentStart,
+                    forMainFrameOnly: true)
+                config.userContentController
+                    .addUserScript(faceUserScript)
             }
             // Reader typography override, applied from the first
             // paint so text doesn't reflow after reveal. Tagged
@@ -975,14 +1029,22 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
             ? ReaderFontSettings.css(theme: theme) : nil
         let minSize = readerEnabled
             ? (ReaderFontSettings.minFontSize(theme: theme) ?? 0) : 0
+        let faceScript = readerEnabled
+            ? ReaderFontSettings.fontFaceScript(theme: theme)
+            : nil
         if !force, css == lastReaderCSS,
-           minSize == lastReaderMinSize {
+           minSize == lastReaderMinSize,
+           faceScript?.hashValue == lastReaderFaceHash {
             return
         }
         lastReaderCSS = css
         lastReaderMinSize = minSize
+        lastReaderFaceHash = faceScript?.hashValue
         var js = Self.minFontScript
             + "window.__commuseMinFont(\(minSize));"
+        if let faceScript {
+            js += faceScript
+        }
         if let css {
             js += "(function(){var st=document.getElementById('commuse-reader-font');"
                 + "if(!st){st=document.createElement('style');st.id='commuse-reader-font';"

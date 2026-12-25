@@ -89,11 +89,13 @@ create, duplicate, edit, and delete your own. A theme can carry:
   gets them; link sharing keeps only the name, and a missing font
   falls back to the font design with a warning in the import
   summary. Only export fonts you may share. In reader mode an
-  imported or theme-embedded font is embedded into the page as an
-  `@font-face` data rule (the web view runs in a separate process
-  and cannot see app-registered fonts by name); system fonts are
-  referenced by family name. Bold/italic synthesize from the one
-  embedded face, and a TTC renders its first face.
+  imported or theme-embedded font's bytes are handed to the page
+  through the FontFace API (the web view runs in a separate
+  process and cannot see app-registered fonts by name); system
+  fonts are referenced by family name. Bold/italic synthesize
+  from the one embedded face, and a TTC renders its first face.
+  The reader custom font can also be picked in the post view's
+  customization sheet.
 - Forum/post list display (icons, stars, chevrons, avatar, meta
   items, hide notices) and reader typography (font, size, line
   spacing, custom CSS).
