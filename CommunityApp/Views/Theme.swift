@@ -1479,6 +1479,9 @@ enum ThemeStore {
                 if !themeFields.contains("design") {
                     style.design = globalStyle.design
                 }
+                if !themeFields.contains("fontName") {
+                    style.fontName = globalStyle.fontName
+                }
                 if !themeFields.contains("sizeOffset") {
                     style.sizeOffset = globalStyle.sizeOffset
                 }
@@ -5168,7 +5171,8 @@ struct ThemeAIGenerationView: View {
                     model: model.isEmpty
                         ? provider.defaultModel : model,
                     prompt: prompt)
-            replyJSON = ThemeStore.exportJSON(theme)
+            replyJSON = ThemeStore.exportJSON(
+                theme, includeEmbeddedFonts: false)
             problems = []
             validateAndPreview()
         } catch {

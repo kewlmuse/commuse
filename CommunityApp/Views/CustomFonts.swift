@@ -64,6 +64,7 @@ enum CustomFontStore {
 
     private static var cachedAvailable: [ImportedFont]?
     private static var registeredFiles: Set<String> = []
+    private static var isEnumerating = false
 
     // MARK: Library
 
@@ -108,7 +109,12 @@ enum CustomFontStore {
         var error: Unmanaged<CFError>?
         let ok = CTFontManagerRegisterFontsForURL(
             url as CFURL, .process, &error)
-        if ok || isAvailable(fileName: fileName) {
+        // 105 = already registered in this process (e.g.
+        // first seen as a theme preview's embedded font).
+        let alreadyRegistered = error.map {
+            CFErrorGetCode($0.takeUnretainedValue()) == 105
+        } ?? false
+        if ok || alreadyRegistered {
             registeredFiles.insert(fileName)
             cachedAvailable = nil
             return true
@@ -116,16 +122,6 @@ enum CustomFontStore {
         return false
     }
 
-    private static func isAvailable(fileName: String) -> Bool {
-        // Registration can report failure for an
-        // already-registered font; the face being
-        // enumerable is what matters.
-        let names = Set(importedFonts()
-            .filter { $0.fileName == fileName }
-            .map(\.name))
-        return !names.isEmpty
-            && names.allSatisfy { availableNames.contains($0) }
-    }
 
     /// Import a user-picked font file: copy it into the
     /// library, register it, and record every face it
@@ -246,6 +242,9 @@ enum CustomFontStore {
     /// families (one representative face per family).
     static func availableFonts() -> [ImportedFont] {
         if let cachedAvailable { return cachedAvailable }
+        guard !isEnumerating else { return importedFonts() }
+        isEnumerating = true
+        defer { isEnumerating = false }
         registerAll()
         var result = importedFonts()
         var seen = Set(result.map(\.name))
@@ -385,9 +384,11 @@ enum CustomFontStore {
         let referenced = theme.referencedFontNames
         guard !referenced.isEmpty else { return theme }
         var embedded = theme.fonts ?? []
-        var total = embedded.reduce(0) {
-            $0 + (Data(base64Encoded: $1.dataBase64 ?? "")
-                .count)
+        var total = embedded.reduce(0) { sum, font in
+            let count = font.dataBase64.flatMap {
+                Data(base64Encoded: $0)?.count
+            } ?? 0
+            return sum + count
         }
         for font in importedFonts()
         where referenced.contains(where: {
