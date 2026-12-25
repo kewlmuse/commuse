@@ -80,6 +80,15 @@ create, duplicate, edit, and delete your own. A theme can carry:
 
 - Colors (accent / background / text), font design, density, corner
   radius, and appearance (system / light / dark).
+- Custom fonts: a system or imported font name for the whole theme,
+  per text element, per screen/component, and for reader mode
+  (`fontName` / `readerFontName`). Import TTF/OTF/TTC files in
+  Settings → Theme → Custom fonts; they stay on the device and can
+  be picked wherever a font design can. A theme file export embeds
+  referenced imported fonts (≤ 4, ≤ 2 MB each) so the recipient
+  gets them; link sharing keeps only the name, and a missing font
+  falls back to the font design with a warning in the import
+  summary. Only export fonts you may share.
 - Forum/post list display (icons, stars, chevrons, avatar, meta
   items, hide notices) and reader typography (font, size, line
   spacing, custom CSS).

@@ -40,7 +40,10 @@ struct CommunityApp: App {
                            listStyleJSON: globalListStyleJSON,
                            textOrderJSON: globalTextOrderJSON)
     }
-    init() { WebViewModel.warmUp() }
+    init() {
+        CustomFontStore.registerAll()
+        WebViewModel.warmUp()
+    }
     var body: some Scene {
         WindowGroup {
             TabView(selection: $selectedTab) {

@@ -7449,6 +7449,226 @@
           }
         }
       }
+    },
+    "커스텀 폰트": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom font"
+          }
+        }
+      }
+    },
+    "커스텀 폰트 (전체)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom font (whole theme)"
+          }
+        }
+      }
+    },
+    "리더 커스텀 폰트": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reader custom font"
+          }
+        }
+      }
+    },
+    "폰트 파일 가져오기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import font file"
+          }
+        }
+      }
+    },
+    "폰트 파일 가져오기·관리": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import and manage font files"
+          }
+        }
+      }
+    },
+    "가져온 폰트": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported fonts"
+          }
+        }
+      }
+    },
+    "시스템 폰트": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System fonts"
+          }
+        }
+      }
+    },
+    "폰트 이름 검색": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search font names"
+          }
+        }
+      }
+    },
+    "폰트를 가져오지 못했습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not import the font"
+          }
+        }
+      }
+    },
+    "이 기기에 없는 폰트": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Font not on this device"
+          }
+        }
+      }
+    },
+    "가져온 폰트가 없습니다. TTF, OTF, TTC 파일을 가져오면 테마와 리더 모드에서 쓸 수 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No imported fonts yet. Import a TTF, OTF, or TTC file to use it in themes and reader mode."
+          }
+        }
+      }
+    },
+    "폰트 파일은 이 기기에만 저장됩니다. 테마 파일을 내보내면 참조하는 가져온 폰트가 파일에 포함될 수 있으니, 공유 권한이 있는 폰트만 내보내세요. 링크 공유에는 폰트 파일이 포함되지 않습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Font files stay on this device. Exporting a theme file may embed imported fonts it references, so only export fonts you may share. Link sharing never includes font files."
+          }
+        }
+      }
+    },
+    "지원하지 않는 폰트 파일입니다. TTF, OTF, TTC 파일만 가져올 수 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsupported font file. Only TTF, OTF, and TTC files can be imported."
+          }
+        }
+      }
+    },
+    "폰트 파일을 읽을 수 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the font file."
+          }
+        }
+      }
+    },
+    "폰트 파일이 테마에 포함되어 있어 가져오면 이 기기에 설치됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Font files are embedded in this theme and will be installed on this device when imported."
+          }
+        }
+      }
+    },
+    "커스텀 폰트: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom fonts: %@"
+          }
+        }
+      }
+    },
+    "이 기기에 없는 폰트: %@ — 기본 글꼴로 표시됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fonts not on this device: %@ — shown in the default font."
+          }
+        }
+      }
+    },
+    "fonts에 dataBase64를 넣지 마세요. fontName으로 이름만 참조하세요": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do not put dataBase64 in fonts. Reference fonts by fontName only."
+          }
+        }
+      }
+    },
+    "fontName 형식이 올바르지 않습니다: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid fontName format: %@"
+          }
+        }
+      }
+    },
+    "이 기기에 없는 폰트입니다 (기본 글꼴로 대체됩니다): %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Font not on this device (falls back to the default font): %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -296,7 +296,10 @@ enum PackJSON {
         theme.globalTextStyles = nil
         theme.globalTextElementOrder = nil
         theme.themeSpecifiedListStyleFields = []
-        return theme
+        // Pack/bundle files embed imported fonts the skin
+        // references (links then exceed their cap and are
+        // not offered; the file carries the font).
+        return CustomFontStore.withEmbeddedData(theme)
     }
 
     static func fileName(_ name: String, fallback: String,
@@ -739,6 +742,11 @@ extension ThemeStore {
         let options = package.previewOptions
         let option = options[min(max(optionIndex, 0),
                                  options.count - 1)]
+        CustomFontStore.registerEmbedded(
+            option.master?.fonts)
+        for theme in option.siteThemes.values {
+            CustomFontStore.registerEmbedded(theme.fonts)
+        }
         previewSiteThemes = option.siteThemes
         previewOverride = option.master
         previewSiteFilter = option.filterHosts

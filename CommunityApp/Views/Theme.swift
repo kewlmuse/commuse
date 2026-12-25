@@ -11,6 +11,10 @@ import UniformTypeIdentifiers
 struct ThemeTextStyle: Codable, Equatable {
     /// default / serif / rounded / monospaced
     var design: String?
+    /// Custom/system font name (PostScript or family).
+    /// Wins over design when available on this device;
+    /// unavailable names fall back to design.
+    var fontName: String?
     /// Point offset from the element's base text style size.
     var sizeOffset: Double?
     /// light / regular / medium / semibold / bold / heavy
@@ -34,7 +38,8 @@ struct ThemeTextStyle: Codable, Equatable {
     var lineLimit: Int?
 
     var isEmpty: Bool {
-        design == nil && sizeOffset == nil && weight == nil
+        design == nil && fontName == nil
+            && sizeOffset == nil && weight == nil
             && color == nil && colorHex == nil && hidden == nil
             && tracking == nil && lineSpacing == nil
             && italic == nil && underline == nil
@@ -43,7 +48,8 @@ struct ThemeTextStyle: Codable, Equatable {
             && lineLimit == nil
     }
     var hasFont: Bool {
-        design != nil || sizeOffset != nil || weight != nil
+        design != nil || fontName != nil
+            || sizeOffset != nil || weight != nil
     }
     /// Field names this style specifies ("design",
     /// "sizeOffset", "weight", "color"; colorHex counts as
@@ -52,6 +58,7 @@ struct ThemeTextStyle: Codable, Equatable {
     var specifiedFields: Set<String> {
         var fields: Set<String> = []
         if design != nil { fields.insert("design") }
+        if fontName != nil { fields.insert("fontName") }
         if sizeOffset != nil { fields.insert("sizeOffset") }
         if weight != nil { fields.insert("weight") }
         if color != nil || colorHex != nil {
@@ -76,6 +83,7 @@ struct ThemeTextStyle: Codable, Equatable {
     func merging(over base: ThemeTextStyle) -> ThemeTextStyle {
         ThemeTextStyle(
             design: design ?? base.design,
+            fontName: fontName ?? base.fontName,
             sizeOffset: sizeOffset ?? base.sizeOffset,
             weight: weight ?? base.weight,
             color: color ?? base.color,
@@ -140,7 +148,8 @@ struct ThemeModifierSpec: Codable, Equatable {
         "saturation", "contrast", "brightness", "tracking",
         "lineSpacing", "textCase", "underline",
         "strikethrough", "italic", "fontWeight",
-        "fontDesign", "foregroundColor", "backgroundColor",
+        "fontDesign", "fontName", "foregroundColor",
+        "backgroundColor",
         "tint", "hidden", "lineLimit",
         "minimumScaleFactor", "symbolVariant",
         "symbolRenderingMode", "imageScale", "controlSize",
@@ -162,6 +171,7 @@ struct ThemeComponentStyle: Codable, Equatable {
     var cornerRadius: Double?
     var opacity: Double?
     var fontDesign: String?
+    var fontName: String?
     var fontSizeOffset: Double?
     var fontWeight: String?
     var padding: Double?
@@ -178,7 +188,8 @@ struct ThemeComponentStyle: Codable, Equatable {
             && accentHex == nil && tintHex == nil
             && borderHex == nil && borderWidth == nil
             && cornerRadius == nil && opacity == nil
-            && fontDesign == nil && fontSizeOffset == nil
+            && fontDesign == nil && fontName == nil
+            && fontSizeOffset == nil
             && fontWeight == nil && padding == nil
             && horizontalPadding == nil
             && verticalPadding == nil
@@ -201,6 +212,10 @@ struct AppTheme: Codable, Identifiable, Equatable {
     var textHex: String = ""
     /// default / serif / rounded / monospaced
     var fontDesign: String = "default"
+    /// Custom/system font name for the whole theme.
+    /// Nil = fontDesign. Unavailable on a device =
+    /// fontDesign fallback (see CustomFontStore).
+    var fontName: String?
     /// compact / regular / roomy
     var density: String = "regular"
     var cornerRadius: Double = 8
@@ -228,6 +243,9 @@ struct AppTheme: Codable, Identifiable, Equatable {
     /// Dynamic Type negatives, line height, custom CSS
     /// appended after the global CSS so it wins).
     var readerFont: String?
+    /// Custom/system font name for reader mode; wins
+    /// over readerFont when set.
+    var readerFontName: String?
     var readerFontSize: Double?
     var readerLineHeight: Double?
     var readerCSS: String?
@@ -296,6 +314,9 @@ struct AppTheme: Codable, Identifiable, Equatable {
     // All optional; older themes decode as nil.
     var generatedBy: String?
     var themeDescription: String?
+    /// Fonts embedded in a theme file (metadata only
+    /// once stored; data moves to the font library).
+    var fonts: [ThemeEmbeddedFont]?
     /// Named colors referenced as "$name" in any hex field.
     var palette: [String: String]?
     var customValues: [String: ThemeCustomValue]?
@@ -368,11 +389,13 @@ struct AppTheme: Codable, Identifiable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, accentHex, backgroundHex, textHex
-        case fontDesign, density, cornerRadius, colorScheme
+        case fontDesign, fontName, density, cornerRadius
+        case colorScheme
         case isBuiltIn, showForumIcon, showFavoriteStar
         case showListChevron, showPostAvatar, showPostAuthor
         case showPostDate, showPostViews, showPostLikes
         case showPostComments, hideNotices, readerFont
+        case readerFontName
         case readerFontSize, readerLineHeight, readerCSS
         case listStyle, rowStyle, rowSeparator, separatorHex
         case rowBackgroundHex, rowVerticalPadding
@@ -386,7 +409,7 @@ struct AppTheme: Codable, Identifiable, Equatable {
         case communityIconSize, communityLayout
         case showCommunityDescription, textStyles
         case textElementOrder
-        case generatedBy, themeDescription, palette
+        case generatedBy, themeDescription, fonts, palette
         case customValues, screens, components, modifiers
         case secondaryBackgroundHex, surfaceHex
         case navigationBarHex, tabBarHex, toolbarHex
@@ -431,8 +454,58 @@ struct AppTheme: Codable, Identifiable, Equatable {
     var badgeColor: Color? { Color(hex: badgeHex ?? "") }
     var isCardRow: Bool { rowStyle == "card" }
     var widgetSpacing: CGFloat { CGFloat(rowSpacing ?? 12) }
-    var titleFont: Font { .system(titleBaseStyle, design: design) }
-    var metaFont: Font { .system(metaBaseStyle, design: design) }
+    var titleFont: Font {
+        CustomFontStore.font(name: fontName,
+                             textStyle: titleBaseStyle)
+            ?? .system(titleBaseStyle, design: design)
+    }
+    var metaFont: Font {
+        CustomFontStore.font(name: fontName,
+                             textStyle: metaBaseStyle)
+            ?? .system(metaBaseStyle, design: design)
+    }
+    /// Every font name this theme references, for export
+    /// embedding and missing-font warnings.
+    var referencedFontNames: [String] {
+        var names: [String] = []
+        func add(_ name: String?) {
+            if let name = CustomFontStore.cleanedName(name),
+               !names.contains(where: {
+                   $0.caseInsensitiveCompare(name)
+                       == .orderedSame
+               }) {
+                names.append(name)
+            }
+        }
+        add(fontName)
+        add(readerFontName)
+        for style in (textStyles ?? [:]).values {
+            add(style.fontName)
+        }
+        for style in (screens ?? [:]).values {
+            add(style.fontName)
+        }
+        for style in (components ?? [:]).values {
+            add(style.fontName)
+        }
+        for specs in (modifiers ?? [:]).values {
+            for spec in specs where spec.name == "fontName" {
+                add(spec.string)
+            }
+        }
+        return names
+    }
+    /// Referenced fonts not usable on this device and
+    /// not embedded with data in this theme.
+    var missingFontNames: [String] {
+        let embedded = Set((fonts ?? [])
+            .filter { $0.dataBase64 != nil }
+            .map { $0.name.lowercased() })
+        return referencedFontNames.filter {
+            !CustomFontStore.isAvailable($0)
+                && !embedded.contains($0.lowercased())
+        }
+    }
     static let defaultMetaOrder = ["author", "memo", "date",
                                    "views", "likes", "comments"]
     /// Stored order first (known kinds, de-duplicated), then
@@ -636,6 +709,17 @@ struct AppTheme: Codable, Identifiable, Equatable {
                   base: Font.TextStyle,
                   baseWeight: Font.Weight = .regular) -> Font? {
         let style = textStyle(for: element)
+        guard style.hasFont || fontName != nil else {
+            return nil
+        }
+        let weight0 = Self.weightValue(style.weight)
+            ?? baseWeight
+        if let custom = CustomFontStore.font(
+            name: style.fontName ?? fontName,
+            textStyle: base, sizeOffset: style.sizeOffset,
+            weight: weight0) {
+            return custom
+        }
         guard style.hasFont else { return nil }
         let design = designValue(style.design) ?? design
         let weight = Self.weightValue(style.weight) ?? baseWeight
@@ -700,6 +784,7 @@ init(from decoder: Decoder) throws {
     backgroundHex = try c.decodeIfPresent(String.self, forKey: .backgroundHex) ?? ""
     textHex = try c.decodeIfPresent(String.self, forKey: .textHex) ?? ""
     fontDesign = try c.decodeIfPresent(String.self, forKey: .fontDesign) ?? "default"
+    fontName = try c.decodeIfPresent(String.self, forKey: .fontName)
     density = try c.decodeIfPresent(String.self, forKey: .density) ?? "regular"
     cornerRadius = try c.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 8
     colorScheme = try c.decodeIfPresent(String.self, forKey: .colorScheme) ?? "system"
@@ -715,6 +800,7 @@ init(from decoder: Decoder) throws {
     showPostComments = try c.decodeIfPresent(Bool.self, forKey: .showPostComments)
     hideNotices = try c.decodeIfPresent(Bool.self, forKey: .hideNotices)
     readerFont = try c.decodeIfPresent(String.self, forKey: .readerFont)
+    readerFontName = try c.decodeIfPresent(String.self, forKey: .readerFontName)
     readerFontSize = try c.decodeIfPresent(Double.self, forKey: .readerFontSize)
     readerLineHeight = try c.decodeIfPresent(Double.self, forKey: .readerLineHeight)
     readerCSS = try c.decodeIfPresent(String.self, forKey: .readerCSS)
@@ -750,6 +836,7 @@ init(from decoder: Decoder) throws {
     textStyles = try c.decodeIfPresent([String: ThemeTextStyle].self, forKey: .textStyles)
     textElementOrder = try c.decodeIfPresent([String].self, forKey: .textElementOrder)
     generatedBy = try c.decodeIfPresent(String.self, forKey: .generatedBy)
+    fonts = try c.decodeIfPresent([ThemeEmbeddedFont].self, forKey: .fonts)
     themeDescription = try c.decodeIfPresent(String.self, forKey: .themeDescription)
     palette = try c.decodeIfPresent([String: String].self, forKey: .palette)
     customValues = try c.decodeIfPresent([String: ThemeCustomValue].self, forKey: .customValues)
@@ -1038,6 +1125,7 @@ enum ThemeStore {
     /// app root shows the floating 미리보기 종료 button.
     /// Ending the preview presents the import summary.
     static func beginPreview(_ theme: AppTheme) {
+        CustomFontStore.registerEmbedded(theme.fonts)
         previewSiteThemes = [:]
         previewSiteFilter = nil
         previewLabel = theme.name
@@ -1182,6 +1270,15 @@ enum ThemeStore {
     }
 
     static func encode(_ themes: [AppTheme]) -> String {
+        // Embedded font data moves into the font library;
+        // stored themes keep metadata only, so UserDefaults
+        // never carries megabytes of base64.
+        let themes = themes.map { theme in
+            var theme = theme
+            theme.fonts = CustomFontStore.installEmbedded(
+                theme.fonts)
+            return theme
+        }
         guard let data = try? JSONEncoder().encode(themes),
               let json = String(data: data, encoding: .utf8)
         else { return "[]" }
@@ -1345,6 +1442,10 @@ enum ThemeStore {
         if theme.readerFont == nil {
             theme.readerFont = defaults.string(
                 forKey: ReaderFontSettings.fontKey) ?? "site"
+        }
+        if theme.readerFontName == nil {
+            theme.readerFontName = defaults.string(
+                forKey: ReaderFontSettings.customFontNameKey)
         }
         if theme.readerFontSize == nil {
             theme.readerFontSize = defaults.object(
@@ -1523,7 +1624,9 @@ struct ThemedListModifier: ViewModifier {
                 theme.background == nil ? .automatic : .hidden)
             .background(theme.background ?? Color.clear)
             .foregroundStyle(theme.text ?? Color.primary)
-            .font(.system(.body, design: theme.design))
+            .font(CustomFontStore.font(
+                      name: theme.fontName, textStyle: .body)
+                  ?? .system(.body, design: theme.design))
             .environment(\.defaultMinListRowHeight,
                          theme.minRowHeight)
         switch theme.listStyle {
@@ -1725,6 +1828,9 @@ struct ThemeTextStyleEditor: View {
                              ("rounded", "둥근 글꼴"),
                              ("monospaced", "고정폭")])
             .disabled(disabledFields.contains("design"))
+        CustomFontPicker(label: "커스텀 폰트",
+                         selection: $style.fontName)
+            .disabled(disabledFields.contains("fontName"))
         Picker("크기 조절", selection: $style.sizeOffset) {
             Text("기본").tag(Double?.none)
             ForEach([-4.0, -3, -2, -1, 0, 1, 2, 3, 4, 6, 8],
@@ -2283,6 +2389,13 @@ struct ThemeSettingsView: View {
                           systemImage: "square.and.arrow.down.on.square")
                 }
             }
+            Section("커스텀 폰트") {
+                ListChevronNavigationLink(
+                    destination: CustomFontLibraryView()) {
+                    Label("폰트 파일 가져오기·관리",
+                          systemImage: "textformat")
+                }
+            }
             Section("사이트별 테마") {
                 ForEach(store.communities) { community in
                     Picker(community.name,
@@ -2446,6 +2559,9 @@ private struct ThemeEditView: View {
                         Text("둥근 글꼴").tag("rounded")
                         Text("고정폭").tag("monospaced")
                     }
+                    CustomFontPicker(
+                        label: "커스텀 폰트 (전체)",
+                        selection: $theme.fontName)
                     Picker("행 밀도", selection: $theme.density) {
                         Text("촘촘하게").tag("compact")
                         Text("보통").tag("regular")
@@ -2487,6 +2603,9 @@ private struct ThemeEditView: View {
                                 .tag(String?.some(font.raw))
                         }
                     }
+                    CustomFontPicker(
+                        label: "리더 커스텀 폰트",
+                        selection: $theme.readerFontName)
                     Picker("글자 크기 (최소)",
                            selection: $theme.readerFontSize) {
                         Text("기본").tag(Double?.none)
@@ -2949,6 +3068,8 @@ private struct ThemeEditView: View {
                              ("serif", "명조"),
                              ("rounded", "둥근 글꼴"),
                              ("monospaced", "고정폭")])
+        CustomFontPicker(label: "커스텀 폰트",
+                         selection: style.fontName)
         enumPicker("굵기", value: style.fontWeight,
                    options: [("light", "가늘게"),
                              ("regular", "보통"),
@@ -3189,6 +3310,50 @@ extension ThemeStore {
         theme.textHex = text
         if !["default", "serif", "rounded", "monospaced"]
             .contains(theme.fontDesign) { theme.fontDesign = "default" }
+        theme.fontName = CustomFontStore.cleanedName(
+            theme.fontName)
+        theme.readerFontName = CustomFontStore.cleanedName(
+            theme.readerFontName)
+        if let fonts = theme.fonts {
+            var cleaned: [ThemeEmbeddedFont] = []
+            var total = 0
+            for var font in fonts.prefix(
+                CustomFontStore.maxEmbeddedCount) {
+                guard let name = CustomFontStore
+                        .cleanedName(font.name),
+                      CustomFontStore.supportedExtensions
+                        .contains((font.fileName as NSString)
+                            .pathExtension.lowercased())
+                else { continue }
+                font.name = name
+                font.familyName = CustomFontStore.cleanedName(
+                    font.familyName)
+                font.displayName = font.displayName.map {
+                    String($0.prefix(100))
+                }
+                font.fileName = String(
+                    font.fileName.prefix(120))
+                if let base64 = font.dataBase64 {
+                    guard let data = Data(
+                            base64Encoded: base64),
+                          data.count
+                              <= CustomFontStore
+                                  .maxEmbeddedBytes,
+                          total + data.count
+                              <= CustomFontStore
+                                  .maxEmbeddedTotalBytes,
+                          CustomFontStore.hasFontMagic(data)
+                    else {
+                        font.dataBase64 = nil
+                        cleaned.append(font)
+                        continue
+                    }
+                    total += data.count
+                }
+                cleaned.append(font)
+            }
+            theme.fonts = cleaned.isEmpty ? nil : cleaned
+        }
         if !["compact", "regular", "roomy"]
             .contains(theme.density) { theme.density = "regular" }
         if !["system", "light", "dark"]
@@ -3286,6 +3451,8 @@ extension ThemeStore {
                 var style = rawStyle
                 style.design = validEnum(style.design,
                     ["default", "serif", "rounded", "monospaced"])
+                style.fontName = CustomFontStore.cleanedName(
+                    style.fontName)
                 style.weight = validEnum(style.weight,
                     ["light", "regular", "medium", "semibold",
                      "bold", "heavy"])
@@ -3383,7 +3550,11 @@ extension ThemeStore {
                     spec.number = min(max(number, -1000), 1000)
                 }
                 if let string = spec.string {
-                    spec.string = String(string.prefix(64))
+                    spec.string = spec.name == "fontName"
+                        ? CustomFontStore.cleanedName(string)
+                        : String(string.prefix(64))
+                    if spec.name == "fontName",
+                       spec.string == nil { continue }
                 }
                 spec.colorHex = validHex(spec.colorHex)
                 cleaned.append(spec)
@@ -3406,6 +3577,8 @@ extension ThemeStore {
             style.opacity = clamped(style.opacity, 0...1)
             style.fontDesign = validEnum(style.fontDesign,
                 ["default", "serif", "rounded", "monospaced"])
+            style.fontName = CustomFontStore.cleanedName(
+                style.fontName)
             style.fontSizeOffset = clamped(
                 style.fontSizeOffset, -6...12)
             style.fontWeight = validEnum(style.fontWeight,
@@ -3539,7 +3712,14 @@ extension ThemeStore {
         return theme
     }
 
-    static func exportJSON(_ theme: AppTheme) -> String {
+    static func exportJSON(
+        _ theme: AppTheme,
+        includeEmbeddedFonts: Bool = true) -> String {
+        // File export re-embeds imported fonts the theme
+        // references; prompts/links strip the data.
+        let theme = includeEmbeddedFonts
+            ? CustomFontStore.withEmbeddedData(theme)
+            : CustomFontStore.strippingEmbeddedData(theme)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(ThemeExport(theme: theme)),
@@ -3559,7 +3739,9 @@ extension ThemeStore {
            wrapper.kind == "commuse-theme" {
             return sanitized(wrapper.theme)
         }
-        if trimmed.contains("accentHex") || trimmed.contains("fontDesign"),
+        if trimmed.contains("accentHex")
+            || trimmed.contains("fontDesign")
+            || trimmed.contains("fontName"),
            let theme = try? JSONDecoder().decode(AppTheme.self, from: data) {
             return sanitized(theme)
         }
@@ -3580,6 +3762,11 @@ enum ThemeDeepLink {
     private static let compressedPrefix = "z."
 
     static func makeURL(for theme: AppTheme) -> URL? {
+        // Links never carry font files (32 KB cap); the
+        // fontName reference travels and falls back with
+        // a warning where the font is missing.
+        let theme = CustomFontStore
+            .strippingEmbeddedData(theme)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let data = try? encoder
@@ -3833,6 +4020,27 @@ struct ThemeImportView: View {
                              : theme.density == "compact" ? 0 : 5)
                     .listRowBackground(theme.background)
                     .foregroundStyle(theme.text ?? Color.primary)
+                    if !theme.referencedFontNames.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("커스텀 폰트: \(theme.referencedFontNames.joined(separator: ", "))",
+                                  systemImage: "textformat")
+                                .font(.footnote.weight(.semibold))
+                            if theme.fonts?.contains(where: {
+                                $0.dataBase64 != nil
+                            }) == true {
+                                Text("폰트 파일이 테마에 포함되어 있어 가져오면 이 기기에 설치됩니다.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if !theme.missingFontNames.isEmpty {
+                                Label("이 기기에 없는 폰트: \(theme.missingFontNames.joined(separator: ", ")) — 기본 글꼴로 표시됩니다.",
+                                      systemImage:
+                                        "exclamationmark.triangle")
+                                    .font(.footnote)
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+                    }
                     if let summary = customizationSummary {
                         Text(summary)
                             .font(.footnote)
@@ -3885,6 +4093,11 @@ struct ThemeImportView: View {
             || theme.showPostComments != nil
             || theme.hideNotices != nil {
             parts.append(String(localized: "글 목록 메타"))
+        }
+        if theme.fontName != nil
+            || theme.readerFontName != nil
+            || theme.fonts?.isEmpty == false {
+            parts.append(String(localized: "커스텀 폰트"))
         }
         if theme.readerFont != nil || theme.readerFontSize != nil
             || theme.readerLineHeight != nil {
@@ -4008,6 +4221,9 @@ extension AppTheme {
         if let design = style.fontDesign {
             theme.fontDesign = design
         }
+        if let fontName = style.fontName {
+            theme.fontName = fontName
+        }
         return theme
     }
     func resolvedHex(_ hex: String) -> String {
@@ -4128,6 +4344,12 @@ struct ThemeDeclarativeModifier: ViewModifier {
                 ?? theme.design
             return AnyView(view.font(
                 .system(.body, design: design)))
+        case "fontName":
+            if let font = CustomFontStore.font(
+                name: spec.string, textStyle: .body) {
+                return AnyView(view.font(font))
+            }
+            return view
         case "symbolVariant":
             return AnyView(view.symbolVariant(
                 ThemeChrome.symbolVariant(spec.string)))
@@ -4275,15 +4497,23 @@ struct ThemedComponentModifier: ViewModifier {
                 view = AnyView(view.opacity(opacity))
             }
             if style.fontDesign != nil
+                || style.fontName != nil
                 || style.fontSizeOffset != nil
                 || style.fontWeight != nil {
                 let design = theme.designValue(style.fontDesign)
                     ?? theme.design
-                view = AnyView(view.font(.system(
-                    size: 17 + (style.fontSizeOffset ?? 0),
-                    weight: AppTheme.weightValue(
-                        style.fontWeight) ?? .regular,
-                    design: design)))
+                let weight = AppTheme.weightValue(
+                    style.fontWeight) ?? .regular
+                let font = CustomFontStore.font(
+                    name: style.fontName ?? theme.fontName,
+                    textStyle: .body,
+                    sizeOffset: style.fontSizeOffset,
+                    weight: weight)
+                    ?? .system(
+                        size: 17
+                            + (style.fontSizeOffset ?? 0),
+                        weight: weight, design: design)
+                view = AnyView(view.font(font))
             }
             if let padding = style.padding {
                 view = AnyView(view.padding(padding))
@@ -4470,12 +4700,15 @@ enum ThemeAI {
         generatedBy에는 당신의 이름/모델을 적어 주세요.
 
         기본 필드: accentHex/backgroundHex/textHex("#RRGGBB" 또는 "$팔레트이름"),
-        fontDesign(default/serif/rounded/monospaced), density(compact/regular/roomy),
+        fontDesign(default/serif/rounded/monospaced),
+        fontName(선택: 시스템/가져온 폰트의 PostScript 또는 패밀리 이름. 전체 테마 폰트),
+        density(compact/regular/roomy),
         cornerRadius(0-20), colorScheme(system/light/dark), isBuiltIn:false.
         표시 토글(선택, 생략=기본): showForumIcon, showFavoriteStar, showListChevron,
         showPostAvatar, showPostAuthor, showPostDate, showPostViews, showPostLikes,
         showPostComments, hideNotices, showCommunityDescription.
-        리더: readerFont(site/sans/serif/mono), readerFontSize, readerLineHeight, readerCSS.
+        리더: readerFont(site/sans/serif/mono), readerFontName(선택: 커스텀 폰트 이름),
+        readerFontSize, readerLineHeight, readerCSS.
         목록/행: listStyle(automatic/plain/grouped/insetGrouped), rowStyle(plain/card),
         rowSeparator, separatorHex, rowBackgroundHex, rowVerticalPadding,
         rowHorizontalPadding, rowSpacing, rowAlignment(top/center),
@@ -4485,7 +4718,7 @@ enum ThemeAI {
         avatarPosition/avatarSize/avatarShape, noticeBadgePosition, badgeStyle, badgeHex,
         forumStarPosition, forumIconPosition, communityIconPosition, communityIconSize,
         communityLayout(standard/oneLine).
-        textStyles: 요소별 {design,sizeOffset(-6..12),weight,color(text/secondary/tertiary/accent/custom),
+        textStyles: 요소별 {design,fontName(선택),sizeOffset(-6..12),weight,color(text/secondary/tertiary/accent/custom),
         colorHex,hidden,tracking,lineSpacing,italic,underline,strikethrough,
         textCase(automatic/uppercase/lowercase),opacity,minimumScaleFactor,lineLimit}.
         요소: \(AppTheme.textElements.joined(separator: ", ")).
@@ -4498,7 +4731,7 @@ enum ThemeAI {
         components: 컴포넌트별 스타일. 키: \(AppTheme.componentKeys.joined(separator: ", ")).
         화면/컴포넌트 스타일 필드: backgroundHex, foregroundHex, accentHex, tintHex,
         borderHex, borderWidth(0-8), cornerRadius(0-40), opacity(0-1), fontDesign,
-        fontSizeOffset(-6..12), fontWeight, padding/horizontalPadding/verticalPadding(0-64),
+        fontName(선택), fontSizeOffset(-6..12), fontWeight, padding/horizontalPadding/verticalPadding(0-64),
         shadowRadius(0-40), shadowOpacity(0-1), shadowOffsetY(-40..40), hidden(컴포넌트만),
         modifiers, customValues.
         modifiers: {"화면/컴포넌트키":[{"name":...,"number":...,"string":...,"bool":...,"colorHex":...}]}
@@ -4519,6 +4752,10 @@ enum ThemeAI {
         규칙:
         - 모르는 키/값은 만들지 마세요. 앱이 검증에서 버리거나 거부합니다.
         - 코드/스크립트/URL/이미지는 넣지 마세요. 선언적 값만 허용됩니다.
+        - fontName은 실제 존재하는 시스템 폰트 이름만 쓰세요 (예: "AppleSDGothicNeo-Regular",
+          "AppleMyungjo", "Georgia", "Menlo"). 폰트 파일을 만들거나 base64로 넣지 마세요.
+          없는 폰트 이름은 기기에서 기본 글꼴로 대체되고 경고가 표시됩니다.
+          한국어 본문에는 한국어 글리프가 있는 폰트만 지정하세요. 확신이 없으면 생략하세요.
         - 배경과 텍스트 대비를 충분히 확보하세요 (다크 테마는 colorScheme:"dark").
         - 지정하지 않은 필드는 생략하세요. 전부 채울 필요 없습니다.
         - 전체 JSON은 32KB 이내로 유지하세요.
@@ -4526,7 +4763,7 @@ enum ThemeAI {
         if let currentTheme {
             lines.append("""
             현재 테마(수정 요청이면 이를 바탕으로 바꾸세요):
-            \(ThemeStore.exportJSON(currentTheme))
+            \(ThemeStore.exportJSON(currentTheme, includeEmbeddedFonts: false))
             """)
         }
         return lines.joined(separator: "\n\n")
@@ -4651,6 +4888,55 @@ enum ThemeAI {
         if data.count > 32 * 1024 {
             problems.append(String(localized:
                 "테마 JSON이 32KB를 넘습니다"))
+        }
+        // Custom fonts: names only from an AI. Embedded
+        // font data is a user file-import feature, never
+        // something a generator may invent.
+        if let fonts = themeObject["fonts"]
+            as? [[String: Any]],
+           fonts.contains(where: {
+               $0["dataBase64"] != nil
+           }) {
+            problems.append(String(localized:
+                "fonts에 dataBase64를 넣지 마세요. fontName으로 이름만 참조하세요"))
+        }
+        var fontNames: [String] = []
+        func collectFontName(_ value: Any?) {
+            if let name = value as? String,
+               !fontNames.contains(name) {
+                fontNames.append(name)
+            }
+        }
+        collectFontName(themeObject["fontName"])
+        collectFontName(themeObject["readerFontName"])
+        for field in ["textStyles", "screens",
+                      "components"] {
+            if let dict = themeObject[field]
+                as? [String: [String: Any]] {
+                for style in dict.values {
+                    collectFontName(style["fontName"])
+                }
+            }
+        }
+        if let modifiers = themeObject["modifiers"]
+            as? [String: [[String: Any]]] {
+            for specs in modifiers.values {
+                for spec in specs
+                where spec["name"] as? String == "fontName" {
+                    collectFontName(spec["string"])
+                }
+            }
+        }
+        for name in fontNames
+        where CustomFontStore.cleanedName(name) == nil {
+            problems.append(String(localized:
+                "fontName 형식이 올바르지 않습니다: \(name)"))
+        }
+        for name in fontNames
+        where CustomFontStore.cleanedName(name) != nil
+            && !CustomFontStore.isAvailable(name) {
+            problems.append(String(localized:
+                "이 기기에 없는 폰트입니다 (기본 글꼴로 대체됩니다): \(name)"))
         }
         if problems.isEmpty, parseReply(text) == nil {
             problems.append(String(localized:

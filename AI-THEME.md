@@ -162,6 +162,7 @@ unknown keys have no guaranteed visual effect.
 |---|---|---|
 | `accentHex`, `backgroundHex`, `textHex` | `#RRGGBB`, `"$palette"`, or `""` | `""` = system default. Invalid literal hex here **rejects** the theme |
 | `fontDesign` | `default` / `serif` / `rounded` / `monospaced` | `default` |
+| `fontName` | string? | Custom/system font PostScript or family name for the whole theme. Wins over `fontDesign` when available; unavailable names fall back to `fontDesign` with a warning in the import summary. ≤ 100 chars, no quotes/brackets/semicolons |
 | `density` | `compact` / `regular` / `roomy` | `regular` |
 | `cornerRadius` | number, clamped 0…20 | 8 |
 | `colorScheme` | `system` / `light` / `dark` | `system` |
@@ -178,6 +179,7 @@ applies, specified = the theme wins and the half-sheet field shows
 | `showPostAvatar`, `showPostAuthor`, `showPostDate`, `showPostViews`, `showPostLikes`, `showPostComments`, `hideNotices` | Post-row avatar and meta items; `hideNotices` drops notice rows |
 | `showCommunityDescription` | Community row description |
 | `readerFont` | `site` / `system` / `serif` / `sans` |
+| `readerFontName` | Custom/system font name for reader mode; wins over `readerFont`. Same naming/fallback rules as `fontName` |
 | `readerFontSize` | px 12…60, a negative Dynamic Type step (−1…−12), or −100 = follow system; 0 = site default |
 | `readerLineHeight` | 0…2.4 (0 = site default) |
 | `readerCSS` | Custom CSS appended after the global CSS so it wins; capped at 20,000 chars and shown in the import summary. Prefer typography fields; use CSS only when the brief asks |
@@ -265,6 +267,7 @@ Component keys (22): `navigationBar`, `tabBar`, `toolbar`,
 | `cornerRadius` | 0…40 (999-style pill values clamp to 40) |
 | `opacity` | 0…1 |
 | `fontDesign` | `default` / `serif` / `rounded` / `monospaced` |
+| `fontName` | Custom/system font name; wins over `fontDesign` when available |
 | `fontSizeOffset` | −6…12 pt (editor range −4…+8) |
 | `fontWeight` | `light` / `regular` / `medium` / `semibold` / `bold` / `heavy` |
 | `padding` | 0…40 |
@@ -299,7 +302,7 @@ the top-level `modifiers` map (`{ screenOrComponentKey:
 fields; modifiers are for what named fields cannot say (scale,
 rotation, blur, symbol variant, …).
 
-Whitelist (35 names; anything else is dropped, never executed):
+Whitelist (36 names; anything else is dropped, never executed):
 
 | Name | Parameter | Range / values |
 |---|---|---|
@@ -327,6 +330,7 @@ Whitelist (35 names; anything else is dropped, never executed):
 | `italic` | bool | |
 | `fontWeight` | string | `light` / `regular` / `medium` / `semibold` / `bold` / `heavy` |
 | `fontDesign` | string | `default` / `serif` / `rounded` / `monospaced` |
+| `fontName` | string | Custom/system font PostScript or family name |
 | `foregroundColor` | colorHex | hex or `"$palette"` |
 | `backgroundColor` | colorHex | hex or `"$palette"` |
 | `tint` | colorHex | hex or `"$palette"` |
@@ -371,6 +375,7 @@ Fallbacks when an element/field is unspecified: `author`, `date`,
 | Field | Values / clamp |
 |---|---|
 | `design` | `default` / `serif` / `rounded` / `monospaced` |
+| `fontName` | Custom/system font name; wins over `design` and the theme `fontName` when available |
 | `sizeOffset` | −6…12 pt from the element's base size (editor −4…+8) |
 | `weight` | `light` / `regular` / `medium` / `semibold` / `bold` / `heavy` |
 | `color` | `text` / `secondary` / `tertiary` / `accent` / `custom` |
@@ -390,6 +395,32 @@ Fallbacks when an element/field is unspecified: `author`, `date`,
 element keys; omitted elements are completed in default order,
 unknown/duplicate keys dropped. `postMetaOrder` (above) still fixes
 the post meta group specifically.
+
+
+### Custom fonts
+
+`fontName` (theme, text element, screen/component style, and the
+`fontName` modifier) and `readerFontName` reference a font by
+PostScript or family name — a system font (e.g. `AppleMyungjo`,
+`AppleSDGothicNeo-Regular`, `Georgia`, `Menlo`) or a font the user
+imported in Settings → Theme → Custom fonts (TTF/OTF/TTC files,
+registered on-device and kept in Application Support). Resolution:
+element/component `fontName` > theme `fontName` > `fontDesign`.
+A name that is not available on the device never rejects the theme:
+it falls back to the font design and the import summary names the
+missing fonts. Generators must only name real system fonts, must
+pick fonts with Korean glyphs for Korean text, and must omit
+`fontName` when unsure. **Generators never embed font files.**
+
+Embedded fonts are a user file feature, not an AI feature: exporting
+a theme/skin-pack/bundle **file** embeds imported fonts the theme
+references as `fonts: [{name, familyName, displayName, fileName,
+dataBase64}]` (≤ 4 fonts, ≤ 2 MB each, ≤ 4 MB total, TTF/OTF/TTC
+magic checked). Import preview registers them for the preview;
+saving installs them into the device font library and strips the
+data from the stored theme. Deep links and AI prompts strip
+`dataBase64` (32 KB cap), keeping only the name reference. Only
+export fonts you have the right to share.
 
 ## Validation on import
 
@@ -489,7 +520,7 @@ custom values, screens/components, and modifiers as stored.
 ## Security
 
 - **No code.** A theme is colors, enums, numbers, booleans, and
-  short strings. Modifiers are a 35-name whitelist with scalar
+  short strings. Modifiers are a 36-name whitelist with scalar
   parameters — no expressions, no selectors, no URLs, no file or
   network access, no access to cookies, accounts, or site content.
 - **Whitelist + caps.** Unknown names/keys drop; every number

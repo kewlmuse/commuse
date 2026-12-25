@@ -153,6 +153,7 @@ AI 사이트 설정과 같은 제공자 집합입니다. 보내는 것은 구조
 |---|---|---|
 | `accentHex`, `backgroundHex`, `textHex` | `#RRGGBB`, `"$palette"`, 또는 `""` | `""` = 시스템 기본. 여기 리터럴 hex가 잘못되면 테마를 **거부**합니다 |
 | `fontDesign` | `default` / `serif` / `rounded` / `monospaced` | `default` |
+| `fontName` | string? | 전체 테마의 커스텀/시스템 폰트 PostScript 또는 패밀리 이름. 사용 가능하면 `fontDesign`보다 우선하고, 없으면 `fontDesign`으로 대체되며 가져오기 요약에 경고가 표시됩니다. 100자 이내, 따옴표/괄호/세미콜론 불가 |
 | `density` | `compact` / `regular` / `roomy` | `regular` |
 | `cornerRadius` | 숫자, 0…20 클램프 | 8 |
 | `colorScheme` | `system` / `light` / `dark` | `system` |
@@ -169,6 +170,7 @@ AI 사이트 설정과 같은 제공자 집합입니다. 보내는 것은 구조
 | `showPostAvatar`, `showPostAuthor`, `showPostDate`, `showPostViews`, `showPostLikes`, `showPostComments`, `hideNotices` | 글 행 아바타와 메타 항목. `hideNotices`는 공지 행 제거 |
 | `showCommunityDescription` | 커뮤니티 행 설명 |
 | `readerFont` | `site` / `system` / `serif` / `sans` |
+| `readerFontName` | 리더 모드 커스텀/시스템 폰트 이름. `readerFont`보다 우선합니다 |
 | `readerFontSize` | px 12…60, 음수 Dynamic Type 단계(−1…−12), 또는 −100 = 시스템 따르기. 0 = 사이트 기본 |
 | `readerLineHeight` | 0…2.4 (0 = 사이트 기본) |
 | `readerCSS` | 전역 CSS 뒤에 붙어 이기는 사용자 지정 CSS. 20,000자 상한, 가져오기 요약에 표시. 타이포그래피 필드를 선호하고, 요청이 있을 때만 CSS 사용 |
@@ -376,6 +378,30 @@ modifier는 화이트리스트에 있는 SwiftUI식 조정 하나를 데이터�
 `textElementOrder`(기존)는 행 위젯 순서를 정합니다. 요소 키
 배열이며, 빠진 요소는 기본 순서로 채우고 모르는/중복 키는
 버립니다. `postMetaOrder`(위)는 글 메타 그룹을 따로 고정합니다.
+
+
+### 커스텀 폰트
+
+`fontName`(테마, 텍스트 요소, 화면/컴포넌트 스타일, `fontName`
+수정자)과 `readerFontName`은 폰트를 PostScript 또는 패밀리 이름으로
+참조합니다 — 시스템 폰트(예: `AppleMyungjo`,
+`AppleSDGothicNeo-Regular`, `Georgia`, `Menlo`) 또는 설정 → 테마 →
+커스텀 폰트에서 가져온 폰트(TTF/OTF/TTC, 기기에 등록되어 Application
+Support에 보관)입니다. 우선순위는 요소/컴포넌트 `fontName` > 테마
+`fontName` > `fontDesign`입니다. 기기에 없는 이름은 테마를 거부하지
+않고 글꼴 디자인으로 대체되며, 가져오기 요약에 없는 폰트 이름이
+표시됩니다. 생성 AI는 실제 시스템 폰트 이름만 쓰고, 한국어 텍스트에는
+한국어 글리프가 있는 폰트만 지정하며, 확신이 없으면 생략해야 합니다.
+**생성 AI는 폰트 파일을 절대 넣지 않습니다.**
+
+내장 폰트는 AI 기능이 아니라 사용자 파일 기능입니다: 테마/스킨
+팩/번들 **파일**을 내보내면 참조하는 가져온 폰트가
+`fonts: [{name, familyName, displayName, fileName, dataBase64}]`로
+포함됩니다(최대 4개, 개당 2MB, 전체 4MB, TTF/OTF/TTC 매직 검사).
+가져오기 미리보기에서는 미리보기용으로 등록되고, 저장하면 기기 폰트
+라이브러리에 설치되며 저장된 테마에서는 데이터가 제거됩니다. 딥
+링크와 AI 프롬프트는 `dataBase64`를 제거하고 이름 참조만 남깁니다
+(32KB 상한). 공유 권한이 있는 폰트만 내보내세요.
 
 ## 가져오기 검증
 

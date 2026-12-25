@@ -412,6 +412,7 @@ enum ReaderFontSettings {
     static let sizeKey = "reader.fontSize"
     static let lineHeightKey = "reader.lineHeight"
     static let customCSSKey = "reader.customCSS"
+    static let customFontNameKey = "reader.customFontName"
 
     /// Picker choices: raw value stored, label shown.
     static let fonts: [(raw: String, label: String)] = [
@@ -520,8 +521,18 @@ enum ReaderFontSettings {
     /// is a floor applied by measurement, above.
     static func css(defaults: UserDefaults = .standard,
                     theme: AppTheme? = nil) -> String? {
-        let family = fontFamily(theme?.readerFont
-            ?? defaults.string(forKey: fontKey) ?? "site")
+        // Custom font name wins: theme's, else the global
+        // reader setting when the theme does not specify
+        // a reader font at all.
+        let customName = theme?.readerFontName
+            ?? (theme?.readerFont == nil
+                ? defaults.string(
+                    forKey: customFontNameKey) : nil)
+        let family = CustomFontStore.cssFamily(
+                name: customName)
+            ?? fontFamily(theme?.readerFont
+                ?? defaults.string(forKey: fontKey)
+                ?? "site")
         let lineHeight = theme?.readerLineHeight
             ?? defaults.double(forKey: lineHeightKey)
         var rules: [String] = []

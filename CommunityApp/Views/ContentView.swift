@@ -1588,6 +1588,8 @@ struct SettingsView: View {
     private var readerLineHeight = 0.0
     @AppStorage(ReaderFontSettings.customCSSKey)
     private var readerCustomCSS = ""
+    @AppStorage(ReaderFontSettings.customFontNameKey)
+    private var readerCustomFontName: String?
     @State private var showSitePackExport = false
     @State private var showSkinPackExport = false
     @State private var showBundleImporter = false
@@ -1732,6 +1734,9 @@ struct SettingsView: View {
                             Text(LocalizedStringKey(font.label)).tag(font.raw)
                         }
                     }
+                    CustomFontPicker(
+                        label: "리더 커스텀 폰트",
+                        selection: $readerCustomFontName)
                     Picker("글자 크기 (최소)", selection: $readerFontSize) {
                         ForEach(ReaderFontSettings.sizeOptions,
                                 id: \.value) { option in
