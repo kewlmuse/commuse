@@ -1615,6 +1615,47 @@ extension Color {
         return String(format: "#%02X%02X%02X",
                       Int(r * 255), Int(g * 255), Int(b * 255))
     }
+
+    /// WCAG relative luminance, for label contrast on a
+    /// filled button background.
+    var relativeLuminance: Double {
+        #if os(iOS)
+        let color = UIColor(self)
+        #else
+        let color = NSColor(self)
+        #endif
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+        var a: CGFloat = 0
+        #if os(iOS)
+        color.getRed(&r, green: &g, blue: &b, alpha: &a)
+        #else
+        color.usingColorSpace(.sRGB)?
+            .getRed(&r, green: &g, blue: &b, alpha: &a)
+        #endif
+        func linear(_ component: CGFloat) -> Double {
+            let value = Double(component)
+            return value <= 0.03928
+                ? value / 12.92
+                : pow((value + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(r) + 0.7152 * linear(g)
+            + 0.0722 * linear(b)
+    }
+
+    func contrastRatio(with other: Color) -> Double {
+        let mine = relativeLuminance
+        let theirs = other.relativeLuminance
+        return (max(mine, theirs) + 0.05)
+            / (min(mine, theirs) + 0.05)
+    }
+
+    /// Label color for this color as a filled background:
+    /// white, as filled buttons conventionally wear,
+    /// unless white would be unreadable on it (contrast
+    /// below 3:1, e.g. a pale button color), then black.
+    var contrastingForeground: Color {
+        contrastRatio(with: .white) >= 3 ? .white : .black
+    }
 }
 
 /// Applies the current theme to a list: background, text
@@ -1843,6 +1884,7 @@ struct ThemeTextStyleEditor: View {
                     .tag(Double?.some(offset))
             }
         }
+        .themedPickerStyle()
         .disabled(disabledFields.contains("sizeOffset"))
         enumPicker("굵기", value: $style.weight,
                    options: [("light", "가늘게"),
@@ -1890,6 +1932,7 @@ struct ThemeTextStyleEditor: View {
                     .tag(String?.some(option.0))
             }
         }
+        .themedPickerStyle()
     }
 }
 
@@ -2057,6 +2100,7 @@ struct ListStyleCustomizationSection: View {
                         .tag(String?.some(option.0))
                 }
             }
+            .themedPickerStyle()
             if specified.contains(field) {
                 Text("테마 지정")
                     .font(.caption)
@@ -2077,6 +2121,7 @@ struct ListStyleCustomizationSection: View {
                         .tag(Double?.some(option))
                 }
             }
+            .themedPickerStyle()
             if specified.contains(field) {
                 Text("테마 지정")
                     .font(.caption)
@@ -2409,6 +2454,7 @@ struct ThemeSettingsView: View {
                                 .tag(theme.id)
                         }
                     }
+                    .themedPickerStyle()
                 }
             }
             Section("가져오기") {
@@ -2562,6 +2608,7 @@ private struct ThemeEditView: View {
                         Text("둥근 글꼴").tag("rounded")
                         Text("고정폭").tag("monospaced")
                     }
+                    .themedPickerStyle()
                     CustomFontPicker(
                         label: "커스텀 폰트 (전체)",
                         selection: $theme.fontName)
@@ -2570,11 +2617,13 @@ private struct ThemeEditView: View {
                         Text("보통").tag("regular")
                         Text("넉넉하게").tag("roomy")
                     }
+                    .themedPickerStyle()
                     Picker("화면 모드", selection: $theme.colorScheme) {
                         Text("시스템").tag("system")
                         Text("라이트").tag("light")
                         Text("다크").tag("dark")
                     }
+                    .themedPickerStyle()
                     VStack(alignment: .leading) {
                         Text("모서리 둥글기 \(Int(theme.cornerRadius))")
                         Slider(value: $theme.cornerRadius,
@@ -2606,6 +2655,7 @@ private struct ThemeEditView: View {
                                 .tag(String?.some(font.raw))
                         }
                     }
+                    .themedPickerStyle()
                     CustomFontPicker(
                         label: "리더 커스텀 폰트",
                         selection: $theme.readerFontName)
@@ -2618,6 +2668,7 @@ private struct ThemeEditView: View {
                                 .tag(Double?.some(option.value))
                         }
                     }
+                    .themedPickerStyle()
                     Picker("줄간격", selection: $theme.readerLineHeight) {
                         Text("기본").tag(Double?.none)
                         Text("사이트 기본").tag(Double?.some(0))
@@ -2626,6 +2677,7 @@ private struct ThemeEditView: View {
                                 .tag(Double?.some(h))
                         }
                     }
+                    .themedPickerStyle()
                     Toggle("사용자 지정 CSS 포함", isOn: Binding(
                         get: { theme.readerCSS != nil },
                         set: { theme.readerCSS = $0 ? (theme.readerCSS ?? "") : nil }))
@@ -2689,6 +2741,7 @@ private struct ThemeEditView: View {
                             Text("\(n)줄").tag(Int?.some(n))
                         }
                     }
+                    .themedPickerStyle()
                     enumPicker("글 행 레이아웃", value: $theme.postLayout,
                                options: [("standard", "제목 + 메타 아래"),
                                          ("oneLine", "한 줄"),
@@ -3109,6 +3162,7 @@ private struct ThemeEditView: View {
             Text("표시").tag(Bool?.some(true))
             Text("숨김").tag(Bool?.some(false))
         }
+        .themedPickerStyle()
     }
 
     /// Optional enum picker: nil follows the app default.
@@ -3122,6 +3176,7 @@ private struct ThemeEditView: View {
                     .tag(String?.some(option.0))
             }
         }
+        .themedPickerStyle()
     }
 
     private func doublePicker(_ label: String,
@@ -3133,6 +3188,7 @@ private struct ThemeEditView: View {
                 Text("\(Int(option))").tag(Double?.some(option))
             }
         }
+        .themedPickerStyle()
     }
 
     private func metaKindLabel(_ kind: String) -> String {
@@ -4081,7 +4137,7 @@ struct ThemeImportView: View {
                         Text("가져와서 적용")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .themedProminentButtonStyle()
                     .controlSize(.large)
                     Button("가져오기만") { save(select: false) }
                 }
@@ -4200,6 +4256,49 @@ extension AppTheme {
     var linkColor: Color? {
         resolvedColor(components?["link"]?.foregroundHex)
             ?? resolvedColor(linkHex)
+    }
+    /// Primary button background / label: the top-level
+    /// chrome fields, then the primaryButton component.
+    var buttonColor: Color? {
+        resolvedColor(buttonHex)
+            ?? resolvedColor(
+                components?["primaryButton"]?.backgroundHex)
+    }
+    var buttonTextColor: Color? {
+        resolvedColor(buttonTextHex)
+            ?? resolvedColor(
+                components?["primaryButton"]?.foregroundHex)
+    }
+    /// Filled-button background: button color, else the
+    /// link/accent color the prominent style used before
+    /// buttonHex was applied.
+    var prominentButtonBackground: Color {
+        buttonColor ?? linkColor ?? accent ?? Color.accentColor
+    }
+    /// Filled-button label: the specified button text
+    /// color, corrected to black or white when it would
+    /// be unreadable on the background (contrast < 3:1).
+    var prominentButtonForeground: Color {
+        let background = prominentButtonBackground
+        if let specified = buttonTextColor,
+           specified.contrastRatio(with: background) >= 3 {
+            return specified
+        }
+        return background.contrastingForeground
+    }
+    /// Picker capsule tint under a prominent-button theme.
+    /// The capsule label is always white and ignores
+    /// foregroundStyle, so the tint must be a color white
+    /// reads on: the button color when it qualifies, else
+    /// link/accent.
+    var prominentPickerTint: Color {
+        for candidate in [buttonColor, linkColor, accent] {
+            if let candidate,
+               candidate.contrastRatio(with: .white) >= 3 {
+                return candidate
+            }
+        }
+        return prominentButtonBackground
     }
     func componentStyle(_ key: String) -> ThemeComponentStyle? {
         components?[key]
@@ -4456,12 +4555,141 @@ enum ThemeChrome {
         case "bordered":
             return AnyView(view.buttonStyle(.bordered))
         case "borderedProminent":
-            return AnyView(view.buttonStyle(.borderedProminent))
+            // Not the system style: an ancestor
+            // foregroundStyle (ThemedListModifier's theme
+            // text color) overrides its automatic white
+            // label, leaving dark text on the dark filled
+            // capsule. The themed style owns both colors.
+            return AnyView(view
+                .buttonStyle(ThemedProminentButtonStyle())
+                .menuStyle(ThemedProminentMenuStyle()))
         case "borderless":
             return AnyView(view.buttonStyle(.borderless))
         default:
             return view
         }
+    }
+}
+
+/// Filled primary button wearing the theme's button
+/// colors. Replaces `.borderedProminent` wherever a theme
+/// can reach the button: the system style's label color
+/// loses to an ancestor `foregroundStyle` (the list's
+/// theme text color), so a dark capsule ended up with
+/// dark text under themes like 한지붓, and the theme's
+/// `buttonHex` / `buttonTextHex` were never applied at
+/// all. Here the background is `buttonHex` (else the
+/// primaryButton component, else link/accent) and the
+/// label is `buttonTextHex`, corrected to black or white
+/// when the specified label would be unreadable on the
+/// background (contrast below 3:1).
+struct ThemedProminentButtonStyle: PrimitiveButtonStyle {
+    @Environment(\.appTheme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let destructive = configuration.role == .destructive
+        let background = destructive
+            ? theme.resolvedColor(theme.destructiveHex) ?? .red
+            : theme.prominentButtonBackground
+        let foreground = destructive
+            ? background.contrastingForeground
+            : theme.prominentButtonForeground
+        // Delegate rendering to the system prominent style
+        // (metrics, pressed/disabled states, toolbar and
+        // picker/menu capsules stay system-shaped), with
+        // the theme's colors pinned on the inner button so
+        // they win over any ancestor foregroundStyle/tint.
+        return Button(role: configuration.role) {
+            configuration.trigger()
+        } label: {
+            configuration.label
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(background)
+        .foregroundStyle(isEnabled
+                         ? foreground : Color.secondary)
+    }
+}
+
+/// Menu label under a prominent-button theme. A custom
+/// button style in the environment makes menu labels
+/// plain tint text, losing the filled capsule the system
+/// prominent style gave them; delegating to the system
+/// menu button with the theme's button colors pinned
+/// restores it (toolbar menus keep their filled circle).
+struct ThemedProminentMenuStyle: MenuStyle {
+    @Environment(\.appTheme) private var theme
+
+    func makeBody(configuration: Configuration) -> some View {
+        Menu(configuration)
+            .menuStyle(.button)
+            .buttonStyle(.borderedProminent)
+            .tint(theme.prominentButtonBackground)
+            .foregroundStyle(theme.prominentButtonForeground)
+    }
+}
+
+/// Picker under a prominent-button theme. Pickers cannot
+/// take a custom style, and a custom button style in the
+/// environment makes the value plain tint text instead
+/// of the filled capsule; pinning the system prominent
+/// style on the picker itself restores the capsule. No
+/// foregroundStyle: it would recolor the row label too,
+/// and the capsule label is white regardless, so the
+/// tint is chosen for white to read on (see
+/// AppTheme.prominentPickerTint). Apply to every Picker
+/// except segmented and menu-nested ones.
+struct ThemedPickerModifier: ViewModifier {
+    @Environment(\.appTheme) private var theme
+
+    func body(content: Content) -> some View {
+        if theme.buttonStyle == "borderedProminent" {
+            content
+                .buttonStyle(.borderedProminent)
+                .tint(theme.prominentPickerTint)
+        } else {
+            content
+        }
+    }
+}
+
+/// EditButton under a prominent-button theme: the
+/// toolbar renders it as a light glass pill and strips
+/// the prominent fill, so the pinned white label was
+/// invisible on it (simulator-verified). Plain style
+/// with the theme text color keeps it readable; other
+/// themes keep the system EditButton untouched.
+struct ThemedEditButtonModifier: ViewModifier {
+    @Environment(\.appTheme) private var theme
+
+    func body(content: Content) -> some View {
+        if theme.buttonStyle == "borderedProminent" {
+            content
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.text ?? Color.primary)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// Primary filled button in the theme's button colors;
+    /// see ThemedProminentButtonStyle for why the system
+    /// `.borderedProminent` is not used.
+    func themedProminentButtonStyle() -> some View {
+        buttonStyle(ThemedProminentButtonStyle())
+    }
+    /// EditButton label contrast under a prominent-button
+    /// theme; see ThemedEditButtonModifier.
+    func themedEditButtonStyle() -> some View {
+        modifier(ThemedEditButtonModifier())
+    }
+    /// Picker capsule under a prominent-button theme;
+    /// see ThemedPickerModifier.
+    func themedPickerStyle() -> some View {
+        modifier(ThemedPickerModifier())
     }
 }
 
@@ -4780,6 +5008,9 @@ enum ThemeAI {
           없는 폰트 이름은 기기에서 기본 글꼴로 대체되고 경고가 표시됩니다.
           한국어 본문에는 한국어 글리프가 있는 폰트만 지정하세요. 확신이 없으면 생략하세요.
         - 배경과 텍스트 대비를 충분히 확보하세요 (다크 테마는 colorScheme:"dark").
+          buttonStyle이 borderedProminent이면 buttonHex 배경에 읽히는
+          buttonTextHex를 함께 지정하세요 (생략하거나 대비가 부족하면
+          앱이 검정/흰색으로 자동 교정합니다).
         - 지정하지 않은 필드는 생략하세요. 전부 채울 필요 없습니다.
         - 전체 JSON은 32KB 이내로 유지하세요.
         """)
@@ -5027,6 +5258,7 @@ struct ThemeAIGenerationView: View {
                                 .tag(provider)
                         }
                     }
+                    .themedPickerStyle()
                     if provider.needsAPIKey {
                         SecureField("API 키 (Keychain에 저장)",
                                     text: $apiKey)

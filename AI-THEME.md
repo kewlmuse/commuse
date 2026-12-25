@@ -223,7 +223,7 @@ overrides these field by field.
 |---|---|
 | `secondaryBackgroundHex`, `surfaceHex` | Grouped/secondary background, card/sheet surface |
 | `navigationBarHex`, `tabBarHex`, `toolbarHex`, `sheetHex` | Bar and sheet backgrounds |
-| `buttonHex`, `buttonTextHex` | Primary button background / label |
+| `buttonHex`, `buttonTextHex` | Primary (filled) button background / label. Omitted label, or one unreadable on the background (contrast < 3:1), is corrected to black or white automatically |
 | `linkHex`, `destructiveHex`, `successHex`, `warningHex` | Semantic colors |
 | `shadowHex`, `borderHex` | Default shadow / border color |
 | `borderWidth` | 0…8 |

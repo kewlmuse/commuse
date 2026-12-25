@@ -94,7 +94,7 @@ struct PostListView: View {
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                     Button("다시 시도") { Task { await load() } }
-                        .buttonStyle(.borderedProminent)
+                        .themedProminentButtonStyle()
                     NavigationLink(destination: CommunityWebView(title: forum.name, urlString: forum.url)) {
                         Label("게시판 웹으로 보기", systemImage: "globe")
                     }

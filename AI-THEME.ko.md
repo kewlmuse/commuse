@@ -214,7 +214,7 @@ AI 사이트 설정과 같은 제공자 집합입니다. 보내는 것은 구조
 |---|---|
 | `secondaryBackgroundHex`, `surfaceHex` | 그룹/보조 배경, 카드·시트 표면 |
 | `navigationBarHex`, `tabBarHex`, `toolbarHex`, `sheetHex` | 바와 시트 배경 |
-| `buttonHex`, `buttonTextHex` | 주요 버튼 배경 / 라벨 |
+| `buttonHex`, `buttonTextHex` | 주요(채움) 버튼 배경 / 라벨. 라벨을 생략하거나 배경 위에서 읽을 수 없으면(대비 3:1 미만) 검정/흰색으로 자동 교정 |
 | `linkHex`, `destructiveHex`, `successHex`, `warningHex` | 의미 색상 |
 | `shadowHex`, `borderHex` | 기본 그림자 / 테두리 색상 |
 | `borderWidth` | 0…8 |

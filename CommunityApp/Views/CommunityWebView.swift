@@ -657,6 +657,7 @@ private struct AskAISheet: View {
                                 .tag(provider)
                         }
                     }
+                    .themedPickerStyle()
                     .pickerStyle(.menu)
                     providerActions
                         .disabled((extractingBody && includeBody)
@@ -760,7 +761,7 @@ private struct AskAISheet: View {
                 Label("Muse에게 보내기", systemImage: "sparkles")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .themedProminentButtonStyle()
             Text("공유 시트에서 Muse를 고르면 질문이 입력란에 채워집니다.")
                 .font(.footnote).foregroundStyle(.secondary)
         case .subscriptionApps:
@@ -768,7 +769,7 @@ private struct AskAISheet: View {
                 Label("구독 앱으로 보내기", systemImage: "sparkles")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .themedProminentButtonStyle()
             ForEach(SubscriptionAIApp.all) { app in
                 if app.isInstalled {
                     Button {
@@ -801,7 +802,7 @@ private struct AskAISheet: View {
                       systemImage: "safari")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .themedProminentButtonStyle()
             Text(LocalizedStringKey(provider == .geminiWeb
                  ? "앱 안 웹뷰로 Gemini를 열고 질문을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 질문을 복사해 Safari나 Gemini 앱에 붙여넣어 주세요."
                  : "앱 안 웹뷰로 ChatGPT를 열고 질문을 입력란에 채웁니다. 전송은 직접 눌러 주세요. 로그인 세션은 유지됩니다. Google 로그인이 차단되면 이메일 로그인이나 질문 복사를 이용해 주세요."))
@@ -887,6 +888,7 @@ struct PostViewCustomizationSheet: View {
                                 .tag(font.raw)
                         }
                     }
+                    .themedPickerStyle()
                     .disabled(theme.readerFont != nil)
                     Picker("글자 크기 (최소)", selection: Binding(
                         get: { theme.readerFontSize ?? readerFontSize },
@@ -897,6 +899,7 @@ struct PostViewCustomizationSheet: View {
                                 .tag(option.value)
                         }
                     }
+                    .themedPickerStyle()
                     .disabled(theme.readerFontSize != nil)
                     Picker("줄간격", selection: Binding(
                         get: { theme.readerLineHeight ?? readerLineHeight },
@@ -907,6 +910,7 @@ struct PostViewCustomizationSheet: View {
                                 .tag(height)
                         }
                     }
+                    .themedPickerStyle()
                     .disabled(theme.readerLineHeight != nil)
                     ListChevronNavigationLink(
                         destination: ReaderCustomCSSEditView()) {

@@ -115,7 +115,7 @@ struct ForumListView: View {
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                     Button("다시 시도") { Task { await load() } }
-                        .buttonStyle(.borderedProminent)
+                        .themedProminentButtonStyle()
                     NavigationLink(destination: CommunityWebView(community: community)) {
                         Label("사이트 전체 보기 (웹)", systemImage: "globe")
                     }
@@ -226,6 +226,7 @@ struct ForumListView: View {
             #if os(iOS)
             ToolbarItem(placement: .topBarLeading) {
                 EditButton()
+                    .themedEditButtonStyle()
             }
             ToolbarItem(placement: .topBarTrailing) {
                 compareButton
@@ -638,6 +639,7 @@ struct ForumIconStylePicker: View {
                     .tag(style.symbol)
             }
         }
+        .themedPickerStyle()
     }
 }
 

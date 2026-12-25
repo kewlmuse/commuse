@@ -1100,6 +1100,7 @@ struct PresetEditorView: View {
                                 .tag(theme.id)
                         }
                     }
+                    .themedPickerStyle()
                 }
                 if !preset.sites.isEmpty {
                     Section("사이트별 스킨(테마)") {
@@ -1121,6 +1122,7 @@ struct PresetEditorView: View {
                                         .tag(theme.id)
                                 }
                             }
+                            .themedPickerStyle()
                         }
                     }
                 }
@@ -1737,6 +1739,7 @@ struct PackImportView: View {
                                         .tag(skin.id)
                                 }
                             }
+                            .themedPickerStyle()
                         }
                     } header: {
                         Text("스킨(테마)")
@@ -1777,6 +1780,7 @@ struct PackImportView: View {
                                 Text(preset.name).tag(preset.id)
                             }
                         }
+                        .themedPickerStyle()
                     } header: {
                         Text("프리셋")
                     } footer: {
@@ -1796,6 +1800,7 @@ struct PackImportView: View {
                                     option.label)).tag(index)
                             }
                         }
+                        .themedPickerStyle()
                     }
                     Button {
                         dismiss()
@@ -1807,7 +1812,7 @@ struct PackImportView: View {
                         Text("선택 항목 적용")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .themedProminentButtonStyle()
                     .controlSize(.large)
                     .disabled(!canApply)
                 }

@@ -188,6 +188,7 @@ struct ContentView: View {
                 if !isThemePreview && showEditButton {
                     ToolbarItem(placement: .topBarLeading) {
                         EditButton()
+                            .themedEditButtonStyle()
                     }
                 }
                 if showAddButton && !isThemePreview {
@@ -1641,6 +1642,7 @@ struct SettingsView: View {
                                 .tag(option.raw)
                         }
                     }
+                    .themedPickerStyle()
                     .onChange(of: language) { _, raw in
                         LanguageSettings.apply(raw)
                     }
@@ -1759,6 +1761,7 @@ struct SettingsView: View {
                             Text(LocalizedStringKey(font.label)).tag(font.raw)
                         }
                     }
+                    .themedPickerStyle()
                     CustomFontPicker(
                         label: "리더 커스텀 폰트",
                         selection: $readerCustomFontName)
@@ -1768,6 +1771,7 @@ struct SettingsView: View {
                             Text(LocalizedStringKey(option.label)).tag(option.value)
                         }
                     }
+                    .themedPickerStyle()
                     Picker("줄간격", selection: $readerLineHeight) {
                         Text("사이트 기본").tag(0.0)
                         ForEach([1.4, 1.6, 1.8, 2.0],
@@ -1776,6 +1780,7 @@ struct SettingsView: View {
                                 .tag(height)
                         }
                     }
+                    .themedPickerStyle()
                     Text("리더 모드 미리보기입니다. 글꼴과 크기, 줄간격이 글 본문에 이렇게 적용됩니다.")
                         .font(readerFont == "serif"
                               ? .system(size: previewFontSize,
@@ -2619,6 +2624,7 @@ struct SiteAnalysisView: View {
                                 Text(LocalizedStringKey(provider.rawValue)).tag(provider)
                             }
                         }
+                        .themedPickerStyle()
                         Button {
                             showAIProviderSettings = true
                         } label: {
