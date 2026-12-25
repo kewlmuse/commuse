@@ -237,7 +237,7 @@
     "density": "roomy",
     "destructiveHex": "#B3261E",
     "fontDesign": "serif",
-    "fontName": "AppleMyungjo",
+    "fontName": "AppleSDGothicNeo-Regular",
     "forumIconPosition": "leading",
     "forumStarPosition": "trailing",
     "generatedBy": "Example AI (replace with your model name)",
@@ -289,7 +289,7 @@
       "views"
     ],
     "readerFont": "serif",
-    "readerFontName": "AppleMyungjo",
+    "readerFontName": "AppleSDGothicNeo-Regular",
     "readerFontSize": 18,
     "readerLineHeight": 1.8,
     "rowAlignment": "top",

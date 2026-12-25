@@ -401,7 +401,7 @@ the post meta group specifically.
 
 `fontName` (theme, text element, screen/component style, and the
 `fontName` modifier) and `readerFontName` reference a font by
-PostScript or family name — a system font (e.g. `AppleMyungjo`,
+PostScript or family name — a system font (e.g. `AppleSDGothicNeo-Regular`,
 `AppleSDGothicNeo-Regular`, `Georgia`, `Menlo`) or a font the user
 imported in Settings → Theme → Custom fonts (TTF/OTF/TTC files,
 registered on-device and kept in Application Support). Resolution:

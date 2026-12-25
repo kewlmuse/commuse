@@ -384,7 +384,7 @@ modifier는 화이트리스트에 있는 SwiftUI식 조정 하나를 데이터�
 
 `fontName`(테마, 텍스트 요소, 화면/컴포넌트 스타일, `fontName`
 수정자)과 `readerFontName`은 폰트를 PostScript 또는 패밀리 이름으로
-참조합니다 — 시스템 폰트(예: `AppleMyungjo`,
+참조합니다 — 시스템 폰트(예: `AppleSDGothicNeo-Regular`,
 `AppleSDGothicNeo-Regular`, `Georgia`, `Menlo`) 또는 설정 → 테마 →
 커스텀 폰트에서 가져온 폰트(TTF/OTF/TTC, 기기에 등록되어 Application
 Support에 보관)입니다. 우선순위는 요소/컴포넌트 `fontName` > 테마

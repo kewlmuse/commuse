@@ -4756,7 +4756,7 @@ enum ThemeAI {
         - 모르는 키/값은 만들지 마세요. 앱이 검증에서 버리거나 거부합니다.
         - 코드/스크립트/URL/이미지는 넣지 마세요. 선언적 값만 허용됩니다.
         - fontName은 실제 존재하는 시스템 폰트 이름만 쓰세요 (예: "AppleSDGothicNeo-Regular",
-          "AppleMyungjo", "Georgia", "Menlo"). 폰트 파일을 만들거나 base64로 넣지 마세요.
+          "AppleSDGothicNeo-Regular", "Georgia", "Menlo"). 폰트 파일을 만들거나 base64로 넣지 마세요.
           없는 폰트 이름은 기기에서 기본 글꼴로 대체되고 경고가 표시됩니다.
           한국어 본문에는 한국어 글리프가 있는 폰트만 지정하세요. 확신이 없으면 생략하세요.
         - 배경과 텍스트 대비를 충분히 확보하세요 (다크 테마는 colorScheme:"dark").
