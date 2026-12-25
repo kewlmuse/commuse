@@ -88,7 +88,12 @@ create, duplicate, edit, and delete your own. A theme can carry:
   referenced imported fonts (≤ 4, ≤ 2 MB each) so the recipient
   gets them; link sharing keeps only the name, and a missing font
   falls back to the font design with a warning in the import
-  summary. Only export fonts you may share.
+  summary. Only export fonts you may share. In reader mode an
+  imported or theme-embedded font is embedded into the page as an
+  `@font-face` data rule (the web view runs in a separate process
+  and cannot see app-registered fonts by name); system fonts are
+  referenced by family name. Bold/italic synthesize from the one
+  embedded face, and a TTC renders its first face.
 - Forum/post list display (icons, stars, chevrons, avatar, meta
   items, hide notices) and reader typography (font, size, line
   spacing, custom CSS).

@@ -528,14 +528,21 @@ enum ReaderFontSettings {
             ?? (theme?.readerFont == nil
                 ? defaults.string(
                     forKey: customFontNameKey) : nil)
-        let family = CustomFontStore.cssFamily(
-                name: customName)
+        // Imported/embedded fonts also bring an @font-face
+        // data rule: the WebContent process cannot see
+        // fonts registered in the app process by name.
+        let readerFont = CustomFontStore.readerCSS(
+            name: customName, embedded: theme?.fonts)
+        let family = readerFont?.family
             ?? fontFamily(theme?.readerFont
                 ?? defaults.string(forKey: fontKey)
                 ?? "site")
         let lineHeight = theme?.readerLineHeight
             ?? defaults.double(forKey: lineHeightKey)
         var rules: [String] = []
+        if let fontFace = readerFont?.fontFace {
+            rules.append(fontFace)
+        }
         if family != nil || lineHeight > 0 {
             var decls: [String] = []
             if let family { decls.append("font-family:\(family)!important") }
@@ -619,6 +626,12 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
     /// after finish, and after bounds-size changes.
     private var viewportCorrector: ViewportShrinkCorrector?
     private var cancellables = Set<AnyCancellable>()
+    /// Last typography payload sent to the page, so the
+    /// defaults-change observer does not re-send an
+    /// unchanged stylesheet — with an embedded custom
+    /// font that stylesheet carries megabytes of base64.
+    private var lastReaderCSS: String?
+    private var lastReaderMinSize: Int?
 
     /// readerMode: post pages only — inject CSS/JS that hides site
     /// chrome (header/footer/nav/sidebar, board lists below the post)
@@ -953,13 +966,21 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
 
     /// Swap the typography override style in place. Removed
     /// entirely when reader mode is off or every axis is back
-    /// at the site default.
-    func applyReaderFont() {
+    /// at the site default. Unchanged payloads are skipped
+    /// unless forced (new document, reader toggle), where
+    /// the page has not seen the current settings yet.
+    func applyReaderFont(force: Bool = false) {
         guard readerMode else { return }
         let css = readerEnabled
             ? ReaderFontSettings.css(theme: theme) : nil
         let minSize = readerEnabled
             ? (ReaderFontSettings.minFontSize(theme: theme) ?? 0) : 0
+        if !force, css == lastReaderCSS,
+           minSize == lastReaderMinSize {
+            return
+        }
+        lastReaderCSS = css
+        lastReaderMinSize = minSize
         var js = Self.minFontScript
             + "window.__commuseMinFont(\(minSize));"
         if let css {
@@ -1151,7 +1172,7 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
                     + "if(st)st.remove();})();"
         }
         webView.evaluateJavaScript(js, completionHandler: nil)
-        applyReaderFont()
+        applyReaderFont(force: true)
     }
 
     /// Link routing in the post view: another post pushes a new
@@ -1357,7 +1378,7 @@ final class WebViewModel: NSObject, ObservableObject, WKNavigationDelegate {
             // The documentStart font script seeds the initial
             // settings; sync the current ones (they may have
             // changed since this view was created).
-            applyReaderFont()
+            applyReaderFont(force: true)
         }
         // Reveal once the DOM is parsed (reader script applied,
         // dark background painted) — didFinish waits for ads and

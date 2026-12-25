@@ -323,13 +323,158 @@ enum CustomFontStore {
             .weight(weight)
     }
 
-    /// CSS font-family stack for the reader web view.
-    /// The name is quoted and sanitized; fallbacks keep
-    /// the page readable when the font is missing.
-    static func cssFamily(name: String?) -> String? {
-        guard let name = cleanedName(name) else { return nil }
-        return "\"\(name)\",-apple-system,"
-            + "\"Apple SD Gothic Neo\",sans-serif"
+    /// CSS for the reader web view: a font-family stack
+    /// plus, for imported/embedded fonts, an @font-face
+    /// rule carrying the font data. The data rule is
+    /// required, not an optimization: WKWebView renders in
+    /// a separate WebContent process, so a font registered
+    /// with Core Text in the app process (imported files,
+    /// theme preview fonts) is invisible to the page by
+    /// name alone. System fonts need no rule — WebContent
+    /// sees them — but CSS matches family names, so a
+    /// PostScript name (HanjiBrushMuse-Regular,
+    /// AppleSDGothicNeo-Bold) is resolved to its family
+    /// and both spellings go in the stack.
+    struct ReaderFontCSS {
+        var family: String
+        var fontFace: String?
+    }
+
+    private static var readerFaceCache: [String: String] = [:]
+
+    private static func matches(_ candidate: String?,
+                                _ name: String) -> Bool {
+        candidate?.caseInsensitiveCompare(name)
+            == .orderedSame
+    }
+
+    private static func familyStack(family: String,
+                                    name: String) -> String {
+        var parts = ["\"\(family)\""]
+        if family.caseInsensitiveCompare(name)
+            != .orderedSame {
+            parts.append("\"\(name)\"")
+        }
+        parts += ["-apple-system",
+                  "\"Apple SD Gothic Neo\"", "sans-serif"]
+        return parts.joined(separator: ",")
+    }
+
+    private static func fontFace(family: String,
+                                 data: Data,
+                                 fileName: String,
+                                 cacheKey: String) -> String {
+        if let cached = readerFaceCache[cacheKey] {
+            return cached
+        }
+        let ext = (fileName as NSString)
+            .pathExtension.lowercased()
+        let mime: String
+        let format: String
+        switch ext {
+        case "otf":
+            mime = "font/otf"
+            format = "opentype"
+        case "ttc":
+            mime = "font/collection"
+            format = "truetype-collection"
+        default:
+            mime = "font/ttf"
+            format = "truetype"
+        }
+        // One face at normal weight/style: bold/italic in
+        // the page synthesize from it. A TTC embeds whole;
+        // CSS cannot pick a face inside a collection, so
+        // the first face renders.
+        let css = "@font-face{font-family:\"\(family)\";"
+            + "src:url(data:\(mime);base64,"
+            + data.base64EncodedString()
+            + ") format(\"\(format)\");"
+            + "font-weight:normal;font-style:normal;"
+            + "font-display:swap}"
+        if readerFaceCache.count >= 4 {
+            readerFaceCache.removeAll()
+        }
+        readerFaceCache[cacheKey] = css
+        return css
+    }
+
+    /// Family name for a system face, or nil when the
+    /// name matches no installed face/family (Core Text
+    /// silently substitutes a fallback, so compare).
+    private static func systemFamily(
+        for name: String) -> String? {
+        let font = CTFontCreateWithName(
+            name as CFString, 12, nil)
+        let postScript = CTFontCopyPostScriptName(font)
+            as String
+        let family = CTFontCopyFamilyName(font) as String
+        guard matches(postScript, name)
+                || matches(family, name)
+        else { return nil }
+        return cleanedName(family)
+    }
+
+    static func readerCSS(
+        name: String?,
+        embedded: [ThemeEmbeddedFont]? = nil)
+        -> ReaderFontCSS? {
+        guard let name = cleanedName(name) else {
+            return nil
+        }
+        // Theme preview: the font travels in the theme
+        // file and is not in the library yet.
+        if let font = embedded?.first(where: {
+                matches($0.name, name)
+                    || matches($0.familyName, name)
+            }),
+           let base64 = font.dataBase64,
+           let data = Data(base64Encoded: base64),
+           data.count <= maxEmbeddedBytes,
+           hasFontMagic(data) {
+            let family = cleanedName(font.familyName)
+                ?? cleanedName(font.name) ?? name
+            return ReaderFontCSS(
+                family: familyStack(family: family,
+                                    name: name),
+                fontFace: fontFace(
+                    family: family, data: data,
+                    fileName: font.fileName,
+                    cacheKey: "embedded:\(font.name):"
+                        + "\(data.count):\(data.hashValue)"))
+        }
+        // Imported library font.
+        if let font = importedFonts().first(where: {
+                matches($0.name, name)
+                    || matches($0.familyName, name)
+            }) {
+            let url = directory.appendingPathComponent(
+                font.fileName)
+            if let data = try? Data(contentsOf: url),
+               data.count <= maxImportBytes,
+               hasFontMagic(data) {
+                let family = cleanedName(font.familyName)
+                    ?? name
+                let modified = (try? FileManager.default
+                    .attributesOfItem(atPath: url.path)[
+                        .modificationDate] as? Date)?
+                    .timeIntervalSince1970 ?? 0
+                return ReaderFontCSS(
+                    family: familyStack(family: family,
+                                        name: name),
+                    fontFace: fontFace(
+                        family: family, data: data,
+                        fileName: font.fileName,
+                        cacheKey: "library:\(font.fileName):"
+                            + "\(data.count):\(modified)"))
+            }
+        }
+        // System font, or a name this device lacks: the
+        // stack falls back and the page stays readable.
+        let family = systemFamily(for: name) ?? name
+        return ReaderFontCSS(
+            family: familyStack(family: family, name: name),
+            fontFace: nil)
     }
 
     // MARK: Embedded theme fonts

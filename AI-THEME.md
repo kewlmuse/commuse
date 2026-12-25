@@ -422,6 +422,13 @@ data from the stored theme. Deep links and AI prompts strip
 `dataBase64` (32 KB cap), keeping only the name reference. Only
 export fonts you have the right to share.
 
+Reader mode applies `readerFontName` inside the web view: system
+fonts resolve to their CSS family name, while imported or
+theme-embedded fonts are injected as an `@font-face` data rule
+because the WebContent process cannot see fonts registered in the
+app process. One face at normal weight/style is embedded, so
+bold/italic synthesize and a TTC renders its first face.
+
 ## Validation on import
 
 Import runs `ThemeStore.sanitized(_:)` before preview. The contract
