@@ -32,7 +32,9 @@ Communities → Forums → Posts → Post (WebView)
    the original, list customization) lives behind the … menu.
 3. **Post**: tap a post and it opens in the in-app WebView, with
    back / forward, an "Ask AI" button (sparkles: type a
-   question or pick a preset, choose an AI provider — Muse
+   question or pick a suggested prompt (customizable — edit / add /
+   delete / reorder in the sheet or Settings → AI, with reset to
+   defaults), choose an AI provider — Muse
    or a subscription app via the share sheet / copy-and-open,
    ChatGPT / Gemini web with the composer filled — and send
    question + post title + URL + the post body text extracted

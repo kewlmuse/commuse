@@ -1497,6 +1497,173 @@ struct AIProviderToggleListView: View {
     }
 }
 
+/// Suggested-prompt chips in the Ask AI sheet. Stored as a
+/// JSON array of strings; empty storage means the built-in
+/// defaults, which localize with the UI language. Once the
+/// user edits the list it is stored verbatim (their words,
+/// their language), and resetting clears storage so the
+/// localized defaults come back.
+enum AskAIPromptPresets {
+    static let storageKey = "ai.askPresets"
+    static let maxCount = 20
+
+    static var defaults: [String] {
+        ["요약해줘", "사실 확인해줘", "댓글 반응은 어때?"]
+            .map { NSLocalizedString($0, comment: "Ask AI preset") }
+    }
+
+    static func presets(from raw: String) -> [String] {
+        guard !raw.isEmpty,
+              let data = raw.data(using: .utf8),
+              let decoded = try? JSONDecoder()
+                  .decode([String].self, from: data)
+        else { return defaults }
+        return sanitized(decoded)
+    }
+
+    /// Trim, drop blanks, cap count and length. An empty
+    /// result is a valid user choice (no chips), distinct
+    /// from empty storage (defaults) because it encodes as
+    /// "[]", not "".
+    static func sanitized(_ list: [String]) -> [String] {
+        list.map {
+            String($0.trimmingCharacters(
+                in: .whitespacesAndNewlines).prefix(500))
+        }
+        .filter { !$0.isEmpty }
+        .prefix(maxCount)
+        .map { $0 }
+    }
+
+    /// Storage value for an edited list; a list equal to the
+    /// (localized) defaults collapses back to default state.
+    static func rawValue(for list: [String]) -> String {
+        let clean = sanitized(list)
+        if clean == defaults { return "" }
+        guard let data = try? JSONEncoder().encode(clean),
+              let raw = String(data: data, encoding: .utf8)
+        else { return "" }
+        return raw
+    }
+}
+
+/// Editor for the Ask AI suggested prompts, reached from
+/// Settings → AI and from the edit button in the Ask AI
+/// sheet itself. Edits save as they are made (blank rows
+/// are dropped from storage), so there is no save step to
+/// forget; reorder via drag (edit mode) or the up/down
+/// buttons, delete via swipe or the trash button.
+struct AskAIPromptPresetsEditorView: View {
+    private struct Item: Identifiable {
+        let id = UUID()
+        var text: String
+    }
+
+    @AppStorage(AskAIPromptPresets.storageKey)
+    private var presetsRaw = ""
+    @State private var items: [Item]
+    @State private var showResetConfirm = false
+    @FocusState private var focusedID: UUID?
+
+    init() {
+        let raw = UserDefaults.standard
+            .string(forKey: AskAIPromptPresets.storageKey) ?? ""
+        _items = State(initialValue:
+            AskAIPromptPresets.presets(from: raw)
+                .map { Item(text: $0) })
+    }
+
+    var body: some View {
+        List {
+            Section {
+                if items.isEmpty {
+                    Text("제안 프롬프트가 없습니다. 추가하면 AI에게 묻기 화면에 칩으로 표시됩니다.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach($items) { $item in
+                    HStack(spacing: 8) {
+                        TextField("프롬프트 입력", text: $item.text,
+                                  axis: .vertical)
+                            .lineLimit(1...3)
+                            .focused($focusedID, equals: item.id)
+                        Button {
+                            move(item.id, by: -1)
+                        } label: {
+                            Image(systemName: "chevron.up")
+                        }
+                        .disabled(items.first?.id == item.id)
+                        .accessibilityLabel("위로 이동")
+                        Button {
+                            move(item.id, by: 1)
+                        } label: {
+                            Image(systemName: "chevron.down")
+                        }
+                        .disabled(items.last?.id == item.id)
+                        .accessibilityLabel("아래로 이동")
+                        Button(role: .destructive) {
+                            items.removeAll { $0.id == item.id }
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .accessibilityLabel("이 제안 삭제")
+                    }
+                    .buttonStyle(.borderless)
+                }
+                .onMove { items.move(fromOffsets: $0, toOffset: $1) }
+                .onDelete { items.remove(atOffsets: $0) }
+                Button {
+                    let item = Item(text: "")
+                    items.append(item)
+                    focusedID = item.id
+                } label: {
+                    Label("제안 프롬프트 추가",
+                          systemImage: "plus.circle")
+                }
+                .disabled(items.count >= AskAIPromptPresets.maxCount)
+            } footer: {
+                Text("AI에게 묻기 화면의 제안 칩으로 표시됩니다. 빈 항목은 저장되지 않으며, 최대 20개까지 추가할 수 있습니다.")
+            }
+            Section {
+                Button("기본값으로 재설정", role: .destructive) {
+                    showResetConfirm = true
+                }
+                .disabled(presetsRaw.isEmpty)
+            }
+        }
+        .themedList()
+        .navigationTitle("제안 프롬프트")
+        .inlineTitleDisplayMode()
+        .toolbar {
+            #if os(iOS)
+            ToolbarItem(placement: .topBarTrailing) {
+                EditButton()
+                    .themedEditButtonStyle()
+            }
+            #endif
+        }
+        .onChange(of: items.map(\.text)) { _, texts in
+            presetsRaw = AskAIPromptPresets.rawValue(for: texts)
+        }
+        .alert("제안 프롬프트를 기본값으로 되돌릴까요?",
+               isPresented: $showResetConfirm) {
+            Button("기본값으로 재설정", role: .destructive) {
+                items = AskAIPromptPresets.defaults
+                    .map { Item(text: $0) }
+                presetsRaw = ""
+            }
+            Button("취소", role: .cancel) {}
+        }
+    }
+
+    private func move(_ id: UUID, by offset: Int) {
+        guard let index = items.firstIndex(where: { $0.id == id })
+        else { return }
+        let target = index + offset
+        guard items.indices.contains(target) else { return }
+        items.swapAt(index, target)
+    }
+}
+
 /// Community list display toggles, persisted in UserDefaults.
 /// All default to shown.
 enum CommunityListSettings {
@@ -1588,6 +1755,8 @@ struct SettingsView: View {
         ForumListDisplaySettings.defaultIconStyle
     @AppStorage(AIProviderVisibility.storageKey)
     private var hiddenRaw = ""
+    @AppStorage(AskAIPromptPresets.storageKey)
+    private var askPresetsRaw = ""
     @AppStorage(CommunityListSettings.showEditButtonKey)
     private var showEditButton = true
     @AppStorage(CommunityListSettings.showAddButtonKey)
@@ -1813,6 +1982,16 @@ struct SettingsView: View {
                                   systemImage: "sparkles")
                             Spacer()
                             Text("\(AIProviderVisibility.visibleProviders(hiddenRaw).count)/\(SiteConfigAIProvider.allCases.count)")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    ListChevronNavigationLink(
+                        destination: AskAIPromptPresetsEditorView()) {
+                        HStack {
+                            Label("AI에게 묻기 제안 프롬프트",
+                                  systemImage: "text.bubble")
+                            Spacer()
+                            Text("\(AskAIPromptPresets.presets(from: askPresetsRaw).count)개")
                                 .foregroundStyle(.secondary)
                         }
                     }

@@ -511,22 +511,41 @@ private struct AskAISheet: View {
     @State private var showShare = false
     @AppStorage("ai.askIncludeImages")
     private var includeImages = true
+    @AppStorage(AskAIPromptPresets.storageKey)
+    private var presetsRaw = ""
+    @State private var showPresetEditor = false
 
-    private static let presets = ["요약해줘", "사실 확인해줘", "댓글 반응은 어때?"]
+    /// User-customizable suggested prompts (Settings → AI,
+    /// or the edit button beside the chips); the built-in
+    /// defaults localize until the list is edited.
+    private var presets: [String] {
+        AskAIPromptPresets.presets(from: presetsRaw)
+    }
 
     @ViewBuilder
     private var presetChips: some View {
-        ForEach(Self.presets, id: \.self) { preset in
+        ForEach(Array(presets.enumerated()), id: \.offset) { _, preset in
             Button {
-                question = NSLocalizedString(preset, comment: "Ask AI preset")
+                question = preset
             } label: {
-                Text(LocalizedStringKey(preset))
+                Text(preset)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(Capsule().fill(Color.accentColor.opacity(0.15)))
             }
             .buttonStyle(.plain)
         }
+        Button {
+            showPresetEditor = true
+        } label: {
+            Label("편집", systemImage: "pencil")
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Capsule().strokeBorder(
+                    Color.secondary.opacity(0.4)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("제안 프롬프트 편집")
     }
 
     /// Share-based providers the user has not hidden in
@@ -696,6 +715,21 @@ private struct AskAISheet: View {
                 }
             }
             #endif
+            .sheet(isPresented: $showPresetEditor) {
+                NavigationStack {
+                    AskAIPromptPresetsEditorView()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("완료") {
+                                    showPresetEditor = false
+                                }
+                            }
+                        }
+                }
+                #if os(macOS)
+                .frame(minWidth: 420, minHeight: 360)
+                #endif
+            }
             .sheet(item: $aiWebFill) { fill in
                 AIChatWebView(service: fill.service,
                               fillText: fill.text,
