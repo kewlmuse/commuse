@@ -2192,8 +2192,127 @@ enum TabBarSettings {
 
 /// Settings tab: community list display toggles and the AI
 /// provider visibility toggles.
+
+// MARK: - Backup (favorites, edits, history)
+
+/// One-file backup of the user's own Commuse data:
+/// community list (order, favorites, custom sites, AI
+/// site configs), forum favorites/renames/hidden/order/
+/// icons, and the full visited history. Site logins,
+/// cookies, and cached forum extractions are NOT
+/// included — after a reinstall the user signs in again
+/// on each site, and forum edits reapply automatically
+/// when forums load because they are stored separately
+/// from the extraction cache.
+struct CommuseBackup: Codable {
+    var kind: String = "commuse-backup"
+    var version: Int = 1
+    var exportedAt: Date
+    var communities: [Community]
+    var forumFavorites: [String]
+    var forumHidden: [String]
+    var forumOrder: [String: [String]]
+    var forumNames: [String: String]
+    var forumIcons: [String: String]
+    var history: [HistoryEntry]
+    var visited: [String]
+
+    static let currentVersion = 1
+
+    /// Full validation before anything is overwritten:
+    /// an invalid or incompatible file is rejected with
+    /// current data untouched.
+    var validationProblem: String? {
+        if kind != "commuse-backup" {
+            return LanguageSettings.localized(
+                "Commuse 백업 파일이 아닙니다.")
+        }
+        if version != Self.currentVersion {
+            return LanguageSettings.localized(
+                "지원하지 않는 백업 버전입니다 (version %lld)",
+                version)
+        }
+        if communities.isEmpty {
+            return LanguageSettings.localized(
+                "백업에 커뮤니티 목록이 없습니다.")
+        }
+        func isWebURL(_ string: String) -> Bool {
+            guard let url = URL(string: string),
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https",
+                  url.host != nil else { return false }
+            return true
+        }
+        if communities.contains(where: {
+            !isWebURL($0.url)
+        }) {
+            return LanguageSettings.localized(
+                "백업에 올바르지 않은 커뮤니티 주소가 있습니다.")
+        }
+        if history.contains(where: {
+            !isWebURL($0.url)
+        }) {
+            return LanguageSettings.localized(
+                "백업에 올바르지 않은 기록 주소가 있습니다.")
+        }
+        return nil
+    }
+
+    static func parse(_ text: String) -> CommuseBackup? {
+        guard let data = text.data(using: .utf8) else {
+            return nil
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(
+            CommuseBackup.self, from: data)
+    }
+
+    var jsonData: Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted,
+                                    .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return (try? encoder.encode(self)) ?? Data()
+    }
+
+    var summary: String {
+        LanguageSettings.localized(
+            "커뮤니티 %lld개 · 즐겨찾기 게시판 %lld개 · 기록 %lld개",
+            communities.count, forumFavorites.count,
+            history.count)
+    }
+}
+
+struct CommuseBackupFile: Transferable {
+    let backup: CommuseBackup
+
+    var fileName: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd-HHmm"
+        return "commuse-backup-"
+            + formatter.string(from: backup.exportedAt)
+            + ".commuse-backup.json"
+    }
+
+    static var transferRepresentation:
+        some TransferRepresentation {
+        FileRepresentation(exportedContentType: .json) {
+            file in
+            let url = FileManager.default
+                .temporaryDirectory
+                .appendingPathComponent(file.fileName)
+            try file.backup.jsonData.write(
+                to: url, options: .atomic)
+            return SentTransferredFile(url)
+        }
+    }
+}
+
 struct SettingsView: View {
     @Environment(\.appTheme) private var theme
+    @EnvironmentObject private var store: CommunityStore
+    @EnvironmentObject private var forumStore: ForumStore
     @AppStorage(ForumListDisplaySettings.showIconKey)
     private var showForumIcon = true
     @AppStorage(ForumListDisplaySettings.iconStyleKey)
@@ -2238,6 +2357,64 @@ struct SettingsView: View {
     @State private var showCommunityListCustomization = false
     @State private var showFavoritesCustomization = false
     @State private var showHistoryCustomization = false
+    @State private var showBackupImporter = false
+    @State private var pendingBackup: CommuseBackup?
+    @State private var backupMessage: String?
+    @State private var backupError: String?
+
+    private var currentBackup: CommuseBackup {
+        CommuseBackup(
+            exportedAt: Date(),
+            communities: store.communities,
+            forumFavorites: forumStore.favorites.sorted(),
+            forumHidden: forumStore.hidden.sorted(),
+            forumOrder: forumStore.order,
+            forumNames: forumStore.names,
+            forumIcons: forumStore.icons,
+            history: HistoryEntry.load(),
+            visited: UserDefaults.standard
+                .stringArray(forKey: "postList.visited") ?? [])
+    }
+
+    private func restoreBackup(_ backup: CommuseBackup) {
+        // Validation already passed; apply everything.
+        // Forum edits live outside the extraction cache,
+        // so they reapply when forums load.
+        store.communities = backup.communities
+        forumStore.favorites = Set(backup.forumFavorites)
+        forumStore.hidden = Set(backup.forumHidden)
+        forumStore.order = backup.forumOrder
+        forumStore.names = backup.forumNames
+        forumStore.icons = backup.forumIcons
+        HistoryEntry.save(backup.history)
+        UserDefaults.standard.set(
+            backup.visited, forKey: "postList.visited")
+        backupMessage = LanguageSettings.localized(
+            "백업을 복원했습니다. %@", backup.summary)
+    }
+
+    /// Extracted so the Settings body type-checks:
+    /// ShareLink with a Transferable item inline in the
+    /// long Form exceeded the compiler's budget.
+    private var backupSection: some View {
+        let file = CommuseBackupFile(backup: currentBackup)
+        return Section(
+            header: Text("백업"),
+            footer: Text("즐겨찾기, 게시판 이름·숨김·순서 편집, 방문 기록을 파일 하나로 저장합니다. 사이트 로그인과 쿠키는 포함되지 않습니다.")
+        ) {
+            ShareLink(item: file,
+                      preview: SharePreview(file.fileName)) {
+                Label("백업 파일 내보내기",
+                      systemImage: "square.and.arrow.up")
+            }
+            Button {
+                showBackupImporter = true
+            } label: {
+                Label("백업 파일에서 복원",
+                      systemImage: "square.and.arrow.down")
+            }
+        }
+    }
 
     private var effectiveReaderFont: String {
         theme.readerFont ?? readerFont
@@ -2350,6 +2527,7 @@ struct SettingsView: View {
                               systemImage: "square.and.arrow.down")
                     }
                 }
+                backupSection
                 Section("목록") {
                     EffectiveThemeToggle(
                         title: "목록 꺾쇠 표시",
@@ -2609,6 +2787,84 @@ struct SettingsView: View {
                 }
             } message: {
                 Text(LocalizedStringKey(bundleImportError ?? ""))
+            }
+            .fileImporter(isPresented: $showBackupImporter,
+                          allowedContentTypes: [.json]) {
+                result in
+                switch result {
+                case .success(let url):
+                    let scoped = url
+                        .startAccessingSecurityScopedResource()
+                    defer {
+                        if scoped {
+                            url.stopAccessingSecurityScopedResource()
+                        }
+                    }
+                    guard let text = try? String(
+                        contentsOf: url, encoding: .utf8),
+                          let backup =
+                            CommuseBackup.parse(text)
+                    else {
+                        backupError = LanguageSettings
+                            .localized(
+                            "백업 파일을 읽을 수 없습니다. 기존 데이터는 그대로 유지됩니다.")
+                        return
+                    }
+                    if let problem =
+                        backup.validationProblem {
+                        backupError = problem + " "
+                            + LanguageSettings.localized(
+                                "기존 데이터는 그대로 유지됩니다.")
+                    } else {
+                        pendingBackup = backup
+                    }
+                case .failure(let error):
+                    backupError =
+                        error.localizedDescription
+                }
+            }
+            .confirmationDialog(
+                "백업을 복원할까요?",
+                isPresented: Binding(
+                    get: { pendingBackup != nil },
+                    set: { if !$0 {
+                        pendingBackup = nil
+                    } }),
+                titleVisibility: .visible,
+                presenting: pendingBackup) { backup in
+                Button("복원", role: .destructive) {
+                    restoreBackup(backup)
+                    pendingBackup = nil
+                }
+                Button("취소", role: .cancel) {
+                    pendingBackup = nil
+                }
+            } message: { backup in
+                Text("현재 즐겨찾기, 편집, 기록을 백업 내용으로 교체합니다. \(backup.summary)")
+            }
+            .alert("백업", isPresented: Binding(
+                get: { backupMessage != nil },
+                set: { if !$0 { backupMessage = nil } }
+            )) {
+                Button("확인", role: .cancel) {
+                    backupMessage = nil
+                }
+            } message: {
+                Text(LocalizedStringKey(
+                    backupMessage ?? ""))
+            }
+            .alert("백업을 복원하지 못했습니다",
+                   isPresented: Binding(
+                    get: { backupError != nil },
+                    set: { if !$0 {
+                        backupError = nil
+                    } })) {
+                Button("확인", role: .cancel) {
+                    backupError = nil
+                }
+            } message: {
+                Text(LocalizedStringKey(
+                    backupError ?? ""))
             }
             .customizationPreview(
                 isPresented: $showCommunityListCustomization) {

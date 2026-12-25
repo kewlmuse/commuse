@@ -639,6 +639,17 @@
         }
       }
     },
+    "Commuse 백업 파일이 아닙니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not a Commuse backup file."
+          }
+        }
+      }
+    },
     "Commuse를 열지 못했습니다. 다시 시도해 주세요.": {
       "extractionState": "manual",
       "localizations": {
@@ -2378,6 +2389,17 @@
         }
       }
     },
+    "기존 데이터는 그대로 유지됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Existing data is unchanged."
+          }
+        }
+      }
+    },
     "기존 사이트 설정 %lld개를 교체합니다.": {
       "extractionState": "manual",
       "localizations": {
@@ -3669,6 +3691,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "Badge text"
+          }
+        }
+      }
+    },
+    "백업": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup"
+          }
+        }
+      }
+    },
+    "백업 파일 내보내기": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export backup file"
+          }
+        }
+      }
+    },
+    "백업 파일에서 복원": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore from backup file"
+          }
+        }
+      }
+    },
+    "백업 파일을 읽을 수 없습니다. 기존 데이터는 그대로 유지됩니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the backup file. Existing data is unchanged."
+          }
+        }
+      }
+    },
+    "백업에 올바르지 않은 기록 주소가 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The backup contains an invalid history address."
+          }
+        }
+      }
+    },
+    "백업에 올바르지 않은 커뮤니티 주소가 있습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The backup contains an invalid community address."
+          }
+        }
+      }
+    },
+    "백업에 커뮤니티 목록이 없습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The backup has no community list."
+          }
+        }
+      }
+    },
+    "백업을 복원하지 못했습니다": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't restore the backup"
+          }
+        }
+      }
+    },
+    "백업을 복원할까요?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore backup?"
+          }
+        }
+      }
+    },
+    "백업을 복원했습니다. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup restored. %@"
           }
         }
       }
@@ -7184,6 +7316,17 @@
         }
       }
     },
+    "즐겨찾기, 게시판 이름·숨김·순서 편집, 방문 기록을 파일 하나로 저장합니다. 사이트 로그인과 쿠키는 포함되지 않습니다.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saves favorites, forum name/hidden/order edits, and visited history in one file. Site logins and cookies are not included."
+          }
+        }
+      }
+    },
     "즐겨찾기한 게시판이 없습니다": {
       "localizations": {
         "en": {
@@ -7256,6 +7399,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clear"
+          }
+        }
+      }
+    },
+    "지원하지 않는 백업 버전입니다 (version %lld)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsupported backup version (version %lld)"
           }
         }
       }
@@ -7475,6 +7629,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Communities"
+          }
+        }
+      }
+    },
+    "커뮤니티 %lld개 · 즐겨찾기 게시판 %lld개 · 기록 %lld개": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld communities · %lld favorite boards · %lld history entries"
           }
         }
       }
@@ -9141,6 +9306,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Current web URL: %@"
+          }
+        }
+      }
+    },
+    "현재 즐겨찾기, 편집, 기록을 백업 내용으로 교체합니다. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current favorites, edits, and history will be replaced with the backup. %@"
           }
         }
       }
