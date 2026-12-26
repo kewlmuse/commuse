@@ -852,7 +852,9 @@ struct ContentView: View {
         Group {
             if navigate {
                 ListChevronNavigationLink(
-                    destination: ForumListView(community: community)) {
+                    destination: LazyDestination {
+                        ForumListView(community: community)
+                    }) {
                     communityLabel(community)
                 }
             } else {

@@ -32,31 +32,42 @@ final class ForumStore: ObservableObject {
 
     /// Raw extracted groups, keyed by community URL.
     @Published var cache: [String: CachedForums] {
-        didSet { save(cache, forKey: cacheKey) }
+        didSet { generation += 1; save(cache, forKey: cacheKey) }
     }
     /// Forum URLs the user hid. Keyed by forum URL.
     @Published var hidden: Set<String> {
-        didSet { save(Array(hidden), forKey: hiddenKey) }
+        didSet { generation += 1; save(Array(hidden), forKey: hiddenKey) }
     }
     /// Custom display order, keyed by community URL, as forum URLs.
     @Published var order: [String: [String]] {
-        didSet { save(order, forKey: orderKey) }
+        didSet { generation += 1; save(order, forKey: orderKey) }
     }
     /// Custom names, keyed by forum URL.
     @Published var names: [String: String] {
-        didSet { save(names, forKey: namesKey) }
+        didSet { generation += 1; save(names, forKey: namesKey) }
     }
     /// Favorite forum URLs.
     @Published var favorites: Set<String> {
-        didSet { save(Array(favorites), forKey: favoritesKey) }
+        didSet { generation += 1; save(Array(favorites), forKey: favoritesKey) }
     }
     /// Per-forum icon overrides, keyed by forum URL. The value is an
     /// SF Symbol name, or "none" to hide this forum's icon; a forum
     /// with no entry follows the global forum icon style. Like names,
     /// entries are not pruned when a forum disappears from extraction.
     @Published var icons: [String: String] {
-        didSet { save(icons, forKey: iconsKey) }
+        didSet { generation += 1; save(icons, forKey: iconsKey) }
     }
+
+    /// Bumped on every edit/cache change; displayGroups
+    /// and hiddenForums are memoized per generation
+    /// because list bodies ask for them many times per
+    /// render and recomputing over 100+ forums made
+    /// opening the forum list feel slow.
+    private var generation = 0
+    private var displayCache: [String: [ForumGroup]] = [:]
+    private var displayCacheGeneration = -1
+    private var hiddenCache: [String: [Forum]] = [:]
+    private var hiddenCacheGeneration = -1
 
     init() {
         cache = Self.load([String: CachedForums].self, forKey: cacheKey) ?? [:]
@@ -109,6 +120,20 @@ final class ForumStore: ObservableObject {
     /// never appears/disappears in the same update that changes row
     /// counts (that combination crashed the iOS list).
     func displayGroups(for community: Community) -> [ForumGroup] {
+        if displayCacheGeneration != generation {
+            displayCache = [:]
+            displayCacheGeneration = generation
+        }
+        if let hit = displayCache[community.url] {
+            return hit
+        }
+        let result = computeDisplayGroups(for: community)
+        displayCache[community.url] = result
+        return result
+    }
+
+    private func computeDisplayGroups(
+        for community: Community) -> [ForumGroup] {
         guard let entry = cache[community.url] else { return [] }
         let rank: [String: Int]?
         if let orderList = order[community.url], !orderList.isEmpty {
@@ -150,6 +175,20 @@ final class ForumStore: ObservableObject {
     /// can be named; a hidden URL with no cached row stays hidden
     /// (and keeps its edits) until extraction finds it again.
     func hiddenForums(for community: Community) -> [Forum] {
+        if hiddenCacheGeneration != generation {
+            hiddenCache = [:]
+            hiddenCacheGeneration = generation
+        }
+        if let hit = hiddenCache[community.url] {
+            return hit
+        }
+        let result = computeHiddenForums(for: community)
+        hiddenCache[community.url] = result
+        return result
+    }
+
+    private func computeHiddenForums(
+        for community: Community) -> [Forum] {
         guard let entry = cache[community.url] else { return [] }
         var seen: Set<String> = []
         return entry.groups.flatMap { $0.forums }

@@ -510,7 +510,9 @@ struct ForumListView: View {
                        theme.forumStarPosition == "leading" {
                         starButton(forum)
                     }
-                    NavigationLink(destination: PostListView(forum: forum)) {
+                    NavigationLink(destination: LazyDestination {
+                        PostListView(forum: forum)
+                    }) {
                         HStack(spacing: theme.widgetSpacing) {
                             rowLabel(forum)
                             Spacer(minLength: 8)
@@ -620,6 +622,13 @@ struct ForumListView: View {
             isLoading = false
             errorMessage = nil
             if force || Date().timeIntervalSince(entry.fetchedAt) > 300 {
+                // Let the push animation and first list
+                // render finish before the background
+                // refresh competes for the main thread.
+                if !force {
+                    try? await Task.sleep(
+                        for: .milliseconds(800))
+                }
                 await refresh()
             }
         } else {
@@ -639,7 +648,14 @@ struct ForumListView: View {
         do {
             let html = try await ForumService.shared.fetchHTML(
                 urlString: ForumService.shared.forumListFetchURL(for: community))
-            let result = ForumService.shared.extractForumGroups(community: community, html: html)
+            // Extraction is regex work over a large page;
+            // running it on the main actor froze the list
+            // for seconds in debug builds.
+            let result = await Task.detached(
+                priority: .userInitiated) {
+                ForumService.shared.extractForumGroups(
+                    community: community, html: html)
+            }.value
             forumStore.setCache(result.groups, usedFallback: result.usedFallback, for: community)
             usedFallback = result.usedFallback
             errorMessage = nil
@@ -988,4 +1004,17 @@ struct ForumListCustomizationSheet: View {
                 }
         }
     }
+}
+
+
+/// Defers building the destination view until the link
+/// is actually pushed. List rows otherwise construct a
+/// full destination view (with its property wrappers)
+/// for every row on every render.
+struct LazyDestination<Content: View>: View {
+    let build: () -> Content
+    init(@ViewBuilder build: @escaping () -> Content) {
+        self.build = build
+    }
+    var body: some View { build() }
 }
