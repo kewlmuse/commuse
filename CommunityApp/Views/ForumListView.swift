@@ -324,7 +324,9 @@ struct ForumListView: View {
     /// (bisect: plain destination and 3-rows/group were
     /// instant; chunked expansion froze scrolling).
     /// Swipe actions do not exist outside List; the context
-    /// menu keeps favorite/edit/icon/hide.
+    /// menu keeps favorite/edit/icon/hide. Hidden boards do
+    /// not appear here at all — hiding means gone from this
+    /// list; restore lives in edit mode (숨긴 게시판).
     private var lazyForumList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
@@ -345,8 +347,7 @@ struct ForumListView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                 }
-                if isSearching && allDisplayedForums.isEmpty
-                    && visibleHiddenForums.isEmpty {
+                if isSearching && allDisplayedForums.isEmpty {
                     Text("검색 결과가 없습니다.")
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 16)
@@ -373,12 +374,6 @@ struct ForumListView: View {
                             rowContent(forum, navigate: true,
                                        lazy: true)
                         }
-                    }
-                }
-                if !visibleHiddenForums.isEmpty {
-                    lazySectionHeader("숨긴 게시판")
-                    ForEach(visibleHiddenForums) { forum in
-                        hiddenForumRow(forum, lazy: true)
                     }
                 }
             }
