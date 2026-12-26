@@ -1808,6 +1808,75 @@ struct ThemedRowModifier: ViewModifier {
     }
 }
 
+/// LazyVStack counterpart of ThemedRowModifier (see
+/// themedLazyRow). Card rows get the same rounded fill +
+/// stroke with 8/3 outer padding and 16/8 content insets;
+/// plain rows get the row background color (if any) and a
+/// bottom separator unless hidden.
+struct ThemedLazyRowModifier: ViewModifier {
+    @Environment(\.appTheme) private var theme
+    func body(content: Content) -> some View {
+        if theme.isCardRow {
+            content
+                .padding(.horizontal,
+                         theme.rowHorizontalPadding ?? 16)
+                .padding(.vertical,
+                         theme.rowVerticalPadding ?? 8)
+                .frame(maxWidth: .infinity,
+                       alignment: .leading)
+                .background {
+                    RoundedRectangle(
+                        cornerRadius: theme.cornerRadius,
+                        style: .continuous)
+                    .fill(theme.rowBackground
+                          ?? theme.background
+                          ?? Color.secondary.opacity(0.08))
+                    .overlay(RoundedRectangle(
+                        cornerRadius: theme.cornerRadius,
+                        style: .continuous)
+                        .strokeBorder(theme.separatorColor
+                            ?? Color.primary.opacity(0.08)))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+        } else {
+            content
+                .padding(.horizontal,
+                         theme.rowHorizontalPadding ?? 16)
+                .padding(.vertical,
+                         theme.rowVerticalPadding ?? 4)
+                .frame(maxWidth: .infinity,
+                       alignment: .leading)
+                .background(theme.rowBackground
+                            ?? Color.clear)
+                .overlay(alignment: .bottom) {
+                    if theme.rowSeparator != "hidden" {
+                        Rectangle()
+                            .fill(theme.separatorColor
+                                  ?? Color.primary
+                                      .opacity(0.12))
+                            .frame(height: 0.5)
+                            .padding(.leading,
+                                theme.rowHorizontalPadding
+                                    ?? 16)
+                    }
+                }
+        }
+    }
+}
+
+/// Picks lazy (ScrollView) or list row styling.
+struct LazyOrListRow: ViewModifier {
+    let lazy: Bool
+    func body(content: Content) -> some View {
+        if lazy {
+            content.themedLazyRow()
+        } else {
+            content.themedListRow()
+        }
+    }
+}
+
 /// Applies one text element's effective style (theme over
 /// global, see AppTheme.textStyle) over the element's base
 /// text style. The modifier owns the font and color:
@@ -1929,6 +1998,13 @@ extension View {
     }
     func themedListRow() -> some View {
         modifier(ThemedRowModifier())
+    }
+    /// Row styling for ScrollView+LazyVStack rows, where
+    /// listRowInsets/listRowBackground do not apply:
+    /// replicates ThemedRowModifier's card/plain background,
+    /// insets, and separator with padding/background.
+    func themedLazyRow() -> some View {
+        modifier(ThemedLazyRowModifier())
     }
     /// Effective text style for one row text element over
     /// its base text style (see ThemeTextStyle). Do not set

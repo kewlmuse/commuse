@@ -854,7 +854,8 @@ struct ContentView: View {
                 ListChevronNavigationLink(
                     destination: LazyDestination {
                         ForumListView(community: community)
-                    }) {
+                    },
+                    accessibilityLabel: community.name) {
                     communityLabel(community)
                 }
             } else {
@@ -1057,7 +1058,13 @@ final class FaviconLoader {
         var urls: [URL] = []
         // Icons the front page declares about itself.
         if let html = await fetch(pageURL).flatMap({ String(data: $0, encoding: .utf8) }) {
-            urls += declaredIcons(in: html, base: pageURL)
+            // Regex over a full homepage must not run on
+            // the main actor: ten community rows doing it
+            // at launch froze touches for seconds.
+            urls += await Task.detached(priority: .utility) {
+                FaviconLoader.declaredIcons(
+                    in: html, base: pageURL)
+            }.value
         }
         // Conventional locations, on the host as given and its www/bare twin.
         var hosts = [host]
@@ -1079,7 +1086,7 @@ final class FaviconLoader {
     /// `<link rel="...icon..." href="...">` tags, largest declared size
     /// first; SVG icons are skipped (the platform image decoders can't
     /// render them).
-    private func declaredIcons(in html: String, base: URL) -> [URL] {
+    nonisolated static func declaredIcons(in html: String, base: URL) -> [URL] {
         var found: [(size: Int, url: URL)] = []
         let pattern = #"<link[^>]+>"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
@@ -1089,12 +1096,12 @@ final class FaviconLoader {
             let tag = String(html[r])
             let lower = tag.lowercased()
             guard lower.contains("icon"), !lower.contains("mask-icon") else { continue }
-            guard let href = attribute("href", in: tag),
+            guard let href = Self.attribute("href", in: tag),
                   !href.lowercased().hasSuffix(".svg"),
                   let url = URL(string: href, relativeTo: base)?.absoluteURL
             else { continue }
             var size = lower.contains("apple-touch-icon") ? 180 : 32
-            if let sizes = attribute("sizes", in: tag),
+            if let sizes = Self.attribute("sizes", in: tag),
                let first = sizes.split(separator: "x").first,
                let value = Int(first.filter(\.isNumber)) {
                 size = value
@@ -1104,7 +1111,7 @@ final class FaviconLoader {
         return found.sorted { $0.size > $1.size }.map(\.url)
     }
 
-    private func attribute(_ name: String, in tag: String) -> String? {
+    nonisolated static func attribute(_ name: String, in tag: String) -> String? {
         let pattern = "\(name)\\s*=\\s*[\"']([^\"']+)[\"']"
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
               let match = regex.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)),
@@ -1379,7 +1386,8 @@ struct HistoryView: View {
                     List {
                         ForEach(visibleEntries) { entry in
                             ListChevronNavigationLink(destination: CommunityWebView(
-                                title: entry.title, urlString: entry.url, readerMode: true)) {
+                                title: entry.title, urlString: entry.url, readerMode: true),
+                                accessibilityLabel: entry.title) {
                                 HistoryRowLabel(entry: entry, showIcon: showIcon,
                                             showMeta: showMeta)
                             }
@@ -1696,7 +1704,8 @@ struct FavoriteForumsView: View {
                         ForEach(sections, id: \.community.id) { section in
                             Section {
                                 ForEach(section.forums) { forum in
-                                    ListChevronNavigationLink(destination: PostListView(forum: forum)) {
+                                    ListChevronNavigationLink(destination: PostListView(forum: forum),
+                                        accessibilityLabel: forum.name) {
                                         // A per-forum icon wins over
                                         // the star; "none" hides both.
                                         if let icon = forumStore.iconOverride(for: forum) {
@@ -2363,6 +2372,7 @@ struct SettingsView: View {
     @State private var pendingBackup: CommuseBackup?
     @State private var backupMessage: String?
     @State private var backupError: String?
+    @State private var backupFile: CommuseBackupFile?
 
     private var currentBackup: CommuseBackup {
         CommuseBackup(
@@ -2399,15 +2409,43 @@ struct SettingsView: View {
     /// ShareLink with a Transferable item inline in the
     /// long Form exceeded the compiler's budget.
     private var backupSection: some View {
-        let file = CommuseBackupFile(backup: currentBackup)
-        return Section(
+        // Snapshot built on tap, not in body: it decodes
+        // the full history, and Settings body evaluates
+        // far more often than anyone exports a backup.
+        Section(
             header: Text("백업"),
             footer: Text("즐겨찾기, 게시판 이름·숨김·순서 편집, 방문 기록을 파일 하나로 저장합니다. 사이트 로그인과 쿠키는 포함되지 않습니다.")
         ) {
-            ShareLink(item: file,
-                      preview: SharePreview(file.fileName)) {
+            Button {
+                backupFile = CommuseBackupFile(
+                    backup: currentBackup)
+            } label: {
                 Label("백업 파일 내보내기",
                       systemImage: "square.and.arrow.up")
+            }
+            .sheet(isPresented: Binding(
+                get: { backupFile != nil },
+                set: { if !$0 { backupFile = nil } }
+            )) {
+                if let backupFile {
+                    VStack(spacing: 16) {
+                        Text(backupFile.fileName)
+                            .font(.headline)
+                        Text(backupFile.backup.summary)
+                            .foregroundStyle(.secondary)
+                        ShareLink(
+                            item: backupFile,
+                            preview: SharePreview(
+                                backupFile.fileName)) {
+                            Label("공유",
+                                  systemImage:
+                                    "square.and.arrow.up")
+                        }
+                        .themedProminentButtonStyle()
+                    }
+                    .padding()
+                    .mediumSheet()
+                }
             }
             Button {
                 showBackupImporter = true

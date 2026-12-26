@@ -168,87 +168,11 @@ struct ForumListView: View {
                 }
                 .refreshable { await refresh() }
             } else {
-                List {
+                Group {
                     if isEditing {
-                        // Edit mode: the same groups, one section per
-                        // group, so reorder and delete stay WITHIN a
-                        // group — moving a forum between groups is not
-                        // supported. Uses the unfiltered groups, so a
-                        // reorder always operates on the complete list.
-                        ForEach(unfilteredGroups) { group in
-                            Section {
-
-                                ForEach(group.forums) { forum in
-                                    rowContent(forum, navigate: false)
-                                }
-                                .onDelete { offsets in
-                                    let targets = offsets.map { group.forums[$0] }
-                                    for target in targets { forumStore.hide(target) }
-                                }
-                                .onMove { forumStore.move(inGroup: group.forums, from: $0, to: $1, for: community) }
-                            } header: {
-                                ThemedSectionHeader(title: group.name)
-                            }
-                        }
-                        hiddenForumsSection
+                        editList
                     } else {
-                        if let refreshNotice {
-                            Section {
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    Label(refreshNotice,
-                                          systemImage: "exclamationmark.triangle")
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
-                                    Spacer()
-                                    Button("다시 시도") {
-                                        Task { await refresh() }
-                                    }
-                                    .font(.footnote)
-                                }
-                            }
-                        }
-                        if isSearching && allDisplayedForums.isEmpty
-                            && visibleHiddenForums.isEmpty {
-                            Section {
-                                Text("검색 결과가 없습니다.")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        if usedFallback {
-                            Section {
-                                Text("일부 게시판은 사이트에서 직접 추출하지 못해 기본 목록으로 보여줍니다.")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        // The favorites section is always present (it may
-                        // be empty) so toggling a favorite never
-                        // adds/removes a section in the same update that
-                        // changes row counts — that combination crashed
-                        // the iOS list with "invalid number of items in
-                        // section 0". Group sections are likewise always
-                        // present (possibly empty, header hidden then).
-                        Section {
-                            ForEach(visibleFavorites) { forum in
-                                rowContent(forum, navigate: true)
-                            }
-                        } header: {
-                            if !visibleFavorites.isEmpty {
-                                ThemedSectionHeader(title: "즐겨찾기")
-                            }
-                        }
-                        ForEach(groups) { group in
-                            Section {
-                                ForEach(group.forums) { forum in
-                                    rowContent(forum, navigate: true)
-                                }
-                            } header: {
-                                if !group.forums.isEmpty {
-                                    ThemedSectionHeader(title: group.name)
-                                }
-                            }
-                        }
-                        hiddenForumsSection
+                        lazyForumList
                     }
                 }
                 #if os(iOS)
@@ -359,6 +283,144 @@ struct ForumListView: View {
         .task { await load() }
     }
 
+    /// Edit mode keeps a real List: reorder (onMove) and
+    /// delete-to-hide (onDelete) need it. Same groups, one
+    /// section per group, so reorder/delete stay WITHIN a
+    /// group. Uses unfiltered groups so a reorder operates
+    /// on the group's complete list.
+    private var editList: some View {
+        List {
+            ForEach(unfilteredGroups) { group in
+                Section {
+                    ForEach(group.forums) { forum in
+                        rowContent(forum, navigate: false,
+                                   lazy: false)
+                    }
+                    .onDelete { offsets in
+                        let targets = offsets.map {
+                            group.forums[$0] }
+                        for target in targets {
+                            forumStore.hide(target)
+                        }
+                    }
+                    .onMove {
+                        forumStore.move(
+                            inGroup: group.forums,
+                            from: $0, to: $1,
+                            for: community)
+                    }
+                } header: {
+                    ThemedSectionHeader(title: group.name)
+                }
+            }
+            hiddenForumsSection
+        }
+    }
+
+    /// Non-edit board list as ScrollView+LazyVStack: only
+    /// visible rows are built/measured. A List measured all
+    /// 117 다모앙 rows during the push transition, stalling
+    /// tap→transition for seconds on device even in Release
+    /// (bisect: plain destination and 3-rows/group were
+    /// instant; chunked expansion froze scrolling).
+    /// Swipe actions do not exist outside List; the context
+    /// menu keeps favorite/edit/icon/hide.
+    private var lazyForumList: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if let refreshNotice {
+                    HStack(alignment: .firstTextBaseline,
+                           spacing: 8) {
+                        Label(refreshNotice,
+                              systemImage:
+                                "exclamationmark.triangle")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("다시 시도") {
+                            Task { await refresh() }
+                        }
+                        .font(.footnote)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                }
+                if isSearching && allDisplayedForums.isEmpty
+                    && visibleHiddenForums.isEmpty {
+                    Text("검색 결과가 없습니다.")
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                }
+                if usedFallback {
+                    Text("일부 게시판은 사이트에서 직접 추출하지 못해 기본 목록으로 보여줍니다.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                }
+                if !visibleFavorites.isEmpty {
+                    lazySectionHeader("즐겨찾기")
+                    ForEach(visibleFavorites) { forum in
+                        rowContent(forum, navigate: true,
+                                   lazy: true)
+                    }
+                }
+                ForEach(groups) { group in
+                    if !group.forums.isEmpty {
+                        lazySectionHeader(group.name)
+                        ForEach(group.forums) { forum in
+                            rowContent(forum, navigate: true,
+                                       lazy: true)
+                        }
+                    }
+                }
+                if !visibleHiddenForums.isEmpty {
+                    lazySectionHeader("숨긴 게시판")
+                    ForEach(visibleHiddenForums) { forum in
+                        hiddenForumRow(forum, lazy: true)
+                    }
+                }
+            }
+            .padding(.vertical, 8)
+        }
+    }
+
+    private func lazySectionHeader(
+        _ title: String) -> some View {
+        ThemedSectionHeader(title: title)
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            .padding(.bottom, 6)
+            .frame(maxWidth: .infinity,
+                   alignment: .leading)
+    }
+
+    private func hiddenForumRow(
+        _ forum: Forum, lazy: Bool) -> some View {
+        let row = HStack(spacing: theme.widgetSpacing) {
+            Image(systemName: "eye.slash")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(forum.name)
+                .themedText("forumName",
+                            base: theme.titleBaseStyle,
+                            baseColor: .secondary)
+            Spacer()
+            Button("복원") { forumStore.unhide(forum) }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(
+                    Text("\(forum.name) 복원"))
+        }
+        return Group {
+            if lazy {
+                row.themedLazyRow()
+            } else {
+                row.themedListRow()
+            }
+        }
+    }
+
     /// 숨긴 게시판 restore rows. The section itself is always
     /// present (header hidden when empty) so hiding/restoring a
     /// forum never adds/removes a section in the same update
@@ -367,19 +429,7 @@ struct ForumListView: View {
     private var hiddenForumsSection: some View {
         Section {
             ForEach(visibleHiddenForums) { forum in
-                HStack(spacing: theme.widgetSpacing) {
-                    Image(systemName: "eye.slash")
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                    Text(forum.name)
-                        .themedText("forumName", base: theme.titleBaseStyle,
-                                    baseColor: .secondary)
-                    Spacer()
-                    Button("복원") { forumStore.unhide(forum) }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel(Text("\(forum.name) 복원"))
-                }
-                .themedListRow()
+                hiddenForumRow(forum, lazy: false)
             }
         } header: {
             if !visibleHiddenForums.isEmpty {
@@ -496,7 +546,8 @@ struct ForumListView: View {
         .accessibilityAddTraits(isFavorite ? .isSelected : [])
     }
 
-    private func rowContent(_ forum: Forum, navigate: Bool) -> some View {
+    private func rowContent(_ forum: Forum, navigate: Bool,
+                            lazy: Bool) -> some View {
         Group {
             if navigate {
                 // The link carries the board name as its label
@@ -510,18 +561,9 @@ struct ForumListView: View {
                        theme.forumStarPosition == "leading" {
                         starButton(forum)
                     }
-                    NavigationLink(destination: LazyDestination {
-                        PostListView(forum: forum)
-                    }) {
-                        HStack(spacing: theme.widgetSpacing) {
-                            rowLabel(forum)
-                            Spacer(minLength: 8)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .navigationLinkIndicatorVisibility(.hidden)
-                    .accessibilityLabel(Text(forum.name))
+                    rowLabel(forum)
+                        .accessibilityHidden(true)
+                    Spacer(minLength: 8)
                     if effectiveShowStar,
                        theme.forumStarPosition != "leading" {
                         starButton(forum)
@@ -533,11 +575,30 @@ struct ForumListView: View {
                             .accessibilityHidden(true)
                     }
                 }
+                .background {
+                    // Background link, not a label-wrapping
+                    // link: see ListChevronNavigationLink
+                    // for the tap-stall measurement.
+                    NavigationLink(destination:
+                        LazyDestination {
+                            PostListView(forum: forum)
+                        }) {
+                        // Fill the row: an EmptyView label
+                        // collapses the link's hit frame to
+                        // the chevron, so center taps miss.
+                        Color.clear
+                            .frame(maxWidth: .infinity,
+                                   maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                    }
+                    .opacity(0.01)
+                    .accessibilityLabel(Text(forum.name))
+                }
             } else {
                 rowLabel(forum)
             }
         }
-        .themedListRow()
+        .modifier(LazyOrListRow(lazy: lazy))
         .contextMenu {
             Button(action: { forumStore.toggleFavorite(forum) }) {
                 Label(forumStore.isFavorite(forum)
@@ -580,8 +641,6 @@ struct ForumListView: View {
             Button(action: { startEditing(forum) }) {
                 Label("편집", systemImage: "pencil")
             }.tint(.blue)
-            // Hiding is reversible (숨긴 게시판 section), so it
-            // is labeled 숨기기, not 삭제.
             Button(action: { forumStore.hide(forum) }) {
                 Label("숨기기", systemImage: "eye.slash")
             }.tint(.gray)
@@ -862,13 +921,16 @@ enum ListDisplaySettings {
 }
 
 /// Navigation row whose trailing 목록 꺾쇠 follows the shared
-/// toggle. The link itself carries the label (the system
-/// disclosure indicator is hidden, the custom chevron is
-/// decorative), so VoiceOver gets one labeled row link
-/// instead of static text plus an unlabeled empty link.
-/// Callers may pass an explicit accessibilityLabel/value
-/// (e.g. a post title with meta and 읽음); without one, the
-/// label view's own text is combined by the link.
+/// toggle. The link sits in the row background (hidden,
+/// EmptyView label) rather than wrapping the label: a real
+/// NavigationLink wrapping the label, combined with the
+/// row's context menu and swipe actions, stalled tap
+/// recognition for seconds on device (measured tap→body
+/// 19.9s, body itself 4ms; see tap-delay review doc).
+/// VoiceOver still gets one labeled link: callers pass an
+/// explicit accessibilityLabel/value, applied to the
+/// background link, and the visible label is hidden from
+/// accessibility in that case.
 struct ListChevronNavigationLink<Destination: View,
                                  Label: View>: View {
     @AppStorage(ListDisplaySettings.showChevronKey)
@@ -890,23 +952,30 @@ struct ListChevronNavigationLink<Destination: View,
     }
 
     var body: some View {
-        NavigationLink(destination: destination) {
-            HStack(spacing: 8) {
-                label
-                Spacer(minLength: 8)
-                if theme.showListChevron ?? showChevron {
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
-                }
+        HStack(spacing: 8) {
+            label
+                .accessibilityHidden(
+                    accessibilityLabel != nil)
+            Spacer(minLength: 8)
+            if theme.showListChevron ?? showChevron {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .navigationLinkIndicatorVisibility(.hidden)
-        .modifier(RowLinkAccessibility(label: accessibilityLabel,
-                                       value: accessibilityValue))
+        .background {
+            NavigationLink(destination: destination) {
+                Color.clear
+                    .frame(maxWidth: .infinity,
+                           maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            }
+            .opacity(0.01)
+            .modifier(RowLinkAccessibility(
+                label: accessibilityLabel,
+                value: accessibilityValue))
+        }
     }
 }
 
@@ -1018,3 +1087,5 @@ struct LazyDestination<Content: View>: View {
     }
     var body: some View { build() }
 }
+
+
